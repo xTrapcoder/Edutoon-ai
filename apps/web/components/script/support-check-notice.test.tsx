@@ -5,6 +5,8 @@ import { SupportCheckNotice } from './support-check-notice';
 
 const checks = (over: Partial<ScriptChecks> = {}): ScriptChecks => ({
   generalKnowledge: false,
+  conciseCoverage: false,
+  sectionFloorMs: null,
   support: {
     enabled: true,
     judgedSentences: 119,
@@ -70,5 +72,24 @@ describe('SupportCheckNotice - a script that is short for another reason', () =>
     ).toBeInTheDocument();
     expect(screen.getByText(/did not use all of the verified facts/i)).toBeInTheDocument();
     expect(screen.queryByText(/nothing was added to reach the target/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('SupportCheckNotice - concise coverage', () => {
+  it('tells the reader that more topics were accepted than fit at standard depth', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({ conciseCoverage: true, sectionFloorMs: 24_000 })}
+      />,
+    );
+
+    expect(screen.getByText(/covers every topic concisely/i)).toBeInTheDocument();
+    expect(screen.getByText(/each topic got a shorter section/i)).toBeInTheDocument();
+  });
+
+  it('shows no concise-coverage notice when the generation ran at standard depth', () => {
+    render(<SupportCheckNotice checks={checks()} />);
+
+    expect(screen.queryByText(/covers every topic concisely/i)).not.toBeInTheDocument();
   });
 });

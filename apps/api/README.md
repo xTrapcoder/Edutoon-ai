@@ -738,13 +738,57 @@ bypass or a weakening of provenance; it is the same guarantee a hand-typed
 claim against an unindexed project already gets. It becomes generatable once
 the topic has real, verified evidence.
 
-Settings (all optional): `MIN_SECTION_DURATION_MS`, `MAX_SECTION_DURATION_MS`,
+Settings (all optional): `MIN_SECTION_DURATION_MS`, `ABSOLUTE_MIN_SECTION_DURATION_MS`
+(the shortest a section may run - below the standard floor the generation runs in
+**concise coverage**; see "Dynamic topic count" below), `MAX_SECTION_DURATION_MS`,
 `MAX_SCRIPT_SECTIONS`, `MAX_CLAIMS_PER_SECTION`, `SCRIPT_DURATION_TOLERANCE`,
 `MAX_SCRIPT_CORRECTION_ATTEMPTS`, `CONTINUITY_CONTEXT_CHARS` - plus the
 existing `SCRIPT_LLM_MODEL`, `MAX_SCRIPT_SEGMENTS` (per section call, not the
 whole script any more), `MAX_CLAIMS_PER_GENERATION` (the whole script's
 claim-count ceiling, distinct from the new per-section one) and
 `SCRIPT_WORDS_PER_MINUTE`.
+
+### Dynamic topic count
+
+Added 2026-10-27 for the owner's rule that arbitrary topic counts must be
+supported.
+
+The script enqueue has two floors:
+
+- `MIN_SECTION_DURATION_MS` (30 s by default) - the *preferred* floor, the depth
+  each topic ought to have when the target has the time.
+- `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s by default) - the shortest a section
+  may ever run and still make sense. Below this the narration is a line of text,
+  not a lesson.
+
+When every accepted topic fits at the standard floor, the generation runs at
+standard depth and nothing changes. When the standard floor cannot fit every
+topic in the target duration, the generation runs in **concise coverage**: the
+per-section floor drops to `target_duration_ms // topic_count` (never below the
+absolute floor), the job's result records `concise_coverage: true` and
+`section_floor_ms: <ms>`, and the UI's script page shows a banner telling the
+reader the lesson covers every accepted topic but at less depth than usual.
+Only when even the absolute floor cannot fit (`topic_count * absolute_floor >
+target_duration_ms`) is the enqueue refused, with a clear remedy that names the
+maximum topic count that would fit.
+
+`MAX_SCRIPT_SECTIONS` (60 by default) is a *resource* ceiling on how many
+sections one generation can plan - the worst-case provider-call budget bound
+(`domain.script_duration.max_provider_calls`) - not a quality gate. More topics
+than that is a resource refusal: reject some topics or run them as a second
+project.
+
+**Preserves the "every claim verified" promise.** Concise coverage shrinks each
+topic's narration budget; it does not change what the writer may say. Every
+section still cites its topic's own supported claims, the sentence-level support
+check still runs over every sentence, the storyboard provenance rule still
+applies. A concise lesson is a shorter but just-as-verified lesson.
+
+**Not changed.** Topic extraction is still one LLM call (not batched), so
+`MAX_TOPICS_PER_EXTRACTION` (40 by default, raised from 30) is the practical
+ceiling on how many topics a single extraction may propose. Scaling further
+(e.g. 100-topic PDFs with every topic extracted) needs batched extraction
+across passage chunks, which is a separate piece of work.
 
 ## PowerPoint decks
 

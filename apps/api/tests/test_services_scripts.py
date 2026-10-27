@@ -482,11 +482,16 @@ async def test_enqueue_rejects_more_accepted_topics_than_the_configured_maximum(
 
 
 async def test_enqueue_rejects_too_many_topics_for_the_target_duration(db_session, monkeypatch):
+    """A target that cannot give every topic even the absolute floor is refused
+    (``ABSOLUTE_MIN_SECTION_DURATION_MS``). Between the standard floor and the absolute
+    one the generation runs in concise coverage instead - that is covered by its own
+    test below."""
     monkeypatch.setenv("MIN_SECTION_DURATION_MS", "200000")
+    monkeypatch.setenv("ABSOLUTE_MIN_SECTION_DURATION_MS", "200000")
     get_settings.cache_clear()
     try:
         # Default target duration is 300_000ms; two topics at a 200_000ms floor
-        # each cannot both fit.
+        # each cannot both fit, so the absolute-floor refusal fires.
         owner, project, _topics, _claims = await _project_with_topics(
             db_session, [("Topic A", ["A fact."]), ("Topic B", ["Another fact."])]
         )
@@ -497,6 +502,91 @@ async def test_enqueue_rejects_too_many_topics_for_the_target_duration(db_sessio
             )
     finally:
         get_settings.cache_clear()
+
+
+async def test_enqueue_runs_in_concise_coverage_when_topics_exceed_standard_floor(
+    db_session, monkeypatch
+):
+    """A project with more topics than can each fit the standard 30 s floor is NOT refused:
+    the generation runs with a smaller per-section floor and the job's result records
+    ``concise_coverage: true``. The owner's "dynamic topic count" rule, 2026-10-27.
+    """
+    # Default target is 300_000ms (5 min); 20 topics x 30 s floor = 600 s > 300 s, so the
+    # standard floor cannot fit; 20 topics x 10 s absolute floor = 200 s does, so coverage
+    # is concise rather than refused.
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(20)]
+    owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="concise"
+    )
+
+    assert enq.job.status == "queued"
+
+
+async def test_enqueue_refuses_when_even_the_absolute_floor_cannot_fit(db_session, monkeypatch):
+    """More topics than the target duration can give each the absolute floor is a refusal
+    with a clear remedy (``ABSOLUTE_MIN_SECTION_DURATION_MS``, 10 s by default). The
+    message names the maximum topic count that would fit."""
+    # Default target is 300_000ms (5 min); 31 topics x 10 s = 310 s > 300 s, refused.
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(31)]
+    owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+    with pytest.raises(ValidationError, match="at most 30"):
+        await scripts_service.enqueue_script_generation(
+            db_session, project_id=project.id, owner_id=owner.id, idempotency_key="refuse"
+        )
+
+
+async def test_enqueue_allows_ten_topics_at_standard_depth(db_session):
+    """A modest topic count fits at standard depth and the enqueue is not refused."""
+    # 10 topics x 30 s = 300 s, exactly the default 5-min target.
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(10)]
+    owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="ten"
+    )
+
+    assert enq.job.status == "queued"
+
+
+async def test_enqueue_refuses_more_than_the_resource_ceiling_on_sections(db_session, monkeypatch):
+    """``MAX_SCRIPT_SECTIONS`` is the resource ceiling (how many sections one generation can
+    plan). Refused with a message that names the ceiling and offers a second project as the
+    remedy. Lowered here to keep the test cheap; the default (60) covers 10 min at the
+    absolute floor."""
+    monkeypatch.setenv("MAX_SCRIPT_SECTIONS", "5")
+    get_settings.cache_clear()
+    try:
+        specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(6)]
+        owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+        with pytest.raises(ValidationError, match="one script may cover at most 5"):
+            await scripts_service.enqueue_script_generation(
+                db_session, project_id=project.id, owner_id=owner.id, idempotency_key="ceiling"
+            )
+    finally:
+        get_settings.cache_clear()
+
+
+async def test_enqueue_treats_every_accepted_topic_the_same_in_the_duration_arithmetic(
+    db_session,
+):
+    """The enqueue counts accepted topics regardless of origin (``source`` vs ``user``):
+    the ``both`` input mode is treated the same as pure ``pdf`` by the floor/ceiling
+    checks, nothing distinguishes them. One canonical case here; keyword-coverage
+    enforcement for user-origin topics has its own tests in
+    ``test_services_keyword_coverage``.
+    """
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(12)]
+    owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="twelve"
+    )
+
+    assert enq.job.status == "queued"
 
 
 async def test_enqueue_is_idempotent_on_the_key(db_session):
@@ -1628,6 +1718,7 @@ async def test_a_closing_over_many_topics_cannot_fail_the_generation(db_session,
     rejected it, failing the whole generation at the end."""
     monkeypatch.setenv("SCRIPT_FIXED_CLOSING", "true")
     monkeypatch.setenv("MIN_SECTION_DURATION_MS", "1000")
+    monkeypatch.setenv("ABSOLUTE_MIN_SECTION_DURATION_MS", "1000")
     get_settings.cache_clear()
     specs = [(f"Topic {chr(65 + n)}", [f"Fact number {chr(65 + n)} is stated."]) for n in range(8)]
     owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)

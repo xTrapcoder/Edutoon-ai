@@ -1,5 +1,6 @@
 import type { ScriptChecks } from '@/lib/jobs';
 import { Alert } from '@/components/ui/feedback';
+import { formatTargetDuration } from '@/lib/format';
 import { formatClock } from '@/lib/generation-settings';
 
 /*
@@ -15,12 +16,24 @@ import { formatClock } from '@/lib/generation-settings';
  */
 
 export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
-  const { generalKnowledge, support, shortfall } = checks;
+  const { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs } = checks;
   const removed = support?.removed ?? [];
   const unchecked = support?.uncheckedSentences ?? 0;
 
   return (
     <div className="space-y-4" data-testid="support-check-notice">
+      {conciseCoverage ? (
+        <Alert tone="info" title="This lesson covers every topic concisely">
+          You accepted more topics than the target duration has time for at standard depth, so
+          each topic got a shorter section
+          {sectionFloorMs !== null
+            ? ` (about ${formatTargetDuration(sectionFloorMs)} each on average)`
+            : ''}
+          . Every accepted topic is still covered and still grounded in your verified claims; for
+          a longer, deeper treatment of fewer topics, reject some topics or shorten the list and
+          write the script again.
+        </Alert>
+      ) : null}
       {generalKnowledge ? (
         <Alert tone="warning" title="This lesson is based on general knowledge, not on a document">
           Nothing in this script was checked against a source: it is what the AI model already knows

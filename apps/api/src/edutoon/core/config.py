@@ -194,7 +194,12 @@ class Settings(BaseSettings):
     # from (the domain never reads configuration itself). ``ge=1`` rejects a
     # nonsensical value at start-up rather than mid-job.
     TOPIC_INPUT_BUDGET_CHARS: int = Field(default=48_000, ge=1)
-    MAX_TOPICS_PER_EXTRACTION: int = Field(default=30, ge=1)
+    # Raised to 40 on 2026-10-27 for the owner's "dynamic topic count" rule. A
+    # single ``LLM.extract_topics`` call still produces at most this many topics
+    # (extraction is not batched); scaling further needs batched extraction, a
+    # separate piece of work. 40 is the practical upper bound for one call on
+    # Anthropic Sonnet with the current ``TOPIC_INPUT_BUDGET_CHARS``.
+    MAX_TOPICS_PER_EXTRACTION: int = Field(default=40, ge=1)
     MAX_TOPIC_DEPTH: int = Field(default=3, ge=1)
     MAX_TOPIC_TITLE_CHARS: int = Field(default=120, ge=1)
     MAX_TOPIC_SUMMARY_CHARS: int = Field(default=400, ge=1)
@@ -241,22 +246,35 @@ class Settings(BaseSettings):
     # section's call.
     #
     # ``MIN_SECTION_DURATION_MS`` is the floor every accepted topic's section
-    # receives before evidence-proportional duration is added on top, and is
-    # also the enqueue-time check that a project has not accepted more topics
-    # than its target duration can give each a floor (rule: never silently
-    # squeeze a topic).
+    # receives before evidence-proportional duration is added on top. It is the
+    # *preferred* floor - the depth each topic ought to get when the target has
+    # the time. When too many topics are accepted for every one to get it, the
+    # service falls back to ``ABSOLUTE_MIN_SECTION_DURATION_MS`` and flags the
+    # generation as "concise coverage" (``services.scripts``).
+    #
+    # ``ABSOLUTE_MIN_SECTION_DURATION_MS`` is the shortest a section may ever
+    # run and still make sense - below this the narration becomes a line of
+    # text, not a lesson. A generation whose topics cannot each receive even
+    # this is refused with a clear remedy. Added 2026-10-27 for the owner's
+    # "dynamic topic count" rule; 10 s matches the shortest coherent
+    # lesson-section measured on real narrations.
     #
     # ``MAX_SECTION_DURATION_MS`` is a *per provider call* ceiling, not a cap on
     # a topic's total budget: a topic allocated more than this is split into
     # several ordered sub-sections (same ``topic_id``), never one huge call.
     MIN_SECTION_DURATION_MS: int = Field(default=30_000, ge=1)
+    ABSOLUTE_MIN_SECTION_DURATION_MS: int = Field(default=10_000, ge=1_000)
     MAX_SECTION_DURATION_MS: int = Field(default=300_000, ge=1)
 
     # How many accepted topics one generation may cover - bounds worst-case
     # provider-call count and cost independently of how many topics a project
     # happens to have accepted. Enforced at enqueue time (a clear validation
-    # error, never a silent drop of the excess topics).
-    MAX_SCRIPT_SECTIONS: int = Field(default=20, ge=1)
+    # error, never a silent drop of the excess topics). This is a *resource*
+    # ceiling, not a quality one - the quality floor is MIN_SECTION_DURATION_MS
+    # (and its ABSOLUTE_MIN sibling below). It was 20 until 2026-10-27, when
+    # per the owner's "dynamic topic count" rule it was raised so a project with
+    # many topics can be covered concisely rather than refused outright.
+    MAX_SCRIPT_SECTIONS: int = Field(default=60, ge=1)
 
     # How many of a topic's own supported claims one section's provider call may
     # see - the oldest-first, deterministically chosen subset when a topic has
@@ -445,6 +463,11 @@ class Settings(BaseSettings):
             raise ValueError(
                 "MAX_SECTION_DURATION_MS must be >= MIN_SECTION_DURATION_MS "
                 f"({self.MAX_SECTION_DURATION_MS} < {self.MIN_SECTION_DURATION_MS})."
+            )
+        if self.ABSOLUTE_MIN_SECTION_DURATION_MS > self.MIN_SECTION_DURATION_MS:
+            raise ValueError(
+                "ABSOLUTE_MIN_SECTION_DURATION_MS must be <= MIN_SECTION_DURATION_MS "
+                f"({self.ABSOLUTE_MIN_SECTION_DURATION_MS} > {self.MIN_SECTION_DURATION_MS})."
             )
         return self
 

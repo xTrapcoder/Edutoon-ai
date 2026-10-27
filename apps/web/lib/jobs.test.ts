@@ -181,7 +181,25 @@ describe('readScriptChecks', () => {
         fallbackTopics: ['Hotspots'],
       },
       shortfall: null,
+      conciseCoverage: false,
+      sectionFloorMs: null,
     });
+  });
+
+  it('surfaces concise coverage when more topics were accepted than fit at standard depth', () => {
+    const result = {
+      concise_coverage: true,
+      section_floor_ms: 24_000,
+    };
+    const checks = readScriptChecks([scriptJob(result)], 's1');
+    expect(checks?.conciseCoverage).toBe(true);
+    expect(checks?.sectionFloorMs).toBe(24_000);
+  });
+
+  it('ignores section_floor_ms when the generation ran at standard depth', () => {
+    const checks = readScriptChecks([scriptJob({ section_floor_ms: 30_000 })], 's1');
+    expect(checks?.conciseCoverage).toBe(false);
+    expect(checks?.sectionFloorMs).toBeNull();
   });
 
   it('says a script is short because of the evidence only when the server says so', () => {
@@ -212,6 +230,8 @@ describe('readScriptChecks', () => {
       generalKnowledge: true,
       support: null,
       shortfall: null,
+      conciseCoverage: false,
+      sectionFloorMs: null,
     });
     expect(readScriptChecks([scriptJob({})], 'other-script')).toBeNull();
     expect(readScriptChecks(undefined, 's1')).toBeNull();

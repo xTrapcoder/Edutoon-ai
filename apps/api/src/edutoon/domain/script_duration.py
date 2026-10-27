@@ -27,6 +27,63 @@ class TopicDurationBudget:
     duration_ms: int
 
 
+@dataclass(frozen=True, slots=True)
+class SectionFloor:
+    """The per-section floor to use for a generation, plus whether it is below
+    the standard floor (concise coverage).
+
+    ``floor_ms`` is what the service passes to :func:`allocate_topic_budgets`
+    as ``min_section_duration_ms``. ``concise`` is ``True`` when the floor has
+    been dropped below the standard floor to fit a large topic set into the
+    target duration - the UI and the job's result both read this flag so the
+    reader knows coverage is wider than it is deep.
+    """
+
+    floor_ms: int
+    concise: bool
+
+
+def effective_section_floor(
+    *,
+    topic_count: int,
+    target_duration_ms: int,
+    standard_floor_ms: int,
+    absolute_floor_ms: int,
+) -> SectionFloor:
+    """The floor to use for ``topic_count`` topics against ``target_duration_ms``.
+
+    If every topic fits at ``standard_floor_ms``, that is used. Otherwise the
+    floor drops to the largest value that still gives each topic at least
+    ``absolute_floor_ms`` and fits inside the target: ``target // topic_count``,
+    never below ``absolute_floor_ms``. The ``concise`` flag records that the
+    standard depth could not be met.
+
+    Raises :class:`ValueError` if ``topic_count`` is non-positive, if
+    ``absolute_floor_ms`` exceeds ``standard_floor_ms`` (a configuration bug),
+    or if even the absolute floor cannot fit (``topic_count * absolute_floor_ms
+    > target_duration_ms``) - the service turns the last of these into a
+    user-facing refusal before reaching here.
+    """
+    if topic_count < 1:
+        raise ValueError("topic_count must be at least 1.")
+    if absolute_floor_ms < 1:
+        raise ValueError("absolute_floor_ms must be at least 1.")
+    if standard_floor_ms < absolute_floor_ms:
+        raise ValueError(
+            "standard_floor_ms must be >= absolute_floor_ms "
+            f"({standard_floor_ms} < {absolute_floor_ms})."
+        )
+    if topic_count * absolute_floor_ms > target_duration_ms:
+        raise ValueError(
+            f"{topic_count} topics cannot each receive the absolute floor of "
+            f"{absolute_floor_ms}ms within a {target_duration_ms}ms target."
+        )
+    if topic_count * standard_floor_ms <= target_duration_ms:
+        return SectionFloor(floor_ms=standard_floor_ms, concise=False)
+    concise_floor = max(absolute_floor_ms, target_duration_ms // topic_count)
+    return SectionFloor(floor_ms=concise_floor, concise=True)
+
+
 def allocate_topic_budgets(
     *,
     topic_ids: Sequence[UUID],

@@ -184,6 +184,8 @@ spoken as sentences, steps in order, closing summary), and a storyboard composed
 and every review page are the existing ones. **PDF projects never reach this code and are unchanged.** Full
 detail, limits and what is not done: `apps/api/README.md`, "PowerPoint decks".
 
+**Dynamic topic count (owner, 2026-10-27).** `MAX_SCRIPT_SECTIONS` is now 60 (was 20) — a resource ceiling, not a quality one. `ABSOLUTE_MIN_SECTION_DURATION_MS` (new, 10 s) is the shortest a section can run and still make sense. The enqueue only refuses when accepted topics × 10 s > target; between the standard 30 s floor and the 10 s absolute floor the generation runs in **concise coverage** (per-section floor dropped to `target // topic_count`, job result records `concise_coverage: true` and `section_floor_ms`, the UI shows a banner). `MAX_TOPICS_PER_EXTRACTION` default is 40 (was 30; .env still bounded by the one LLM call — scaling further needs batched extraction, not done). Preserves the "every claim verified" promise; see `apps/api/README.md`, "Dynamic topic count".
+
 **Output specification (updated 2026-10-27): at most 720p at 30 fps, 1 to 10 minutes.** `high` is 1280x720 / 720x1280,
 `low` 640x360, constant 30 fps, H.264 High level 3.1 / 3.0 (derived), `RENDERER_VERSION` `pillow-ffmpeg/5`;
 `MAX_RENDER_DURATION_MS` is **10 minutes** (lowered from 30 min on 2026-10-27 per owner's "hard 10-minute cap" rule) and `MAX_SCENES_PER_SCRIPT` 1200. The DB CHECK and the model still accept 1-60 min; the ceiling is enqueue-side, so an existing project with a target > 10 min is refused with a clear message until the owner lowers the target in the project's settings. Verified on this machine through the real

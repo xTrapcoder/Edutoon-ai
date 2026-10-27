@@ -1247,7 +1247,7 @@ def test_the_new_settings_are_optional_with_safe_defaults():
     }
     settings = Settings(_env_file=None)  # only what conftest puts in the environment
     assert settings.TOPIC_INPUT_BUDGET_CHARS == 48_000
-    assert (settings.MAX_TOPICS_PER_EXTRACTION, settings.MAX_TOPIC_DEPTH) == (30, 3)
+    assert (settings.MAX_TOPICS_PER_EXTRACTION, settings.MAX_TOPIC_DEPTH) == (40, 3)
     for name in (
         "MAX_TOPIC_TITLE_CHARS",
         "MAX_TOPIC_SUMMARY_CHARS",

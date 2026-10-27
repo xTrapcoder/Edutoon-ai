@@ -368,6 +368,14 @@ export interface ScriptChecks {
    * claims cannot carry more (nothing was padded), or claims went unused. `null` otherwise.
    */
   shortfall: ScriptLength | null;
+  /**
+   * True when this script covers more topics than its target has standard-depth time for: each
+   * topic got a shorter section (down to the absolute floor) rather than the generation being
+   * refused. The job's own ``section_floor_ms`` says how short, in ms per section.
+   */
+  conciseCoverage: boolean;
+  /** The actual per-section floor used (ms), or `null` when the generation ran at standard depth. */
+  sectionFloorMs: number | null;
 }
 
 /**
@@ -429,7 +437,9 @@ export function readScriptChecks(
     reason !== null && estimatedMs !== null && targetMs !== null
       ? { estimatedMs, targetMs, reason }
       : null;
-  return { generalKnowledge, support, shortfall };
+  const conciseCoverage = job.result.concise_coverage === true;
+  const sectionFloorMs = conciseCoverage ? asCount(job.result.section_floor_ms) : null;
+  return { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs };
 }
 
 export interface WeakCitation {

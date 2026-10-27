@@ -4,9 +4,15 @@ topic-scoped generation, replacing SG-4's single whole-project call).
 - ``enqueue_script_generation`` - the caller-facing entry point. Verifies
   project ownership, loads the project's *accepted* topics and rejects
   immediately - before any provider call, before any job exists - if there
-  are none, if there are more than ``MAX_SCRIPT_SECTIONS``, if the target
-  duration cannot give each one the ``MIN_SECTION_DURATION_MS`` floor, or if
-  any of them has zero *supported* claims of its own. Only once every one of
+  are none, if there are more than ``MAX_SCRIPT_SECTIONS`` (a resource ceiling
+  on how many sections one generation can plan), if the target duration cannot
+  give each one at least ``ABSOLUTE_MIN_SECTION_DURATION_MS`` (the shortest a
+  section can run and still make sense), or if any of them has zero *supported*
+  claims of its own. Between the standard floor
+  (``MIN_SECTION_DURATION_MS``) and the absolute floor the generation runs
+  in **concise coverage** mode: each topic gets a shorter section rather than
+  the generation being refused, and the job's result records
+  ``concise_coverage: true``. Only once every one of
   those cheap, database-only checks passes does it create a fresh ``pending``
   script and a ``generate_script`` job, its payload freezing exactly which
   accepted topics this run covers. Idempotent on the caller's
@@ -114,6 +120,7 @@ from edutoon.domain.script_closing import closing_text, has_closing
 from edutoon.domain.script_duration import (
     allocate_topic_budgets,
     decide_length_correction,
+    effective_section_floor,
     max_provider_calls,
     split_topic_budget,
 )
@@ -264,16 +271,22 @@ async def enqueue_script_generation(
         )
     if len(eligible) > settings.MAX_SCRIPT_SECTIONS:
         raise ValidationError(
-            f"This project has {len(eligible)} accepted topics; a script may cover "
-            f"at most {settings.MAX_SCRIPT_SECTIONS}. Reject some topics before "
-            "generating a script."
+            f"This project has {len(eligible)} accepted topics; one script may cover at most "
+            f"{settings.MAX_SCRIPT_SECTIONS} (a resource ceiling on how many sections one "
+            "generation can plan). Reject some topics or make a second project with the rest."
         )
-    if len(eligible) * settings.MIN_SECTION_DURATION_MS > project.target_duration_ms:
+    # The absolute floor is the shortest a section can run and still make sense (10 s by
+    # default). More topics than this is a refusal with a clear remedy: between the standard
+    # 30 s floor and this one, the generation uses "concise coverage" instead of refusing.
+    absolute_floor_ms = settings.ABSOLUTE_MIN_SECTION_DURATION_MS
+    if len(eligible) * absolute_floor_ms > project.target_duration_ms:
+        max_topics_concise = project.target_duration_ms // absolute_floor_ms
         raise ValidationError(
             f"{len(eligible)} accepted topics cannot each receive a section of at least "
-            f"{settings.MIN_SECTION_DURATION_MS // 1000} seconds within a "
-            f"{format_clock(project.target_duration_ms)} target. Accept fewer topics, or "
-            "increase the target duration."
+            f"{absolute_floor_ms // 1000} seconds within a "
+            f"{format_clock(project.target_duration_ms)} target - below that, a section stops "
+            f"being a lesson. Reject topics down to at most {max_topics_concise}, or increase "
+            "the target duration."
         )
 
     missing_evidence: list[str] = []
@@ -1368,11 +1381,20 @@ async def _generate_and_attach(
         claims_by_topic[topic.id] = [record_by_id[claim.id] for claim in deduped[topic.id]]
     claims_deduplicated = claims_before - sum(len(claims) for claims in claims_by_topic.values())
 
+    # Standard floor when the target has the time for it, concise when it does not. The
+    # service already refused at enqueue (above) if even the absolute floor cannot fit, so
+    # this call never raises in practice.
+    section_floor = effective_section_floor(
+        topic_count=len(topics),
+        target_duration_ms=project.target_duration_ms,
+        standard_floor_ms=settings.MIN_SECTION_DURATION_MS,
+        absolute_floor_ms=settings.ABSOLUTE_MIN_SECTION_DURATION_MS,
+    )
     budgets = allocate_topic_budgets(
         topic_ids=[topic.id for topic in topics],
         claim_counts={topic_id: len(claims) for topic_id, claims in claims_by_topic.items()},
         target_duration_ms=project.target_duration_ms,
-        min_section_duration_ms=settings.MIN_SECTION_DURATION_MS,
+        min_section_duration_ms=section_floor.floor_ms,
     )
     budget_by_topic = {budget.topic_id: budget.duration_ms for budget in budgets}
 
@@ -1588,6 +1610,13 @@ async def _generate_and_attach(
         "repeated_openers_removed": openers_removed,
         # Whether the script was given its fixed closing because it did not end in one.
         "closing_added": closing_added,
+        # Whether this script covers more topics than its target has standard-depth time for:
+        # ``True`` means the per-section floor was dropped from ``MIN_SECTION_DURATION_MS`` to
+        # the largest value that still fits every topic in the target (down to
+        # ``ABSOLUTE_MIN_SECTION_DURATION_MS``). The UI reads this flag to tell the reader the
+        # lesson covers all accepted topics but at less depth than usual.
+        "concise_coverage": section_floor.concise,
+        "section_floor_ms": section_floor.floor_ms,
         # Why the script is shorter than the target, when it is: ``"evidence_limited"`` means the
         # checks removed or rewrote unsupported text and the final script already draws on most of
         # its claims, so the verified claims cannot honestly carry more - nothing was added to reach
