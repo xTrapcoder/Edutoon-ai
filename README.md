@@ -26,7 +26,7 @@ with a 400 and the web app has no card for it. A PowerPoint-deck project is dorm
 `PPTX_PROJECTS_ENABLED` defaults to `false`, and the web app does not offer it.
 
 The pipeline for every mode: source, topics (you accept or reject), claims, script (you review and
-approve), narration, storyboard, video (MP4, at most 720p, 30 fps, 1 to 30 minutes).
+approve), narration, storyboard, video (MP4, at most 720p, 30 fps, 1 to 10 minutes).
 
 ## Requirements
 

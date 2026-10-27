@@ -184,9 +184,9 @@ spoken as sentences, steps in order, closing summary), and a storyboard composed
 and every review page are the existing ones. **PDF projects never reach this code and are unchanged.** Full
 detail, limits and what is not done: `apps/api/README.md`, "PowerPoint decks".
 
-**Output specification (same day): at most 720p at 30 fps, 1 to 30 minutes.** `high` is 1280x720 / 720x1280,
+**Output specification (updated 2026-10-27): at most 720p at 30 fps, 1 to 10 minutes.** `high` is 1280x720 / 720x1280,
 `low` 640x360, constant 30 fps, H.264 High level 3.1 / 3.0 (derived), `RENDERER_VERSION` `pillow-ffmpeg/5`;
-`MAX_RENDER_DURATION_MS` is 30 minutes and `MAX_SCENES_PER_SCRIPT` 1200. Verified on this machine through the real
+`MAX_RENDER_DURATION_MS` is **10 minutes** (lowered from 30 min on 2026-10-27 per owner's "hard 10-minute cap" rule) and `MAX_SCENES_PER_SCRIPT` 1200. The DB CHECK and the model still accept 1-60 min; the ceiling is enqueue-side, so an existing project with a target > 10 min is refused with a clear message until the owner lowers the target in the project's settings. Verified on this machine through the real
 stack: a 2-minute deck (browser, end to end), a 25.2-minute and a 28.8-minute deck (render 99 s and 105 s). A deck
 planned for the ceiling is planned 5% under it (`CEILING_HEADROOM_PERCENT`), because a plan sized from an
 estimated pace came out 1% over once narrated. **Not verified:** how any narration sounds (nobody has
@@ -226,7 +226,7 @@ The finished video is verified with `ffprobe` before it is published.
 
 `render_video` jobs (`services.render`) follow the storyboard job's conventions:
 enqueue behind a prerequisite gate (approved script, ready and current narration, complete
-storyboard, valid timings, `MAX_RENDER_DURATION_MS` = 30 minutes, free disk space), one
+storyboard, valid timings, `MAX_RENDER_DURATION_MS` = 10 minutes, free disk space), one
 active render per project (409), an `Idempotency-Key`, independent progress commits, stale
 recovery, sanitised errors. Each chunk is uploaded and recorded in its own transaction the
 moment it finishes, so a crash or a failed chunk loses nothing already made and a retry
@@ -235,7 +235,7 @@ renders only what is left. `GET .../render/video` streams with HTTP `Range` supp
 The front end adds a Video card to Script Studio (shape and quality, estimate, real
 progress, failure and retry, a player and download) and a per-scene render-state badge
 (ready / needs render / stale / failed) on the storyboard's scene cards. The current
-maximum is 30 minutes; nothing in the chunked design depends on that number.
+maximum is 10 minutes; nothing in the chunked design depends on that number.
 
 **Not decided / not verified (Phase 10):** H.264 and AAC patent licensing, and shipping an
 FFmpeg build with libx264 (GPL), are business/legal decisions that choosing an encoder does
@@ -284,8 +284,7 @@ cannot honestly fill is refused before any paid call (`domain/evidence_sufficien
 figures and names must come from its claims, and a storyboard illustration that fails provenance falls
 back instead of failing the segment; oversized uploads are refused before parsing, pages are counted
 before extraction and a PDF with no text is a clear failure; **keyword-only projects were switched off**
-(`KEYWORD_ONLY_PROJECTS_ENABLED`; reinstated 2026-10-17 as the labelled "topic only" mode, on by default); the UI offers any length to the second from 1:00 to **30:00** (`MAX_RENDER_DURATION_MS`; it was 10:00
-until 2026-10-07) while the model keeps 1-60 minutes; a live
+(`KEYWORD_ONLY_PROJECTS_ENABLED`; reinstated 2026-10-17 as the labelled "topic only" mode, on by default); the UI offers any length to the second from 1:00 to **10:00** (`MAX_RENDER_DURATION_MS`; was 10:00 until 2026-10-07, 30:00 until 2026-10-27, now 10:00 again at owner's request) while the model keeps 1-60 minutes; a live
 job is never reclaimed as stale and a reclaimed worker stops. Not settled: H.264/AAC/x264/Piper licensing,
 long-video (over thirty minutes) work, cleanup of superseded scripts' audio and videos.
 

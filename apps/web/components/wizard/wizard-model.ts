@@ -8,7 +8,7 @@ import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
  * before an upload, with a message that says what to do.
  */
 
-export const MAX_UPLOAD_MB = 100;
+export const MAX_UPLOAD_MB = 50;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 export const MAX_KEYWORDS = 30;
 export const MAX_KEYWORD_CHARS = 120;

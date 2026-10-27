@@ -18,7 +18,7 @@ export const MS_PER_MINUTE = 60_000;
 
 export const MIN_DURATION_MS = 1 * MS_PER_MINUTE;
 /** The longest video that can be produced end to end today (mirrors the API's render limit). */
-export const MAX_SUPPORTED_DURATION_MS = 30 * MS_PER_MINUTE;
+export const MAX_SUPPORTED_DURATION_MS = 10 * MS_PER_MINUTE;
 export const DEFAULT_DURATION_MS = 5 * MS_PER_MINUTE;
 
 export const DEFAULT_LANGUAGE: Language = 'en-IN';

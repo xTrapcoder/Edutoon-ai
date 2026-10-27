@@ -61,7 +61,7 @@ const AFTER_APPROVAL = [
 const FAQ = [
   {
     q: 'What can I upload?',
-    a: 'A PDF of up to 100 MB, or pasted text. With a PDF you can also add keywords for the topics you want covered.',
+    a: 'A PDF of up to 50 MB, or pasted text. With a PDF you can also add keywords for the topics you want covered.',
   },
   {
     q: 'Does it make things up?',

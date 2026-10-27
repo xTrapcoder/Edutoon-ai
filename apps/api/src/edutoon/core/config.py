@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     APP_BASE_URL: str = "http://localhost:3000"
     API_BASE_URL: str = "http://localhost:8000"
-    MAX_UPLOAD_BYTES: int = 104_857_600
+    MAX_UPLOAD_BYTES: int = 52_428_800
 
     # Roles and invitations (migration 0019). Nobody becomes a user by signing in: an identity
     # needs a pending invitation, or to be the first administrator below.
@@ -415,7 +415,7 @@ class Settings(BaseSettings):
     FFMPEG_BINARY: str = "ffmpeg"
     FFPROBE_BINARY: str = "ffprobe"
     RENDER_VIDEO_ENCODER: Literal["libx264", "h264_nvenc"] = "libx264"
-    MAX_RENDER_DURATION_MS: int = Field(default=1_800_000, ge=1_000)
+    MAX_RENDER_DURATION_MS: int = Field(default=600_000, ge=1_000)
     RENDER_WORK_DIR: str = ""
     RENDER_MIN_FREE_DISK_MB: int = Field(default=1024, ge=0)
     RENDER_CONCURRENCY: int = Field(default=2, ge=1, le=16)

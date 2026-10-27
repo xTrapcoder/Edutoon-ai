@@ -1267,7 +1267,7 @@ fields are a 422) answers `202` with a `render_video` job and an **estimate** (s
 video length, expected size). It refuses, before any work and with a message that says what to do:
 a script that is not approved (409); narration missing, stale or in another format; a storyboard
 that is incomplete or stale; scenes whose timings do not tile their segment; a video longer than
-`MAX_RENDER_DURATION_MS` (30 minutes today - the design does not depend on the number); another render
+`MAX_RENDER_DURATION_MS` (10 minutes today - the design does not depend on the number); another render
 already queued or running for the project (409); or too little free disk space in `RENDER_WORK_DIR`
 (507; checked again by the worker). It needs an `Idempotency-Key` (1–255 characters).
 
@@ -1600,7 +1600,7 @@ is extracted. Whatever the PDF parser raises on hostile input is an unreadable f
 extractable text (a scan, or nothing but page numbers) is recorded as `failed`, never "parsed" with zero
 chunks, and is not queued for indexing; a source's `failure_reason` (derived, not stored) says whether it
 could not be read, was too long, or had no text. The whole file is still held in memory while it is
-stored and parsed (up to 100 MB): streaming it is future work.
+stored and parsed (up to 50 MB): streaming it is future work.
 
 ### Keyword-only (topic-only) projects - removed
 
@@ -1615,8 +1615,8 @@ projects, with or without keywords, are unaffected.
 ### Duration: any length, up to what can actually be made
 
 The model, the database and the API schema hold milliseconds and accept 1 to 60 minutes. What is
-*supported end to end* is `MAX_RENDER_DURATION_MS`, **30 minutes** (the product's maximum; it was 10 until
-2026-10-07, and the scene ceiling `MAX_SCENES_PER_SCRIPT` was raised from 300 to 1200 - exactly 200 segments
+*supported end to end* is `MAX_RENDER_DURATION_MS`, **10 minutes** (the product's maximum; was 10 until
+2026-10-07, 30 until 2026-10-27, and now 10 again at the owner's instruction - the scene ceiling `MAX_SCENES_PER_SCRIPT` was raised from 300 to 1200 - exactly 200 segments
 of 6 scenes - when a 25-minute, 72-section deck counted 432 and was refused). The longest video actually rendered
 and checked is 28.8 minutes (below). The web app offers any whole number of seconds from 1:00 to 30:00 (never presets) and says longer videos
 are not supported yet; script generation, the first paid step, refuses a longer target. Raising that

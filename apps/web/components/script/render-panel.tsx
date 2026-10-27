@@ -147,7 +147,9 @@ function RenderedVideo({ projectId, scriptId, selection, version, label }: Rende
             src={url}
             aria-label={label}
             className={cn(
-              'w-full rounded-md bg-ink-950',
+              // The MP4 itself has a cream paper background (compositor.PAPER_TOP); keeping the
+              // player's letterbox the same colour avoids a black seam between frame and chrome.
+              'w-full rounded-md bg-[#fbfaf7]',
               vertical ? 'mx-auto aspect-[9/16] max-h-[70vh] max-w-[260px]' : 'aspect-video',
             )}
           >

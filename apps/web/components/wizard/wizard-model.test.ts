@@ -77,8 +77,8 @@ describe('fileProblem', () => {
   it('refuses other files, empty files and huge files, in plain words', () => {
     expect(fileProblem(pdf('notes.docx', 10, 'application/msword'))).toMatch(/not a PDF/);
     expect(fileProblem(pdf('empty.pdf', 0))).toMatch(/empty/);
-    const huge = { name: 'big.pdf', type: 'application/pdf', size: 101 * 1024 * 1024 } as File;
-    expect(fileProblem(huge)).toMatch(/over 100 MB/);
+    const huge = { name: 'big.pdf', type: 'application/pdf', size: 51 * 1024 * 1024 } as File;
+    expect(fileProblem(huge)).toMatch(/over 50 MB/);
   });
 });
 
@@ -165,7 +165,7 @@ describe('settingsErrors', () => {
   it('refuses a length that is too short, or longer than can be made yet, and says which', () => {
     expect(settingsErrors(values({ durationMs: 59_000 })).duration).toMatch(/shorter than 1:00/);
     expect(settingsErrors(values({ durationMs: 2_400_000 })).duration).toMatch(
-      /longer than 30:00 are not supported yet/,
+      /longer than 10:00 are not supported yet/,
     );
   });
 });
