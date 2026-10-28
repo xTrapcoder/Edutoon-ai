@@ -16,7 +16,6 @@ from edutoon.domain.script_duration import (
     split_topic_budget,
 )
 
-
 # --- effective_section_floor -------------------------------------------------------
 # The owner's "dynamic topic count" rule (2026-10-27): standard depth when the target has
 # time for it, concise coverage when it does not, refusal only when even the absolute
@@ -102,6 +101,7 @@ def test_refuses_zero_topics() -> None:
             standard_floor_ms=30_000,
             absolute_floor_ms=10_000,
         )
+
 
 # --- allocate_topic_budgets --------------------------------------------------------
 

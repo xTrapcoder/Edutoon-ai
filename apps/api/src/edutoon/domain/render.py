@@ -100,12 +100,16 @@ finished video by :func:`check_output`), and a keyframe interval is stated in se
 (:data:`GOP_SECONDS`), not in frames. Phase 9 stores no frame rate; only the render configuration
 does."""
 
-RENDERER_VERSION: Final = "pillow-ffmpeg/5"
+RENDERER_VERSION: Final = "pillow-ffmpeg/6+zuari-ed47c275"
 """Identifies the drawing code *and* the assembly recipe. Bump it whenever a change would
 alter the pixels or the bitstream of an existing scene - every chunk fingerprint includes it,
 so artifacts from an older renderer are never treated as current.
 
-History: ``/5`` (720p, 30 fps) - the output specification became at most 1280x720 at 30 fps:
+History: ``/6+zuari-ed47c275`` (2026-10-27) - every frame carries the company branding
+(``providers.renderer.branding``): the ZUARI FINSERV logo at the top right and the curved blue /
+red / lime footer, with each scene laid out in a box clear of both. The suffix is the start of the
+logo file's SHA-256, so replacing the logo invalidates every chunk too (a test holds the two equal).
+``/5`` (720p, 30 fps) - the output specification became at most 1280x720 at 30 fps:
 the frame sizes, the frame rate and the H.264 levels all changed, so no earlier chunk is valid.
 ``/4`` (60 fps) - the production frame rate went from 30 to 60, the H.264 levels were
 raised to ones that are valid at that rate and the keyframe interval was re-stated in seconds.
@@ -409,6 +413,29 @@ class SegmentInput:
     # (and at the start and end of the video) the scene fades. ``None`` compares equal to ``None``,
     # so a script with no topics is one continuous group.
     topic_key: str | None = None
+    # What the scene's topic badge says ("2. Taxation in PMS"), or ``None`` for no badge. It is
+    # drawn at the top left of every scene of the segment, so it is part of each chunk's
+    # fingerprint.
+    topic_label: str | None = None
+
+
+TOPIC_BADGE_MAX_CHARS: Final = 48
+
+
+def topic_badges(topic_ids_in_order: Sequence[Any], titles: Mapping[Any, str]) -> dict[Any, str]:
+    """Each topic's badge ("2. Taxation in PMS"): its number in the lesson - the order in which the
+    script's segments first reach it - and its title, shortened to :data:`TOPIC_BADGE_MAX_CHARS`
+    at a word boundary. A segment with no topic, or a topic with no title, has no badge."""
+    badges: dict[Any, str] = {}
+    for topic_id in topic_ids_in_order:
+        if topic_id is None or topic_id in badges or not titles.get(topic_id):
+            continue
+        title = " ".join(titles[topic_id].split())
+        if len(title) > TOPIC_BADGE_MAX_CHARS:
+            cut = title[: TOPIC_BADGE_MAX_CHARS - 1].rsplit(" ", 1)[0]
+            title = cut.rstrip(" ,;:-") + "…"
+        badges[topic_id] = f"{len(badges) + 1}. {title}"
+    return badges
 
 
 # --- the plan -------------------------------------------------------------------------
@@ -444,6 +471,8 @@ class PlannedChunk:
     # if it is the last or closes one. Both are part of the chunk's fingerprint.
     enter_fade_ms: int = 0
     exit_fade_ms: int = 0
+    # The topic badge drawn on the scene (``SegmentInput.topic_label``), or ``None``.
+    badge: str | None = None
 
     @property
     def frame_count(self) -> int:
@@ -503,6 +532,7 @@ def chunk_fingerprint(
     fps: int = FPS,
     enter_fade_ms: int = DEFAULT_FADE_IN_MS,
     exit_fade_ms: int = DEFAULT_FADE_OUT_MS,
+    badge: str | None = None,
 ) -> str:
     """The fingerprint of one chunk: a hash of exactly the inputs that decide its bytes.
 
@@ -530,6 +560,9 @@ def chunk_fingerprint(
         # edge carries no fade length, so tuning the fades re-renders only the scenes that fade.
         "transition": {"in": enter_fade_ms, "out": exit_fade_ms},
     }
+    if badge:
+        # The topic badge is drawn on the scene; a scene without one keeps the fingerprint it had.
+        inputs["badge"] = badge
     # An illustrated scene (which may carry a procedural visual, itself part of ``content``) also
     # depends on the drawing code that draws it - the versions of exactly those parts, so a change
     # to one form's layout re-renders only that form's scenes. Text-only templates have none, and
@@ -695,9 +728,11 @@ def build_render_plan(
                     fps=fps,
                     enter_fade_ms=enter_fade_ms,
                     exit_fade_ms=exit_fade_ms,
+                    badge=segment.topic_label,
                 ),
                 enter_fade_ms=enter_fade_ms,
                 exit_fade_ms=exit_fade_ms,
+                badge=segment.topic_label,
             )
         )
         cursor = end_ms
@@ -820,13 +855,18 @@ def output_storage_key(project_id: UUID, script_id: UUID, orientation: str, qual
 # --- verifying a finished video --------------------------------------------------------------
 
 
-def check_output(summary: Mapping[str, Any], plan: RenderPlan) -> list[str]:
+def check_output(
+    summary: Mapping[str, Any], plan: RenderPlan, *, max_duration_ms: int | None = None
+) -> list[str]:
     """What is wrong with a finished video (an empty list means it is right).
 
     ``summary`` is the ffprobe reduction a renderer reports (``MediaProbe.summary()``). Every
     check is objective: the codecs, the size, the frame rate, the exact frame count the plan
     calls for, that both streams run for the narration's length (within
-    :data:`DURATION_TOLERANCE_MS`) and that it can start playing before it has downloaded.
+    :data:`DURATION_TOLERANCE_MS`) and that it can start playing before it has downloaded. With
+    ``max_duration_ms`` (``MAX_RENDER_DURATION_MS``) the file itself - container and both streams,
+    as probed - must also be no longer than that: the ceiling holds for what is published, not only
+    for the plan it was made from.
     """
     profile = profile_for(plan.quality)
     problems: list[str] = []
@@ -883,4 +923,6 @@ def check_output(summary: Mapping[str, Any], plan: RenderPlan) -> list[str]:
             problems.append(
                 f"{name} is {value!r}, expected {plan.total_ms} +/- {DURATION_TOLERANCE_MS}"
             )
+        if max_duration_ms is not None and isinstance(value, int) and value > max_duration_ms:
+            problems.append(f"{name} is {value}, over the {max_duration_ms} ms maximum")
     return problems

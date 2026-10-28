@@ -49,6 +49,7 @@ import { SegmentAudioPlayer } from './segment-audio-player';
 import { RenderPanel } from './render-panel';
 import { useRenderSelection } from './use-render-selection';
 import { StoryboardPanel } from './storyboard-panel';
+import { CoverageCard } from './coverage-card';
 
 interface ScriptStudioProps {
   project: Project;
@@ -683,6 +684,7 @@ export function ScriptStudio({ project, script, topics }: ScriptStudioProps) {
           selection={renderSelection}
           onSelectionChange={chooseRenderSelection}
         />
+        <CoverageCard projectId={project.id} scriptId={script.id} />
         <ProjectSettingsCard project={project} script={script} />
         <DetailsCard script={script} />
       </aside>

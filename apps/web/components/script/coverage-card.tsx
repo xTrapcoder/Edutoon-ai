@@ -1,0 +1,156 @@
+'use client';
+
+import { ListTree } from 'lucide-react';
+import type { ScriptCoverage, TopicCoverage } from '@edutoon/contracts';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { Alert, Skeleton } from '@/components/ui/feedback';
+import { useScriptCoverage } from '@/lib/api/queries';
+import type { Tone } from '@/lib/workflow';
+
+type CoverageClass = TopicCoverage['coverage'];
+
+const CLASSES: readonly { key: CoverageClass; label: string; tone: Tone }[] = [
+  { key: 'full', label: 'Fully explained', tone: 'success' },
+  { key: 'concise', label: 'Concise', tone: 'info' },
+  { key: 'insufficient', label: 'Insufficient', tone: 'warning' },
+  { key: 'missing', label: 'Missing', tone: 'danger' },
+  { key: 'excluded', label: 'Not in the lesson', tone: 'neutral' },
+];
+
+const toneOf = (key: CoverageClass): Tone =>
+  CLASSES.find((entry) => entry.key === key)?.tone ?? 'neutral';
+const labelOf = (key: CoverageClass): string =>
+  CLASSES.find((entry) => entry.key === key)?.label ?? key;
+
+const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
+
+/** What one topic got, in a line: statements narrated, time, and the scenes and video. */
+export function topicLine(topic: TopicCoverage): string {
+  if (topic.coverage === 'excluded') return topic.reasons.join(' ');
+  const parts = [
+    `${topic.claims_narrated} of ${topic.claims_given} verified statements narrated`,
+    seconds(topic.narration_ms),
+  ];
+  if (topic.definition_available)
+    parts.push(topic.definition_narrated ? 'definition narrated' : 'definition not narrated');
+  parts.push(topic.scene_count === 0 ? 'no scenes yet' : `${topic.scene_count} scenes`);
+  if (topic.rendered) parts.push('in the video');
+  return parts.join(' · ');
+}
+
+/** The headline: whether every topic in the lesson is explained, and what is not. */
+export function coverageHeadline(coverage: ScriptCoverage): {
+  tone: 'success' | 'warning' | 'info';
+  title: string;
+} {
+  const { counts } = coverage;
+  const short = counts.insufficient + counts.missing;
+  if (coverage.complete)
+    return {
+      tone: 'success',
+      title: coverage.rendered_output
+        ? 'Every topic in the lesson is explained and in the video'
+        : 'Every topic in the lesson is explained and shown in scenes',
+    };
+  if (short > 0)
+    return {
+      tone: 'warning',
+      title: `${short} topic${short === 1 ? ' is' : 's are'} not explained meaningfully`,
+    };
+  return { tone: 'info', title: 'Every topic is explained; scenes or the video are not finished' };
+}
+
+export function CoverageCard({ projectId, scriptId }: { projectId: string; scriptId: string }) {
+  const { data: coverage, isPending, isError } = useScriptCoverage(projectId, scriptId);
+
+  return (
+    <Card>
+      <CardHeader
+        icon={<ListTree className="size-5" aria-hidden />}
+        title="Topic coverage"
+        description="Every topic found in your material, and how much of the lesson explains it - measured from what is narrated, not from a title appearing."
+      />
+      <CardBody className="space-y-4">
+        {isPending ? <Skeleton className="h-24" /> : null}
+        {isError ? (
+          <p className="text-sm text-ink-500">The coverage report could not be loaded.</p>
+        ) : null}
+        {coverage ? <CoverageBody coverage={coverage} /> : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
+  const headline = coverageHeadline(coverage);
+  const lessonTopics = coverage.topics.filter((topic) => topic.coverage !== 'excluded');
+  const source = coverage.inventory_source;
+  return (
+    <>
+      <Alert tone={headline.tone} title={headline.title}>
+        {coverage.lesson_topic_count} of the {coverage.inventory_count} topics found are in the
+        lesson.
+      </Alert>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Coverage counts">
+        {CLASSES.map((entry) => (
+          <li key={entry.key}>
+            <Badge tone={entry.tone}>
+              {entry.label}: {coverage.counts[entry.key]}
+            </Badge>
+          </li>
+        ))}
+      </ul>
+      {coverage.grouped_sections ? (
+        <p className="text-[13px] text-ink-500">
+          More topics were accepted than separate sections fit in the target length, so
+          neighbouring topics share sections. Each is still measured on its own below.
+        </p>
+      ) : null}
+      {coverage.coverage_repairs.length > 0 ? (
+        <p className="text-[13px] text-ink-500">
+          {coverage.coverage_repairs.length} topic
+          {coverage.coverage_repairs.length === 1 ? ' was' : 's were'} left out by the writer and
+          given one of {coverage.coverage_repairs.length === 1 ? 'its' : 'their'} own verified
+          statements, read out as it stands.
+        </p>
+      ) : null}
+      {source.windows !== null && source.chars_total !== null ? (
+        <p className="text-[13px] text-ink-500">
+          Topics were found by reading the whole document in {source.windows} part
+          {source.windows === 1 ? '' : 's'}
+          {source.truncated ? ', within the pages your instructions named' : ''}.
+          {source.front_matter_set_aside.length > 0
+            ? ` Set aside as pages that teach nothing: ${source.front_matter_set_aside.join(', ')}.`
+            : ''}
+        </p>
+      ) : null}
+      <details className="rounded-md border border-line">
+        <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink-800">
+          Topic by topic ({coverage.topics.length})
+        </summary>
+        <ol className="max-h-96 divide-y divide-line overflow-y-auto">
+          {[...lessonTopics, ...coverage.topics.filter((t) => t.coverage === 'excluded')].map(
+            (topic) => (
+              <li key={topic.topic_id} className="space-y-1 px-3 py-2">
+                <div className="flex items-start justify-between gap-2">
+                  <span
+                    className="text-sm font-medium text-ink-900"
+                    style={{ paddingLeft: `${topic.depth * 12}px` }}
+                  >
+                    {topic.title}
+                  </span>
+                  <Badge tone={toneOf(topic.coverage)}>{labelOf(topic.coverage)}</Badge>
+                </div>
+                <p className="text-[12px] text-ink-500">{topicLine(topic)}</p>
+                {topic.coverage !== 'excluded' && topic.reasons.length > 0 ? (
+                  <p className="text-[12px] text-ink-600">{topic.reasons.join(' ')}</p>
+                ) : null}
+              </li>
+            ),
+          )}
+        </ol>
+      </details>
+    </>
+  );
+}

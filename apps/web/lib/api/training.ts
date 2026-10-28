@@ -12,7 +12,7 @@ import type {
   MyCourse,
   UserSummary,
 } from '@edutoon/contracts';
-import { getApiToken } from '@/lib/auth/token';
+import { requireApiToken } from '@/lib/auth/token';
 import { API_BASE_URL, getApiClient, timeoutSignal, UPLOAD_TIMEOUT_MS, unwrap } from './client';
 import { apiErrorFromResponse } from './errors';
 
@@ -75,9 +75,9 @@ export function submitAttempt(
 }
 
 async function fetchVideoUrl(path: string): Promise<string> {
-  const token = await getApiToken();
+  const token = await requireApiToken();
   const response = await fetch(`${API_BASE_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: { Authorization: `Bearer ${token}` },
     signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
   });
   if (!response.ok) {

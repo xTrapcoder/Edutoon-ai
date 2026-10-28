@@ -1605,6 +1605,62 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         }
       }
 
+      if (a && b === 'coverage' && method === 'GET') {
+        // The topic-coverage report, derived from the mock's own topics and segments: a topic is
+        // "concise" when a segment is filed under it, "missing" when accepted and none is, and
+        // "excluded" when not accepted - the same classes the real API computes from claims.
+        const sc = mine.find((s) => s.id === a);
+        if (!sc) return fail(res, 404, 'not_found', `Script ${a} not found.`);
+        const segs = segments.filter((s) => s.script_id === sc.id);
+        const rows = topics
+          .filter((t) => t.project_id === pid)
+          .map((t) => {
+            const own = segs.filter((s) => s.topic_id === t.id);
+            const narration = own.reduce((sum, s) => sum + (s.estimated_duration_ms as number), 0);
+            const coverage =
+              t.status !== 'accepted' ? 'excluded' : own.length > 0 ? 'concise' : 'missing';
+            return {
+              topic_id: t.id,
+              title: t.title,
+              depth: t.depth ?? 0,
+              status: t.status,
+              coverage,
+              claims_given: own.length,
+              claims_narrated: own.length,
+              narration_ms: narration,
+              definition_available: false,
+              definition_narrated: false,
+              segment_indexes: own.map((s) => s.segment_index),
+              scene_count: 0,
+              rendered: false,
+              reasons: coverage === 'missing' ? ['Nothing in the script is about this topic.'] : [],
+            };
+          });
+        const counts = { full: 0, concise: 0, insufficient: 0, missing: 0, excluded: 0 };
+        for (const row of rows) counts[row.coverage as keyof typeof counts] += 1;
+        return send(res, 200, {
+          script_id: sc.id,
+          complete: false,
+          inventory_count: rows.length,
+          lesson_topic_count: rows.length - counts.excluded,
+          counts,
+          narration_ms: segs.reduce((sum, s) => sum + (s.estimated_duration_ms as number), 0),
+          rendered_output: false,
+          output_duration_ms: null,
+          grouped_sections: false,
+          concise_coverage: false,
+          coverage_repairs: [],
+          inventory_source: {
+            windows: 1,
+            chars_read: null,
+            chars_total: null,
+            truncated: false,
+            front_matter_set_aside: [],
+          },
+          topics: rows,
+        });
+      }
+
       if (a && b === 'storyboard') {
         const sc = mine.find((s) => s.id === a);
         if (!sc) return fail(res, 404, 'not_found', `Script ${a} not found.`);

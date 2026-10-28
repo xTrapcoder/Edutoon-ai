@@ -140,7 +140,7 @@ async def _handle_extract_topics(
     if await deck_lesson_service.job_is_for_deck(session, job_id):
         return await deck_lesson_service.run_extract_topics_job(session, job_id=job_id)
     return await topic_extraction_service.run_extract_topics_job(
-        session, providers.llm, job_id=job_id
+        session, providers.llm, job_id=job_id, sessionmaker=sessionmaker
     )
 
 

@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '@edutoon/contracts';
-import { getApiToken } from '@/lib/auth/token';
+import { requireApiToken } from '@/lib/auth/token';
 import { ApiError, apiErrorFromFailure, apiErrorFromResponse } from './errors';
 
 /** Where the API lives. Set `NEXT_PUBLIC_API_BASE_URL` (see `apps/web/.env.local.example`). */
@@ -25,8 +25,10 @@ export function getApiClient() {
     client = createClient<paths>({ baseUrl: API_BASE_URL });
     client.use({
       async onRequest({ request }) {
-        const token = await getApiToken();
-        if (token) request.headers.set('Authorization', `Bearer ${token}`);
+        // Every route this client calls is protected: a request is never sent without credentials
+        // (`requireApiToken` throws instead, and `unwrap` passes that ApiError straight through).
+        const token = await requireApiToken();
+        request.headers.set('Authorization', `Bearer ${token}`);
         return request;
       },
     });

@@ -336,6 +336,17 @@ export interface RemovedSentence {
   topic: string | null;
   /** The rest of that passage was too short to read out, so the whole passage went. */
   segmentDropped: boolean;
+  /**
+   * The sentence was not lost: it was replaced by the verified statement it paraphrased, which is
+   * read out (and cited) in its place.
+   */
+  restated: boolean;
+  /**
+   * Why it was taken out: `judge` - the AI support judge found no verified claim for it; `rule` - it
+   * broke the script's own rules (it cited nothing, or named a figure or name no claim contains).
+   * `null` for a script written before the cause was recorded.
+   */
+  cause: 'judge' | 'rule' | null;
 }
 
 export interface SupportCheck {
@@ -376,6 +387,11 @@ export interface ScriptChecks {
   conciseCoverage: boolean;
   /** The actual per-section floor used (ms), or `null` when the generation ran at standard depth. */
   sectionFloorMs: number | null;
+  /**
+   * True when neighbouring topics share sections (more topics than sections of the shortest
+   * useful length fit in the target); the topic-coverage report says what each one got.
+   */
+  groupedSections: boolean;
 }
 
 /**
@@ -409,6 +425,8 @@ export function readScriptChecks(
           reason: typeof entry.reason === 'string' ? entry.reason : '',
           topic: typeof entry.topic === 'string' ? entry.topic : null,
           segmentDropped: entry.segment_dropped === true,
+          restated: entry.restated === true,
+          cause: entry.cause === 'judge' || entry.cause === 'rule' ? entry.cause : null,
         });
       }
     }
@@ -439,7 +457,8 @@ export function readScriptChecks(
       : null;
   const conciseCoverage = job.result.concise_coverage === true;
   const sectionFloorMs = conciseCoverage ? asCount(job.result.section_floor_ms) : null;
-  return { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs };
+  const groupedSections = job.result.grouped_sections === true;
+  return { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs, groupedSections };
 }
 
 export interface WeakCitation {

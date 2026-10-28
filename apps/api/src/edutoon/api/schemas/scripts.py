@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict
 from edutoon.api.schemas.claim_verifications import VerdictStatus
 from edutoon.repositories.scripts import ScriptRecord
 from edutoon.services.scripts import ScriptDetail
+from edutoon.services.topic_coverage import ScriptCoverage
 
 ScriptStatus = Literal["pending", "draft", "approved", "failed", "superseded"]
 
@@ -99,4 +100,118 @@ class ScriptDetailResponse(ScriptResponse):
                     for segment_detail in detail.segments
                 ],
             }
+        )
+
+
+CoverageClass = Literal["full", "concise", "insufficient", "missing", "excluded"]
+
+
+class TopicCoverageResponse(BaseModel):
+    """One inventoried topic and what the lesson did with it (``domain.topic_coverage``)."""
+
+    topic_id: UUID
+    title: str
+    depth: int
+    status: str
+    coverage: CoverageClass
+    claims_given: int
+    claims_narrated: int
+    narration_ms: int
+    definition_available: bool
+    definition_narrated: bool
+    segment_indexes: list[int]
+    scene_count: int
+    rendered: bool
+    reasons: list[str]
+
+
+class CoverageCountsResponse(BaseModel):
+    full: int
+    concise: int
+    insufficient: int
+    missing: int
+    excluded: int
+
+
+class InventorySourceResponse(BaseModel):
+    """How the topic inventory was read by the latest extraction: in how many parts, how much of
+    the document, and which front matter it set aside. ``None`` fields mean the extraction predates
+    whole-document reading (2026-10-27) or there is none."""
+
+    windows: int | None
+    chars_read: int | None
+    chars_total: int | None
+    truncated: bool | None
+    front_matter_set_aside: list[str]
+
+
+class CoverageRepairResponse(BaseModel):
+    topic: str
+    claim: str
+
+
+class ScriptCoverageResponse(BaseModel):
+    """The topic-coverage report for one script, computed fresh on every read. ``complete`` is true
+    only when every topic in the lesson is covered at least concisely, has scenes and - when a video
+    exists - is in it; it is never inferred from a topic's name appearing."""
+
+    script_id: UUID
+    complete: bool
+    inventory_count: int
+    lesson_topic_count: int
+    counts: CoverageCountsResponse
+    narration_ms: int
+    rendered_output: bool
+    output_duration_ms: int | None
+    grouped_sections: bool
+    concise_coverage: bool
+    coverage_repairs: list[CoverageRepairResponse]
+    inventory_source: InventorySourceResponse
+    topics: list[TopicCoverageResponse]
+
+    @classmethod
+    def from_coverage(cls, coverage: ScriptCoverage) -> ScriptCoverageResponse:
+        report = coverage.report
+        source = coverage.inventory_source
+        return cls(
+            script_id=coverage.script_id,
+            complete=report.complete,
+            inventory_count=report.inventory_count,
+            lesson_topic_count=report.lesson_topic_count,
+            counts=CoverageCountsResponse(**dict(report.counts)),
+            narration_ms=report.narration_ms,
+            rendered_output=report.rendered_output,
+            output_duration_ms=coverage.output_duration_ms,
+            grouped_sections=coverage.grouped_sections,
+            concise_coverage=coverage.concise_coverage,
+            coverage_repairs=[
+                CoverageRepairResponse(topic=str(r.get("topic", "")), claim=str(r.get("claim", "")))
+                for r in coverage.coverage_repairs
+            ],
+            inventory_source=InventorySourceResponse(
+                windows=source.windows,
+                chars_read=source.chars_read,
+                chars_total=source.chars_total,
+                truncated=source.truncated,
+                front_matter_set_aside=list(source.front_matter_set_aside),
+            ),
+            topics=[
+                TopicCoverageResponse(
+                    topic_id=t.topic_id,
+                    title=t.title,
+                    depth=t.depth,
+                    status=t.status,
+                    coverage=t.coverage,
+                    claims_given=t.claims_given,
+                    claims_narrated=t.claims_narrated,
+                    narration_ms=t.narration_ms,
+                    definition_available=t.definition_available,
+                    definition_narrated=t.definition_narrated,
+                    segment_indexes=list(t.segment_indexes),
+                    scene_count=t.scene_count,
+                    rendered=t.rendered,
+                    reasons=list(t.reasons),
+                )
+                for t in report.topics
+            ],
         )

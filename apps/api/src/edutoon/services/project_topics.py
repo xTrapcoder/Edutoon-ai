@@ -151,8 +151,8 @@ async def add_keyword_topics(
 
     All or nothing. Raises :class:`~edutoon.core.errors.ValidationError` (400)
     for a blank or over-long keyword, or if the project would end up with more
-    topics of its own than one extraction can carry
-    (``MAX_TOPICS_PER_EXTRACTION`` - beyond that every extraction would fail);
+    topics of its own than ``MAX_USER_KEYWORDS`` (a resource ceiling on the review page: an
+    extraction reads keywords in batches, so it is not a limit of one model call);
     :class:`~edutoon.core.errors.ConflictError` (409) for a keyword the project
     already has (compared ignoring case and spacing) or while an extraction is
     queued or running - it would not be included in that run and could take the
@@ -164,7 +164,7 @@ async def add_keyword_topics(
     try:
         cleaned = normalise_user_keywords(
             keywords,
-            max_keywords=settings.MAX_TOPICS_PER_EXTRACTION,
+            max_keywords=settings.MAX_USER_KEYWORDS,
             max_length=settings.MAX_TOPIC_TITLE_CHARS,
         )
     except InvalidKeywordError as exc:
@@ -183,9 +183,9 @@ async def add_keyword_topics(
         shown = ", ".join(repr(keyword) for keyword in repeated[:5])
         raise ConflictError(f"This project already has a topic called {shown}.")
 
-    if len(own) + len(cleaned) > settings.MAX_TOPICS_PER_EXTRACTION:
+    if len(own) + len(cleaned) > settings.MAX_USER_KEYWORDS:
         raise ValidationError(
-            f"A project can hold at most {settings.MAX_TOPICS_PER_EXTRACTION} topics of "
+            f"A project can hold at most {settings.MAX_USER_KEYWORDS} topics of "
             f"its own; it has {len(own)} and {len(cleaned)} more were given."
         )
 

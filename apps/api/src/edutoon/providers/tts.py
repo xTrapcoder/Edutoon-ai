@@ -63,19 +63,30 @@ def synthesis_config() -> SynthesisConfig | None:
     return SynthesisConfig(length_scale=wanted[0], noise_scale=wanted[1], noise_w_scale=wanted[2])
 
 
+def pauses_ms() -> tuple[int, int]:
+    """``(between sentences, at the end of a passage)`` in milliseconds, from
+    ``PIPER_SENTENCE_PAUSE_MS`` / ``PIPER_SEGMENT_END_PAUSE_MS``."""
+    settings = get_settings()
+    return settings.PIPER_SENTENCE_PAUSE_MS, settings.PIPER_SEGMENT_END_PAUSE_MS
+
+
 def engine_version() -> str:
-    """The installed ``piper-tts`` package version, plus any speaking-style tuning - part of the
-    content-hash fingerprint (:func:`edutoon.domain.script_audio.compute_content_hash`), since a
-    Piper upgrade, or a change in how the voice is asked to speak, changes the synthesis output
-    for the same input. With no tuning set it is the bare package version, as it always was."""
+    """The installed ``piper-tts`` package version, plus any speaking-style tuning and pauses - part
+    of the content-hash fingerprint (:func:`edutoon.domain.script_audio.compute_content_hash`),
+    since a Piper upgrade, or a change in how the voice is asked to speak or pause, changes the
+    synthesis output for the same input. With none set it is the bare package version, as it always
+    was."""
     version = importlib.metadata.version("piper-tts")
     config = synthesis_config()
-    if config is None:
-        return version
-    return (
-        f"{version}+length{config.length_scale}+noise{config.noise_scale}"
-        f"+noisew{config.noise_w_scale}"
-    )
+    if config is not None:
+        version = (
+            f"{version}+length{config.length_scale}+noise{config.noise_scale}"
+            f"+noisew{config.noise_w_scale}"
+        )
+    sentence_pause, end_pause = pauses_ms()
+    if sentence_pause or end_pause:
+        version = f"{version}+pause{sentence_pause}+end{end_pause}"
+    return version
 
 
 def load_voice(voices_dir: Path, voice_model: str) -> PiperVoice:
@@ -108,23 +119,41 @@ def load_voice(voices_dir: Path, voice_model: str) -> PiperVoice:
     return voice
 
 
+def _silence(sample_rate: int, sample_width: int, channels: int, ms: int) -> bytes:
+    return b"\x00" * (round(sample_rate * ms / 1000) * sample_width * channels)
+
+
 def _synthesize_chunks_sync(
     voice: PiperVoice,
     chunks: tuple[str, ...],
     wav_path: Path,
     config: SynthesisConfig | None = None,
+    sentence_pause_ms: int = 0,
+    end_pause_ms: int = 0,
 ) -> None:
     """Synthesise every chunk into one continuous WAV file, in order.
 
-    ``synthesize_wav`` sets the WAV header's format (sample rate/width/
-    channels) on the file the first time it is called; a Python ``wave``
-    writer refuses to change those after writing has started, so every call
-    after the first passes ``set_wav_format=False`` - the chunks are simply
-    appended as more audio frames onto the same, single-format file.
+    Piper splits text into sentences and yields one audio piece per sentence, written straight
+    after the last. ``sentence_pause_ms`` of silence goes between consecutive sentences (across
+    chunk boundaries too - a chunk boundary is always a sentence boundary) and ``end_pause_ms``
+    after the last one. Silence is written as zero samples in the file's own format; with both 0
+    the file is exactly what Piper wrote, as before. The format (sample rate, width, channels) is
+    set from the first piece; a ``wave`` writer refuses to change it once writing has started.
     """
     with wave.open(str(wav_path), "wb") as wav_file:
-        for index, chunk in enumerate(chunks):
-            voice.synthesize_wav(chunk, wav_file, syn_config=config, set_wav_format=(index == 0))
+        fmt: tuple[int, int, int] | None = None
+        for chunk in chunks:
+            for piece in voice.synthesize(chunk, syn_config=config):
+                if fmt is None:
+                    fmt = (piece.sample_rate, piece.sample_width, piece.sample_channels)
+                    wav_file.setframerate(fmt[0])
+                    wav_file.setsampwidth(fmt[1])
+                    wav_file.setnchannels(fmt[2])
+                elif sentence_pause_ms:
+                    wav_file.writeframes(_silence(*fmt, sentence_pause_ms))
+                wav_file.writeframes(piece.audio_int16_bytes)
+        if fmt is not None and end_pause_ms:
+            wav_file.writeframes(_silence(*fmt, end_pause_ms))
 
 
 async def synthesize_to_wav_file(
@@ -143,7 +172,16 @@ async def synthesize_to_wav_file(
         raise ValueError("chunks must not be empty.")
 
     voice = load_voice(voices_dir, voice_model)
-    await asyncio.to_thread(_synthesize_chunks_sync, voice, chunks, wav_path, synthesis_config())
+    sentence_pause, end_pause = pauses_ms()
+    await asyncio.to_thread(
+        _synthesize_chunks_sync,
+        voice,
+        chunks,
+        wav_path,
+        synthesis_config(),
+        sentence_pause,
+        end_pause,
+    )
 
     with wave.open(str(wav_path), "rb") as wav_file:
         frames = wav_file.getnframes()

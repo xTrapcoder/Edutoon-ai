@@ -7,6 +7,7 @@ const checks = (over: Partial<ScriptChecks> = {}): ScriptChecks => ({
   generalKnowledge: false,
   conciseCoverage: false,
   sectionFloorMs: null,
+  groupedSections: false,
   support: {
     enabled: true,
     judgedSentences: 119,
@@ -91,5 +92,73 @@ describe('SupportCheckNotice - concise coverage', () => {
     render(<SupportCheckNotice checks={checks()} />);
 
     expect(screen.queryByText(/covers every topic concisely/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('SupportCheckNotice - what the sentence check took out', () => {
+  it('counts only what was lost, says which check took each out, and never counts a restated one', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({
+          support: {
+            enabled: true,
+            judgedSentences: 200,
+            uncheckedSentences: 0,
+            fallbackTopics: [],
+            removed: [
+              {
+                sentence: 'Taxation rules are crucial for investors.',
+                reason: 'adds importance',
+                topic: 'Taxation',
+                segmentDropped: false,
+                restated: false,
+                cause: 'judge',
+              },
+              {
+                sentence: 'Clients are onboarded through disclosures.',
+                reason: 'the passage cites no verified claim',
+                topic: 'Operations',
+                segmentDropped: false,
+                restated: false,
+                cause: 'rule',
+              },
+              {
+                sentence: 'NISM is a leading provider of education.',
+                reason: 'adds "leading"',
+                topic: 'NISM',
+                segmentDropped: false,
+                restated: true,
+                cause: 'judge',
+              },
+            ],
+          },
+        })}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        '2 sentences were taken out: the checks could not match them to your verified claims',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/1 the AI judge found no verified claim for/)).toBeInTheDocument();
+    expect(screen.getByText(/1 broke the script's own rules/)).toBeInTheDocument();
+    expect(screen.getByText(/1 more was not lost/)).toBeInTheDocument();
+    expect(screen.getByText('(read out as the verified statement)')).toBeInTheDocument();
+    expect(screen.getByText('(taken out: script rule)')).toBeInTheDocument();
+  });
+});
+
+describe('SupportCheckNotice - a lesson whose topics share sections', () => {
+  it('says neighbouring topics share sections and points to the coverage report', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({ conciseCoverage: true, sectionFloorMs: 10_000, groupedSections: true })}
+      />,
+    );
+
+    expect(screen.getByText('This lesson covers every topic concisely')).toBeInTheDocument();
+    expect(screen.getByText(/neighbouring topics share sections/)).toBeInTheDocument();
+    expect(screen.getByText(/topic-coverage report/)).toBeInTheDocument();
   });
 });

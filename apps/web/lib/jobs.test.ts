@@ -155,6 +155,13 @@ describe('readScriptChecks', () => {
                 sentence: 'Plants need water to open their stomata.',
                 reason: 'reversed',
                 topic: 'Water',
+                cause: 'judge',
+              },
+              {
+                sentence: 'Clients are informed through disclosures.',
+                reason: 'the passage cites no verified claim',
+                cause: 'rule',
+                restated: true,
               },
               { nonsense: true },
             ],
@@ -176,6 +183,16 @@ describe('readScriptChecks', () => {
             reason: 'reversed',
             topic: 'Water',
             segmentDropped: false,
+            restated: false,
+            cause: 'judge',
+          },
+          {
+            sentence: 'Clients are informed through disclosures.',
+            reason: 'the passage cites no verified claim',
+            topic: null,
+            segmentDropped: false,
+            restated: true,
+            cause: 'rule',
           },
         ],
         fallbackTopics: ['Hotspots'],
@@ -183,6 +200,7 @@ describe('readScriptChecks', () => {
       shortfall: null,
       conciseCoverage: false,
       sectionFloorMs: null,
+      groupedSections: false,
     });
   });
 
@@ -232,6 +250,7 @@ describe('readScriptChecks', () => {
       shortfall: null,
       conciseCoverage: false,
       sectionFloorMs: null,
+      groupedSections: false,
     });
     expect(readScriptChecks([scriptJob({})], 'other-script')).toBeNull();
     expect(readScriptChecks(undefined, 's1')).toBeNull();

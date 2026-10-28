@@ -10,7 +10,8 @@ import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
 
 export const MAX_UPLOAD_MB = 50;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
-export const MAX_KEYWORDS = 30;
+/** Mirrors `MAX_USER_KEYWORDS` in the API: a resource ceiling, not a topic cap - topics are read in batches. */
+export const MAX_KEYWORDS = 200;
 export const MAX_KEYWORD_CHARS = 120;
 export const MAX_TITLE_CHARS = 200;
 /** Mirrors `domain.pasted_text` in the API: the least and most pasted text it accepts. */
@@ -19,14 +20,24 @@ export const MAX_TEXT_CHARS = 200_000;
 /** Mirrors `domain.instructions` in the API: the most instruction text it accepts. */
 export const MAX_INSTRUCTIONS_CHARS = 2_000;
 
-export type SourceMode = 'pdf' | 'pptx' | 'text' | 'both' | 'instructions' | 'scan';
+/**
+ * Every mode the form knows. Only the three in `lib/scope.ts` are offered; `text`, `instructions`,
+ * `scan` and `pptx` are kept so the model still describes projects made before 2026-10-27.
+ */
+export type SourceMode = 'pdf' | 'keywords' | 'both' | 'pptx' | 'text' | 'instructions' | 'scan';
 
 /** What a person is told when a mode is not offered. */
 export const MODE_UNAVAILABLE_MESSAGE =
-  'That way of making a video is not offered. Upload a PDF or paste your own text instead.';
+  'That way of making a video is not offered. Upload a PDF, type keywords, or do both.';
 
-/** Whether the wizard offers a mode at all (`lib/scope.ts`): the five offered modes only. */
+/** Whether the wizard offers a mode at all (`lib/scope.ts`): the three offered modes only. */
 export const isModeAvailable = (mode: SourceMode): boolean => OFFERED_MODES.includes(mode);
+
+/**
+ * A keywords-only lesson has no document to check against: it rests on the AI's general knowledge,
+ * which the API records as exactly that and the video says aloud in its first sentence.
+ */
+export const usesGeneralKnowledge = (mode: SourceMode): boolean => mode === 'keywords';
 
 export interface WizardValues {
   title: string;
@@ -48,22 +59,29 @@ export const usesPdf = (mode: SourceMode): boolean =>
 export const usesDeck = (mode: SourceMode): boolean => mode === 'pptx';
 /** Whether the project is made from an uploaded file (a PDF or a PowerPoint deck). */
 export const usesFile = (mode: SourceMode): boolean => usesPdf(mode) || usesDeck(mode);
-export const usesKeywords = (mode: SourceMode): boolean => mode === 'both';
+export const usesKeywords = (mode: SourceMode): boolean => mode === 'keywords' || mode === 'both';
 export const usesText = (mode: SourceMode): boolean => mode === 'text';
-/** Whether the mode asks for instructions: "PDF + instructions" does, and needs them. */
+/**
+ * Whether the form shows the optional instructions box: every PDF mode does. Instructions steer
+ * what is read and how it is taught; they never add a fact the PDF does not contain.
+ */
 export const usesInstructions = (mode: SourceMode): boolean =>
-  INSTRUCTIONS_OFFERED && mode === 'instructions';
-
-/** Whether the mode is the scanned-PDF one, whose pages are read by local OCR. */
-export const usesOcr = (mode: SourceMode): boolean => mode === 'scan';
+  INSTRUCTIONS_OFFERED && usesPdf(mode);
 
 /**
- * The API has three source types the product uses; "PDF + keywords", "PDF + instructions" and
- * "scanned PDF" are PDF projects (with keywords, with instructions, or read by OCR).
+ * Whether scanned pages are read by local OCR. Every PDF mode does this on its own: a page with no
+ * text layer is read on this machine, so a scan needs no mode of its own.
+ */
+export const usesOcr = (mode: SourceMode): boolean => usesPdf(mode);
+
+/**
+ * The API source type behind a mode. Both PDF modes are PDF projects (one with keywords); a
+ * keywords-only project is the API's `topic` type.
  */
 export function projectSourceType(mode: SourceMode): ProjectSourceType {
   if (mode === 'pptx') return 'pptx';
   if (mode === 'text') return 'text';
+  if (mode === 'keywords') return 'topic';
   return 'pdf';
 }
 
@@ -193,13 +211,14 @@ export function sourceErrors(values: WizardValues): SourceErrors {
     if (problem) errors.text = problem;
   }
   if (usesKeywords(values.mode) && values.keywords.length === 0) {
-    errors.keywords = 'Add at least one keyword.';
+    errors.keywords =
+      values.mode === 'keywords'
+        ? 'Add the topics you want explained.'
+        : 'Add at least one keyword.';
   }
   if (usesInstructions(values.mode)) {
     const problem = instructionsProblem(values.instructions);
     if (problem) errors.instructions = problem;
-    else if (values.instructions.trim() === '')
-      errors.instructions = 'Say how you want the lesson, in your own words.';
   }
   return errors;
 }

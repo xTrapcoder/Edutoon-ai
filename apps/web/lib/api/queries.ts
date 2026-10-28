@@ -46,6 +46,8 @@ export const queryKeys = {
   jobs: (id: string) => ['projects', id, 'jobs'] as const,
   scripts: (id: string) => ['projects', id, 'scripts'] as const,
   script: (id: string, scriptId: string) => ['projects', id, 'scripts', scriptId] as const,
+  scriptCoverage: (id: string, scriptId: string) =>
+    ['projects', id, 'scripts', scriptId, 'coverage'] as const,
   synthesis: (id: string, scriptId: string) =>
     ['projects', id, 'scripts', scriptId, 'synthesis'] as const,
   storyboard: (id: string, scriptId: string) =>
@@ -126,6 +128,19 @@ export function useScriptDetail(projectId: string, scriptId: string | undefined)
     queryKey: queryKeys.script(projectId, scriptId ?? ''),
     queryFn: () => api.getScript(projectId, scriptId as string),
     enabled: scriptId !== undefined,
+  });
+}
+
+/** How often the topic-coverage report is re-read: it changes as narration, scenes and renders do. */
+export const COVERAGE_REFRESH_MS = 20_000;
+
+/** A script's topic-coverage report (computed fresh by the API on every read). */
+export function useScriptCoverage(projectId: string, scriptId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.scriptCoverage(projectId, scriptId ?? ''),
+    queryFn: () => api.getScriptCoverage(projectId, scriptId as string),
+    enabled: scriptId !== undefined,
+    refetchInterval: COVERAGE_REFRESH_MS,
   });
 }
 

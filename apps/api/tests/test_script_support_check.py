@@ -503,3 +503,58 @@ async def test_a_short_script_that_ignores_most_of_its_claims_is_still_corrected
     # still short after the second pass, and three of the four claims were never used: not the
     # evidence's doing, so the page can say a new version may be longer
     assert job.result["shortfall_reason"] == "writer_short"
+
+
+async def test_a_rejection_only_for_leaving_something_out_gets_the_explicit_check(
+    db_session, monkeypatch
+):
+    """Saying less than a claim is not saying something it does not: a sentence rejected only for
+    an omission is re-asked with the stricter "does a claim state this explicitly?" check, and kept
+    when it does (measured: every fair sentence the real judge wrongly rejected was rejected so)."""
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=CLAIM)
+    partial = "Plants close their stomata when water is short."
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{GOOD} {partial}", [str(claim.id)])]]},
+    )
+
+    def decide(sentence: str, second_opinion: bool) -> ns.SentenceJudgement:
+        if sentence == partial and not second_opinion:
+            return ns.SentenceJudgement(
+                "unsupported", "The sentence omits that it limits photosynthesis."
+            )
+        return ns.SentenceJudgement("supported", "a claim states it")
+
+    judge = _judge_with(monkeypatch, llm, decide)
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert job.status == "succeeded"
+    assert await _texts(db_session, enq) == [f"{GOOD} {partial}"]
+    assert job.result["support_check"]["omission_rechecks"] == 1
+    assert job.result["support_check"]["removed_sentences"] == []
+    rechecked = [c.args[0] for c in judge.await_args_list if c.kwargs.get("second_opinion")]
+    assert rechecked == [partial]
+
+
+async def test_a_rejection_that_names_an_addition_is_never_reconsidered(db_session, monkeypatch):
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=CLAIM)
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{GOOD} {BAD}", [str(claim.id)])]]},
+    )
+
+    def decide(sentence: str, second_opinion: bool) -> ns.SentenceJudgement:
+        if sentence == BAD:
+            return ns.SentenceJudgement(
+                "unsupported", "It omits the limit and adds that water opens the stomata."
+            )
+        return ns.SentenceJudgement("supported", "ok")
+
+    judge = _judge_with(monkeypatch, llm, decide)
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert BAD not in " ".join(await _texts(db_session, enq))
+    assert job.result["support_check"]["omission_rechecks"] == 0
+    assert not [c for c in judge.await_args_list if c.kwargs.get("second_opinion")]

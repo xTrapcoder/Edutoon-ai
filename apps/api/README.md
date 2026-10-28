@@ -516,6 +516,22 @@ this was introduced keep whatever text they were stored with.
 
 ## Topic understanding
 
+**Whole-document reading (2026-10-27, `domain.topic_batches`).** An extraction no longer samples a long
+document into one call. It cuts the material into contiguous windows of at most `TOPIC_INPUT_BUDGET_CHARS`
+(every character in exactly one window; a chunk longer than a window is split across consecutive ones) and
+asks the model about each - "Part 3 of 7 of the document, pages 21-30" - citing passages by short handles
+(`p1`, `p2` ...) rather than 36-character ids. The answers are merged deterministically: refs namespaced per
+window, the same topic found in several windows (or a model topic named like a keyword) merged with the union
+of its evidence, front matter that teaches nothing (acknowledgements, a table of contents, an index ...) set
+aside **and listed** on the job result (`front_matter_set_aside`), a missing parent repaired to a root, any
+cycle broken. Each window's answer is checkpointed on the job (`window_checkpoints`), so a retry after a
+failure or a worker restart reads only what is left (`windows_reused`). Keywords: with a document, up to
+`TOPIC_SEEDS_PER_WINDOW` are shown to every window; more are matched to the merged topics afterwards; with no
+document they are batched. Result fields: `windows`, `chars_read`, `chars_total`, `chunks_split`,
+`duplicates_merged`, `parents_repaired`. Ceilings: `MAX_TOPICS_PER_PROJECT` (400) for the merged inventory,
+`TOPIC_EXTRACTION_MAX_WINDOWS` (60) for one extraction - each refused with a reason, never cut silently.
+
+
 Before any claim is verified or script written, the project needs an outline of
 what the video should cover. Topics come from the uploaded PDF, from keywords
 the user types, or both, and each topic records where it came from:
@@ -748,47 +764,45 @@ whole script any more), `MAX_CLAIMS_PER_GENERATION` (the whole script's
 claim-count ceiling, distinct from the new per-section one) and
 `SCRIPT_WORDS_PER_MINUTE`.
 
-### Dynamic topic count
+### Dynamic topic count (any number of topics, 2026-10-27)
 
-Added 2026-10-27 for the owner's rule that arbitrary topic counts must be
-supported.
+No accepted-topic count is refused any more (`domain.section_plan`):
 
-The script enqueue has two floors:
+- While every topic can have its own section of at least `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s) and there
+  are at most `MAX_SCRIPT_SECTIONS` (60) of them, each topic gets one section - at the standard
+  `MIN_SECTION_DURATION_MS` (30 s) floor when it fits, in **concise coverage** below it (`concise_coverage:
+  true`, `section_floor_ms`), as in `ff77402`.
+- Beyond that, consecutive topics in reading order **share sections** (`grouped_sections: true`,
+  `section_count`): `min(MAX_SCRIPT_SECTIONS, target // ABSOLUTE_MIN_SECTION_DURATION_MS)` sections, sized
+  as evenly as possible (a parent and its subtopics, being contiguous, tend to share). A shared section is
+  given claims from each of its topics in turn (the cap is raised to the number of topics), its brief names
+  every topic, and **a topic the writer leaves out is repaired**: it gets a passage reading one of its own
+  verified claims out as it stands (`coverage_repairs` on the job result) - grounded by construction.
+- The one count limit left is `MAX_TOPICS_PER_PROJECT` (400), a resource ceiling with a clear refusal.
 
-- `MIN_SECTION_DURATION_MS` (30 s by default) - the *preferred* floor, the depth
-  each topic ought to have when the target has the time.
-- `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s by default) - the shortest a section
-  may ever run and still make sense. Below this the narration is a line of text,
-  not a lesson.
+Every section is still held to every rule: its own topics' supported claims only, the numbers-and-names rule,
+the sentence-level support check, the storyboard provenance rule. What each topic actually got is reported by
+the coverage report below - concise coverage is a measurement, not a banner.
 
-When every accepted topic fits at the standard floor, the generation runs at
-standard depth and nothing changes. When the standard floor cannot fit every
-topic in the target duration, the generation runs in **concise coverage**: the
-per-section floor drops to `target_duration_ms // topic_count` (never below the
-absolute floor), the job's result records `concise_coverage: true` and
-`section_floor_ms: <ms>`, and the UI's script page shows a banner telling the
-reader the lesson covers every accepted topic but at less depth than usual.
-Only when even the absolute floor cannot fit (`topic_count * absolute_floor >
-target_duration_ms`) is the enqueue refused, with a clear remedy that names the
-maximum topic count that would fit.
+### Topic coverage report
 
-`MAX_SCRIPT_SECTIONS` (60 by default) is a *resource* ceiling on how many
-sections one generation can plan - the worst-case provider-call budget bound
-(`domain.script_duration.max_provider_calls`) - not a quality gate. More topics
-than that is a resource refusal: reject some topics or run them as a second
-project.
+`GET /v1/projects/{id}/scripts/{script_id}/coverage` (`services.topic_coverage`, `domain.topic_coverage`),
+computed fresh on every read. For every topic in the project's inventory (accepted, rejected or never
+reviewed):
 
-**Preserves the "every claim verified" promise.** Concise coverage shrinks each
-topic's narration budget; it does not change what the writer may say. Every
-section still cites its topic's own supported claims, the sentence-level support
-check still runs over every sentence, the storyboard provenance rule still
-applies. A concise lesson is a shorter but just-as-verified lesson.
+| Class | Meaning |
+| --- | --- |
+| `full` | at least 3 of its verified claims (or all, if fewer) narrated, over at least 20 s, and its definition narrated when it has one |
+| `concise` | at least one claim narrated over at least 5 s |
+| `insufficient` | in the script but no claim of its narrated, or only for moments |
+| `missing` | accepted, and nothing in the script is about it |
+| `excluded` | not accepted by the owner (listed so the inventory stays complete) |
 
-**Not changed.** Topic extraction is still one LLM call (not batched), so
-`MAX_TOPICS_PER_EXTRACTION` (40 by default, raised from 30) is the practical
-ceiling on how many topics a single extraction may propose. Scaling further
-(e.g. 100-topic PDFs with every topic extracted) needs batched extraction
-across passage chunks, which is a separate piece of work.
+A passage's time is shared between the topics whose claims it cites; time is the measured audio when there is
+any. Each topic is followed into the storyboard (scenes) and the latest rendered video (`rendered`). `complete`
+is true only when every lesson topic is at least concise, has scenes and - once a video exists - is in it.
+The script job records the claims each topic was given (`topic_claims`), so the report measures against what
+the writer actually had. The web shows it in Script Studio ("Topic coverage").
 
 ## PowerPoint decks
 
@@ -864,6 +878,21 @@ API and worker with every provider call made to fail. **Not verified:** how the 
 (no one has listened to it), a real customer deck, Indian-English pronunciation.
 
 ## Text-to-speech
+
+**Pace and pauses (2026-10-28).** The narration was reported as too fast to follow. Measured with
+`scripts/measure_narration_pace.py` on a fixed 67-word passage: the trained voice spoke 160 words a minute
+with 240-460 ms between sentences, because Piper writes each sentence's audio straight after the last. The
+defaults are now `PIPER_LENGTH_SCALE=1.15` (Piper's own duration model - not a stretch of the audio),
+`PIPER_SENTENCE_PAUSE_MS=400` and `PIPER_SEGMENT_END_PAUSE_MS=600` (silence written into the WAV between
+sentences and after each passage): 138 words a minute, 570-680 ms between sentences. All three are part of
+the narration's fingerprint (`providers.tts.engine_version`), so existing audio is re-made, never mixed.
+`SCRIPT_WORDS_PER_MINUTE` is 135 to match, so a script sized for a target fills about that target once
+spoken. The WAVs measured are in `var/samples/` for a person to listen to - nobody has yet.
+
+**Indian English.** Still not genuine: Piper's catalogue has no `en_IN` voice, so `en-IN` narrates with
+`en_GB-cori-medium`, labelled a temporary substitute everywhere (`PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE`). The
+candidates and why none is adopted yet are in `docs/requirements-checklist-2026-10-27.md` (R7).
+
 
 Phase 8 turns an approved script into narrated audio with
 [Piper](https://github.com/OHF-voice/piper1-gpl) (`piper-tts`, currently
@@ -1060,6 +1089,30 @@ Phase 11 a scene's diagram is drawn procedurally from its structured `visual` (s
 "Educational visuals"); a scene without a valid one is drawn as deliberate text - numbered
 parts, a statement card, or the text alone - so `labelled_diagram`, `split_text_illustration`
 and `full_bleed_illustration` are as watchable as the three text-only templates.
+
+### Branding: the ZUARI FINSERV logo, the footer and the topic badge (2026-10-27)
+
+Baked into every frame of the exported MP4 by the compositor (`providers/renderer/branding.py`), not shown by
+the web player - so every mode and every video carries it:
+
+- **Logo.** The owner's supplied file, stored byte for byte (`assets/brand/zuari-finserv-logo.jpg`, SHA-256
+  `ed47c275...148f`). Only its uniform white surround is trimmed (every pixel outside the trimmed box is the
+  JPEG's white - lowest channel 236, checked by a test); it is scaled with its aspect ratio kept, set on a white
+  plate with a soft shadow, at a fixed safe margin top right, and drawn last on every frame at full opacity, so
+  it never fades or moves with a scene.
+- **Footer.** Three ribbons in the brand's blue, red and lime (sampled from the owner's wave reference) drawn
+  procedurally at 4x and reduced, after the reference's profile at about half its height. It is part of the
+  shared background, so it stays through every fade and cut.
+- **Content box.** Each scene is laid out natively in a box that keeps its own top and bottom margins clear of
+  the logo and the footer (`branding.content_box`: about 87% of a 720p frame, 100% of a vertical one), so
+  text stays crisp and nothing is covered. A test renders every template in both orientations and both
+  qualities and checks no scene pixel reaches either.
+- **Topic badge.** A navy pill top left, level with the logo: the topic's number in the lesson and its title
+  ("2. Taxation in PMS", `domain.render.topic_badges`). Part of each chunk's fingerprint.
+
+`RENDERER_VERSION` is `pillow-ffmpeg/6+zuari-ed47c275`: every chunk rendered before is re-rendered once, and
+replacing the logo file changes the suffix (a test holds the two together). The web player's own background is
+the compositor's cream (`cf6c6b2`), so a letterboxed video shows no dark band either.
 
 ### Which renderer, and why
 
@@ -1646,15 +1699,17 @@ chunks, and is not queued for indexing; a source's `failure_reason` (derived, no
 could not be read, was too long, or had no text. The whole file is still held in memory while it is
 stored and parsed (up to 50 MB): streaming it is future work.
 
-### Keyword-only (topic-only) projects - removed
+### Keywords -> video (general knowledge) - reinstated 2026-10-27
 
-Removed 2026-10-18 (owner's scope decision: exactly five modes, all grounded in a document or pasted text).
-There is no setting: creating a `topic` project is a 400, and a topic extraction with keywords and no parsed
-material is refused at enqueue and again when the job runs (`domain.topic.KEYWORD_ONLY_UNSUPPORTED`). The
-general-knowledge claim path (`services/general_knowledge`, the spoken notice, `include_general_knowledge`)
-was deleted. Projects of that kind that already exist stay listed and their old `general_knowledge` claims
-stay readable (migration 0022's status remains allowed), but they cannot progress. PDF and pasted-text
-projects, with or without keywords, are unaffected.
+One of the three offered modes again (`KEYWORD_ONLY_PROJECTS_ENABLED`, on by default; it had been removed on
+2026-10-18). With no document, the lesson rests on the model's general knowledge and says so: claims are
+recorded `general_knowledge` (never `supported`, never cited), `services/general_knowledge` decides when that
+applies (a `topic` project with no indexed material), the script opens with the fixed spoken notice
+`domain.general_knowledge.LESSON_NOTICE`, the brief tells the writer to keep to plain, widely accepted
+statements and add no figures, names or examples the claims do not hold, and the web labels it everywhere
+(wizard, review step, script page). Every other rule still applies: the numbers-and-names rule, the
+sentence-level support check (against those claims), the storyboard provenance rule. A keyword project that
+later gains a PDF verifies against it like any other. Keywords are read `TOPIC_SEEDS_PER_WINDOW` (25) per call.
 
 ### Duration: any length, up to what can actually be made
 

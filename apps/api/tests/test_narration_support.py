@@ -386,3 +386,19 @@ def test_a_sentence_with_no_example_is_returned_unchanged() -> None:
     sentence = "Carnivores eat other animals."
 
     assert ns.without_unnamed_examples(sentence, EXAMPLE_CLAIMS) == (sentence, [])
+
+
+@pytest.mark.parametrize(
+    ("reason", "omission_only"),
+    [
+        ("The sentence omits the detail that losses can be set off against other income.", True),
+        ("It leaves out that the rate applies to equity.", True),
+        ("The sentence does not mention services.", True),
+        ("The sentence adds that the contributions are crucial.", False),
+        ("It omits the limit and adds that water opens the stomata.", False),
+        ("NISM is a leading provider", False),
+        ("The claims say water shortage closes stomata", False),
+    ],
+)
+def test_only_a_reason_that_names_nothing_added_counts_as_an_omission(reason, omission_only):
+    assert ns.is_omission_only(reason) is omission_only

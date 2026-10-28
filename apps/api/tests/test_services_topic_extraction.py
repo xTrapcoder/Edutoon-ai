@@ -318,7 +318,18 @@ async def test_pdf_only_persists_source_topics_with_their_citations(db_session, 
         "topic_count": 4,
         "chunks_total": 3,
         "chunks_used": 3,
+        "chunks_scoped_out": 0,
         "truncated": False,
+        "chars_total": sum(len(chunk.content) for chunk in c),
+        "chars_read": sum(len(chunk.content) for chunk in c),
+        "chunks_split": 0,
+        "windows": 1,
+        "windows_reused": 0,
+        "seed_placement": "none",
+        "duplicates_merged": 0,
+        "front_matter_set_aside": [],
+        "parents_repaired": 0,
+        "seeds_matched": 0,
         "dropped_uncited": 0,
         "dropped_over_limit": 0,
         "replaced": False,
@@ -332,45 +343,58 @@ async def test_pdf_only_persists_source_topics_with_their_citations(db_session, 
 async def test_pdf_only_never_creates_a_topic_the_material_does_not_support(
     db_session, monkeypatch
 ):
-    """A topic citing nothing valid - or a real chunk the model was never shown
-    because the budget left it out - is not persisted, and neither is the
-    citation.
-    """
+    """A topic citing nothing valid is not persisted. Each part of the document is read in its own
+    call, and a citation counts only in the call that showed that page: the stand-in model gives
+    every part the same answer, yet each topic keeps exactly the page it really cites."""
     owner, project = await _project(db_session)
-    # Six long pages, a budget that shows only the first and last of them.
+    # Six long pages and a budget smaller than one page: every page is read, in its own parts.
     c = await _add_chunks(db_session, project, [f"page {i} " + "x" * 1000 for i in range(6)])
     _use_settings(monkeypatch, TOPIC_INPUT_BUDGET_CHARS=900)
-    shown, unseen = c[0], c[3]
-    llm, _ = _fake_llm(
+    llm, create = _fake_llm(
         monkeypatch,
         [
-            _topic("t1", "Backed by a shown page", evidence=(shown.id,)),
+            _topic("t1", "Backed by the first page", evidence=(c[0].id,)),
             _topic("t2", "Cites an invented id", evidence=(uuid4(),)),
-            _topic("t3", "Cites a page the model never saw", evidence=(unseen.id,)),
+            _topic("t3", "Backed by a middle page", evidence=(c[3].id,)),
         ],
     )
 
     job = await _extract(db_session, llm, owner, project)
 
     assert job.status == "succeeded"
-    assert [t.title for t in await _topics(db_session, project)] == ["Backed by a shown page"]
-    assert job.result["dropped_uncited"] == 2
+    topics = await _topics(db_session, project)
+    assert [t.title for t in topics] == ["Backed by the first page", "Backed by a middle page"]
+    assert job.result["dropped_uncited"] == 1
+    assert job.result["windows"] == create.await_count == 12  # every page, in two parts each
+    evidence = await topic_citations_repo.list_evidence_for_topics(
+        db_session, project_id=project.id, topic_ids=[t.id for t in topics]
+    )
+    assert _evidence_by_title(topics, evidence) == {
+        "Backed by the first page": {c[0].id},
+        "Backed by a middle page": {c[3].id},
+    }
 
 
-async def test_the_input_budget_is_configurable_and_truncation_is_reported(db_session, monkeypatch):
+async def test_the_budget_sizes_each_part_and_the_whole_document_is_read(db_session, monkeypatch):
+    """The budget bounds one call, not the document: ten pages that each fill the budget are read
+    in ten calls, every page exactly once, and nothing is reported as left out."""
     owner, project = await _project(db_session)
-    chunks = await _add_chunks(db_session, project, ["y" * 2000 for _ in range(10)])
+    chunks = await _add_chunks(db_session, project, [f"page {i} " + "y" * 1990 for i in range(10)])
     _use_settings(monkeypatch, TOPIC_INPUT_BUDGET_CHARS=2000)
     llm, create = _fake_llm(monkeypatch, [_topic("t1", "A topic", evidence=(chunks[0].id,))])
 
     job = await _extract(db_session, llm, owner, project)
 
     assert job.status == "succeeded"
-    assert job.result["chunks_total"] == 10
-    assert job.result["chunks_used"] < 10
-    assert job.result["truncated"] is True
-    shown = sum(1 for c in chunks if f"[{c.id}]" in _user_message(create))
-    assert shown == job.result["chunks_used"]  # what was reported is what was sent
+    assert (job.result["chunks_total"], job.result["chunks_used"]) == (10, 10)
+    assert job.result["truncated"] is False
+    assert job.result["chars_read"] == job.result["chars_total"]
+    assert job.result["windows"] == create.await_count == 10
+    sent = [str(call.kwargs["messages"][0]["content"]) for call in create.await_args_list]
+    for i in range(10):
+        assert sum(f"page {i} " in message for message in sent) == 1
+    assert "Part 1 of 10 of the document" in sent[0]
+    assert "Part 10 of 10 of the document" in sent[-1]
 
 
 async def test_a_document_within_the_budget_is_not_truncated(db_session, monkeypatch):
@@ -752,14 +776,6 @@ async def test_provider_validation_failure_preserves_the_previous_topics(db_sess
 @pytest.mark.parametrize(
     ("what", "topics", "expected_error"),
     [
-        (
-            "a cycle",
-            [
-                _topic("a", "A", parent="b", evidence=("{c0}",)),
-                _topic("b", "B", parent="a", evidence=("{c0}",)),
-            ],
-            "cycle",
-        ),
         ("a blank title", [_topic("a", "   ", evidence=("{c0}",))], "blank"),
         ("nothing cited", [_topic("a", "Uncited")], "previous topics were kept"),
     ],
@@ -1469,3 +1485,135 @@ async def test_an_error_the_owner_can_act_on_is_still_shown_in_full(db_session, 
     finished = await service.run_extract_topics_job(db_session, llm, job_id=job.id)
 
     assert finished.error == "The extraction job has no valid project_id in its payload."
+
+
+# --- reading the whole document, part by part (2026-10-27) --------------------------------------
+
+
+async def test_a_parent_cycle_in_the_answer_is_repaired_instead_of_failing_the_job(
+    db_session, monkeypatch
+):
+    """Many parts mean many answers; one that names a parent cycle must not lose them all. The
+    cycle is broken (the first topic becomes a root) and both topics are kept."""
+    owner, project = await _project(db_session)
+    c = await _add_chunks(db_session, project, ["Page one."])
+    llm, _ = _fake_llm(
+        monkeypatch,
+        [
+            _topic("a", "A", parent="b", evidence=(c[0].id,)),
+            _topic("b", "B", parent="a", evidence=(c[0].id,)),
+        ],
+    )
+
+    job = await _extract(db_session, llm, owner, project)
+
+    assert job.status == "succeeded"
+    topics = {t.title: t for t in await _topics(db_session, project)}
+    assert topics["A"].parent_id is None
+    assert topics["B"].parent_id == topics["A"].id
+
+
+async def test_the_same_topic_found_in_two_parts_is_one_topic_with_both_citations(
+    db_session, monkeypatch
+):
+    owner, project = await _project(db_session)
+    c = await _add_chunks(db_session, project, ["a" * 900, "b" * 900])
+    _use_settings(monkeypatch, TOPIC_INPUT_BUDGET_CHARS=1000)
+    llm, create = _fake_llm(
+        monkeypatch, [_topic("t1", "Risk and return", evidence=(c[0].id, c[1].id))]
+    )
+
+    job = await _extract(db_session, llm, owner, project)
+
+    assert create.await_count == 2
+    topics = await _topics(db_session, project)
+    assert [t.title for t in topics] == ["Risk and return"]
+    evidence = await topic_citations_repo.list_evidence_for_topics(
+        db_session, project_id=project.id, topic_ids=[topics[0].id]
+    )
+    assert _evidence_by_title(topics, evidence) == {"Risk and return": {c[0].id, c[1].id}}
+    assert job.result["duplicates_merged"] == 1
+
+
+async def test_front_matter_is_set_aside_and_reported_never_silently(db_session, monkeypatch):
+    owner, project = await _project(db_session)
+    c = await _add_chunks(db_session, project, ["We thank the team.", "Portfolios hold assets."])
+    llm, _ = _fake_llm(
+        monkeypatch,
+        [
+            _topic("t1", "Acknowledgements", evidence=(c[0].id,)),
+            _topic("t2", "Portfolios", evidence=(c[1].id,)),
+        ],
+    )
+
+    job = await _extract(db_session, llm, owner, project)
+
+    assert [t.title for t in await _topics(db_session, project)] == ["Portfolios"]
+    assert job.result["front_matter_set_aside"] == ["Acknowledgements"]
+
+
+async def test_a_retry_reuses_the_parts_an_earlier_attempt_already_read(db_session, monkeypatch):
+    """An earlier attempt that read part 1 and then failed left part 1's answer on its job: the
+    next run asks the model only for part 2."""
+    from edutoon.domain.topic import SourcePassage, TopicDraft, TopicNodeDraft
+    from edutoon.domain.topic_batches import draft_to_json, plan_windows
+    from edutoon.repositories import jobs as jobs_repo
+
+    owner, project = await _project(db_session)
+    c = await _add_chunks(db_session, project, ["a" * 900, "b" * 900])
+    settings = _use_settings(monkeypatch, TOPIC_INPUT_BUDGET_CHARS=1000)
+    plan = plan_windows(
+        [
+            SourcePassage(
+                chunk_id=str(x.id), text=x.content, page_from=x.page_from, page_to=x.page_to
+            )
+            for x in c
+        ],
+        [],
+        budget_chars=settings.TOPIC_INPUT_BUDGET_CHARS,
+        max_seeds_per_window=settings.TOPIC_SEEDS_PER_WINDOW,
+    )
+    earlier_answer = TopicDraft(
+        nodes=(TopicNodeDraft(ref="t1", title="From part one", evidence_chunk_ids=(str(c[0].id),)),)
+    )
+    earlier = await jobs_repo.create(
+        db_session,
+        project_id=project.id,
+        kind="extract_topics",
+        payload={
+            "project_id": str(project.id),
+            "window_checkpoints": {
+                "model": MODEL,
+                "drafts": {plan.windows[0].fingerprint: draft_to_json(earlier_answer)},
+            },
+        },
+        idempotency_key=str(uuid4()),
+    )
+    await jobs_repo.update(db_session, job_id=earlier.id, status="failed")
+    llm, create = _fake_llm(monkeypatch, [_topic("t1", "From part two", evidence=(c[1].id,))])
+
+    job = await _extract(db_session, llm, owner, project)
+
+    assert job.status == "succeeded"
+    assert create.await_count == 1
+    assert job.result["windows_reused"] == 1
+    assert [t.title for t in await _topics(db_session, project)] == [
+        "From part one",
+        "From part two",
+    ]
+
+
+async def test_more_keywords_than_one_call_answers_for_are_read_in_batches(db_session, monkeypatch):
+    """A keywords-only project with 60 keywords: three calls of at most 25, every keyword kept."""
+    owner, project = await _project(db_session, source_type="topic")
+    for i in range(60):
+        await _add_seed(db_session, project, f"Keyword {i}", position=i)
+    llm, create = _fake_llm(monkeypatch, [])
+
+    job = await _extract(db_session, llm, owner, project)
+
+    assert job.status == "succeeded"
+    assert create.await_count == 3
+    assert job.result["seed_placement"] == "batched"
+    titles = [t.title for t in await _topics(db_session, project)]
+    assert len(titles) == 60 and titles[0] == "Keyword 0" and titles[-1] == "Keyword 59"

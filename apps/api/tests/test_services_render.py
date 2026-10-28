@@ -1061,7 +1061,9 @@ async def _assign_topics(db_session, built: Built, topic_of_segment: list[str]) 
         )
 
 
-def _expected_hash(status_scene, built: Built, fades: tuple[int, int]) -> str:
+def _expected_hash(
+    status_scene, built: Built, fades: tuple[int, int], badge: str | None = None
+) -> str:
     label = built.labels[status_scene.segment_index][status_scene.scene_index]
     return render_domain.chunk_fingerprint(
         template=status_scene.template,
@@ -1072,6 +1074,7 @@ def _expected_hash(status_scene, built: Built, fades: tuple[int, int]) -> str:
         encoder=get_settings().RENDER_VIDEO_ENCODER,
         enter_fade_ms=fades[0],
         exit_fade_ms=fades[1],
+        badge=badge,
     )
 
 
@@ -1085,8 +1088,11 @@ async def test_the_scenes_of_a_topic_cut_and_the_boundaries_between_topics_fade(
     fade_in, fade_out = settings.RENDER_FADE_IN_MS, settings.RENDER_FADE_OUT_MS
     #            A opens          straight cuts           A closes        B opens         B closes
     expected = [(fade_in, 0), (0, 0), (0, 0), (0, fade_out), (fade_in, 0), (0, fade_out)]
+    # Each scene also carries its topic's badge, numbered in the order the lesson reaches it.
+    badges = ["1. A"] * 4 + ["2. B"] * 2
     assert [s.chunk_hash for s in scenes] == [
-        _expected_hash(scene, built, fades) for scene, fades in zip(scenes, expected, strict=True)
+        _expected_hash(scene, built, fades, badge)
+        for scene, fades, badge in zip(scenes, expected, badges, strict=True)
     ]
 
 
@@ -1119,5 +1125,5 @@ async def test_the_fade_settings_reach_the_plan_and_change_only_the_scenes_that_
         4,
         5,
     }  # the scenes that fade in or out; the straight cuts are untouched
-    assert after[0].chunk_hash == _expected_hash(after[0], built, (100, 0))
+    assert after[0].chunk_hash == _expected_hash(after[0], built, (100, 0), "1. A")
     assert after[1].chunk_hash == before[1].chunk_hash  # a straight cut has no fade to retune

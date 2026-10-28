@@ -804,6 +804,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/scripts/{script_id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Script Coverage
+         * @description The topic-coverage report for a script: every topic the project's extraction found, and for
+         *     each whether the lesson explains it fully, concisely, insufficiently or not at all - measured
+         *     from the narrated claims, the narration time, the scenes and the latest rendered video, never
+         *     from a title appearing (``domain.topic_coverage``). Computed fresh on every read. Two-level
+         *     ownership check as on the detail route.
+         */
+        get: operations["get_script_coverage_v1_projects__project_id__scripts__script_id__coverage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/scripts/{script_id}/approval": {
         parameters: {
             query?: never;
@@ -1319,6 +1343,26 @@ export interface components {
             /** Description */
             description?: string | null;
         };
+        /** CoverageCountsResponse */
+        CoverageCountsResponse: {
+            /** Full */
+            full: number;
+            /** Concise */
+            concise: number;
+            /** Insufficient */
+            insufficient: number;
+            /** Missing */
+            missing: number;
+            /** Excluded */
+            excluded: number;
+        };
+        /** CoverageRepairResponse */
+        CoverageRepairResponse: {
+            /** Topic */
+            topic: string;
+            /** Claim */
+            claim: string;
+        };
         /** EmployeeAssessmentResponse */
         EmployeeAssessmentResponse: {
             /**
@@ -1448,6 +1492,24 @@ export interface components {
             kind: "applied" | "guidance" | "unsupported";
             /** Text */
             text: string;
+        };
+        /**
+         * InventorySourceResponse
+         * @description How the topic inventory was read by the latest extraction: in how many parts, how much of
+         *     the document, and which front matter it set aside. ``None`` fields mean the extraction predates
+         *     whole-document reading (2026-10-27) or there is none.
+         */
+        InventorySourceResponse: {
+            /** Windows */
+            windows: number | null;
+            /** Chars Read */
+            chars_read: number | null;
+            /** Chars Total */
+            chars_total: number | null;
+            /** Truncated */
+            truncated: boolean | null;
+            /** Front Matter Set Aside */
+            front_matter_set_aside: string[];
         };
         /** InvitationCreateRequest */
         InvitationCreateRequest: {
@@ -2230,6 +2292,41 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * ScriptCoverageResponse
+         * @description The topic-coverage report for one script, computed fresh on every read. ``complete`` is true
+         *     only when every topic in the lesson is covered at least concisely, has scenes and - when a video
+         *     exists - is in it; it is never inferred from a topic's name appearing.
+         */
+        ScriptCoverageResponse: {
+            /**
+             * Script Id
+             * Format: uuid
+             */
+            script_id: string;
+            /** Complete */
+            complete: boolean;
+            /** Inventory Count */
+            inventory_count: number;
+            /** Lesson Topic Count */
+            lesson_topic_count: number;
+            counts: components["schemas"]["CoverageCountsResponse"];
+            /** Narration Ms */
+            narration_ms: number;
+            /** Rendered Output */
+            rendered_output: boolean;
+            /** Output Duration Ms */
+            output_duration_ms: number | null;
+            /** Grouped Sections */
+            grouped_sections: boolean;
+            /** Concise Coverage */
+            concise_coverage: boolean;
+            /** Coverage Repairs */
+            coverage_repairs: components["schemas"]["CoverageRepairResponse"][];
+            inventory_source: components["schemas"]["InventorySourceResponse"];
+            /** Topics */
+            topics: components["schemas"]["TopicCoverageResponse"][];
+        };
         /** ScriptDetailResponse */
         ScriptDetailResponse: {
             /**
@@ -2488,6 +2585,46 @@ export interface components {
             job: components["schemas"]["JobResponse"] | null;
             /** Segments */
             segments: components["schemas"]["SynthesisSegmentResponse"][];
+        };
+        /**
+         * TopicCoverageResponse
+         * @description One inventoried topic and what the lesson did with it (``domain.topic_coverage``).
+         */
+        TopicCoverageResponse: {
+            /**
+             * Topic Id
+             * Format: uuid
+             */
+            topic_id: string;
+            /** Title */
+            title: string;
+            /** Depth */
+            depth: number;
+            /** Status */
+            status: string;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "full" | "concise" | "insufficient" | "missing" | "excluded";
+            /** Claims Given */
+            claims_given: number;
+            /** Claims Narrated */
+            claims_narrated: number;
+            /** Narration Ms */
+            narration_ms: number;
+            /** Definition Available */
+            definition_available: boolean;
+            /** Definition Narrated */
+            definition_narrated: boolean;
+            /** Segment Indexes */
+            segment_indexes: number[];
+            /** Scene Count */
+            scene_count: number;
+            /** Rendered */
+            rendered: boolean;
+            /** Reasons */
+            reasons: string[];
         };
         /**
          * TopicEvidenceResponse
@@ -4822,6 +4959,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_script_coverage_v1_projects__project_id__scripts__script_id__coverage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+                script_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptCoverageResponse"];
                 };
             };
             /** @description Validation Error */

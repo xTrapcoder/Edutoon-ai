@@ -240,6 +240,8 @@ describe('Script step', () => {
         approved = true;
         return HttpResponse.json(draft());
       }),
+      // Script Studio's topic-coverage card reads the report; nothing here is about it.
+      http.get(`${base}/scripts/:id/coverage`, () => new HttpResponse(null, { status: 404 })),
     );
 
     renderProjectPage(<ScriptPage />, 'script');

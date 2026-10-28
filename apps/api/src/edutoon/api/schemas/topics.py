@@ -26,7 +26,7 @@ from edutoon.services.keyword_coverage import KeywordCoverageReport
 from edutoon.services.project_topics import TopicWithEvidence
 
 # Request-size guards, not product limits (those are settings).
-_MAX_KEYWORDS_PER_REQUEST = 200
+_MAX_KEYWORDS_PER_REQUEST = 500  # above MAX_USER_KEYWORDS, so the setting decides
 _MAX_TEXT_CHARS = 2_000
 
 _Text = Annotated[str, StringConstraints(max_length=_MAX_TEXT_CHARS)]

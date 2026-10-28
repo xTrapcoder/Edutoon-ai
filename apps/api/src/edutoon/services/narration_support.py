@@ -37,19 +37,25 @@ class SupportLog:
     enabled: bool = True
     judged_sentences: int = 0
     second_opinions: int = 0
+    # Rejections whose only reason was an omission, re-asked with the stricter explicit check.
+    omission_rechecks: int = 0
     unchecked_sentences: int = 0
     cache_hits: int = 0
     removed: list[dict[str, object]] = field(default_factory=list)
     rewrites_for_support: int = 0
     fallback_sections: list[dict[str, object]] = field(default_factory=list)
     trimmed_examples: list[dict[str, object]] = field(default_factory=list)
+    # The model that judges, when it is not the writer's own (``SUPPORT_CHECK_LLM_MODEL``).
+    judge: LLM | None = None
     _cache: dict[tuple[str, str], ns.SentenceJudgement | None] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, object]:
         return {
             "enabled": self.enabled,
+            "judge_model": self.judge.model if self.judge is not None else None,
             "judged_sentences": self.judged_sentences,
             "second_opinions": self.second_opinions,
+            "omission_rechecks": self.omission_rechecks,
             "unchecked_sentences": self.unchecked_sentences,
             "cache_hits": self.cache_hits,
             "rewrites_for_support": self.rewrites_for_support,
@@ -99,6 +105,7 @@ async def judge_sentence(
         support.cache_hits += 1
         return support._cache[key]
 
+    llm = support.judge or llm
     first = await _ask(llm, report, sentence, claims, second_opinion=False)
     support.judged_sentences += 1
     result = first
@@ -106,6 +113,19 @@ async def judge_sentence(
         second = await _ask(llm, report, sentence, claims, second_opinion=True)
         support.second_opinions += 1
         if second is not None and second.verdict == "unsupported":
+            result = second
+    elif (
+        first is not None
+        and first.verdict == "unsupported"
+        and ns.is_omission_only(first.reason)
+        and not ns.needs_second_opinion(sentence)
+    ):
+        # Rejected only for leaving part of a claim out: the stricter "does a claim state this
+        # explicitly?" check decides. A sentence carrying a cause, requirement or importance cue is
+        # never reconsidered this way - those stay as strict as before.
+        second = await _ask(llm, report, sentence, claims, second_opinion=True)
+        support.omission_rechecks += 1
+        if second is not None and second.verdict == "supported":
             result = second
     if result is None:
         support.unchecked_sentences += 1

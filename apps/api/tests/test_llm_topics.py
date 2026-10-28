@@ -503,8 +503,10 @@ async def test_pdf_only_sends_the_passages_with_their_ids_and_pages_and_no_user_
     assert "Mode: pdf\n" in message
     assert "Subject: Plants" in message and "Description: A revision guide" in message
     assert "Language: en-GB" in message
-    for passage in passages:
-        assert f"[{passage.chunk_id}]" in message and passage.text in message
+    for number, passage in enumerate(passages, start=1):
+        # Each passage under its short handle - never its 36-character id (costly output tokens).
+        assert f"[p{number}]" in message and passage.text in message
+        assert passage.chunk_id not in message
     assert " page 1\n" in message and " pages 2-3\n" in message and " page 9 " in message
     assert message.count("excerpt") == 1  # only the cut passage is flagged
     positions = [message.index(p.text) for p in passages]
@@ -602,8 +604,8 @@ async def test_pdf_plus_keywords_sends_both_the_user_topics_and_the_passages(mon
     assert "Mode: pdf_keywords\n" in message
     assert "[seed-1] Photosynthesis" in message and "Passages:" in message
     assert message.index("User topics") < message.index("Passages:")
-    for passage in passages:
-        assert f"[{passage.chunk_id}]" in message
+    for number, _ in enumerate(passages, start=1):
+        assert f"[p{number}]" in message
 
 
 async def test_pdf_plus_keywords_keeps_every_seed_and_leaves_an_uncovered_one_visible(monkeypatch):
@@ -694,3 +696,25 @@ async def test_duplicate_passage_ids_or_seed_refs_are_caller_errors(monkeypatch)
         await _extract(llm, seeds=[SEEDS[0], SEEDS[0]])
 
     create.assert_not_awaited()
+
+
+async def test_a_citation_by_handle_or_by_id_is_kept_and_anything_else_dropped(monkeypatch):
+    passages = _passages(2)
+    llm, _ = _llm(
+        monkeypatch,
+        {
+            "topics": [
+                {
+                    "ref": "t1",
+                    "title": "T",
+                    "summary": "",
+                    "keywords": [],
+                    "evidence_chunk_ids": ["p2", passages[0].chunk_id, "p9", "nonsense"],
+                }
+            ]
+        },
+    )
+
+    draft, _ = await _extract(llm, passages=passages)
+
+    assert draft.nodes[0].evidence_chunk_ids == (passages[1].chunk_id, passages[0].chunk_id)

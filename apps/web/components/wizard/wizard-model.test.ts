@@ -8,6 +8,8 @@ import {
   MAX_INSTRUCTIONS_CHARS,
   MAX_KEYWORDS,
   MAX_TEXT_CHARS,
+  MAX_UPLOAD_BYTES,
+  MAX_UPLOAD_MB,
   mergeKeywords,
   MIN_TEXT_CHARS,
   projectSourceType,
@@ -17,16 +19,18 @@ import {
   textProblem,
   usesDeck,
   usesFile,
+  usesGeneralKnowledge,
   usesInstructions,
+  usesOcr,
   usesKeywords,
   usesText,
   type WizardValues,
 } from './wizard-model';
 
 vi.mock('@/lib/scope', () => ({
-  // These tests exercise the dormant PowerPoint mode too, so they run with every mode offered;
-  // scope.test.tsx holds the real defaults.
-  OFFERED_MODES: ['pdf', 'pptx', 'text', 'both', 'instructions', 'scan'],
+  // These tests exercise the dormant PowerPoint mode too, so it is offered here as well;
+  // scope.test.tsx holds the real defaults (the three modes).
+  OFFERED_MODES: ['pdf', 'keywords', 'both', 'pptx'],
   INSTRUCTIONS_OFFERED: true,
 }));
 
@@ -96,46 +100,49 @@ describe('sourceErrors', () => {
   });
 });
 
-describe('the five modes', () => {
-  it('are all available, and each asks only for what it needs', () => {
-    for (const mode of ['pdf', 'pptx', 'text', 'both', 'instructions', 'scan'] as const) {
+describe('the three modes', () => {
+  it('are PDF, keywords and PDF + keywords, each asking only for what it needs', () => {
+    for (const mode of ['pdf', 'keywords', 'both', 'pptx'] as const) {
       expect(isModeAvailable(mode)).toBe(true);
     }
-    expect(sourceErrors(values({ mode: 'scan' }))).toEqual({});
-    expect(sourceErrors(values({ mode: 'scan', file: null }))).toEqual({
+    expect(sourceErrors(values({ mode: 'pdf', file: null }))).toEqual({
       file: 'Choose a PDF to upload.',
     });
-    expect(sourceErrors(values({ mode: 'instructions', instructions: 'Be brief.' }))).toEqual({});
+    expect(sourceErrors(values({ mode: 'keywords', file: null, keywords: [] }))).toEqual({
+      keywords: 'Add the topics you want explained.',
+    });
+    expect(sourceErrors(values({ mode: 'keywords', file: null, keywords: ['NAV'] }))).toEqual({});
   });
 
-  it('send PDF + keywords, PDF + instructions and a scan to the API as PDF projects', () => {
-    for (const mode of ['pdf', 'both', 'instructions', 'scan'] as const) {
+  it('send both PDF modes as PDF projects and keywords alone as a topic project', () => {
+    for (const mode of ['pdf', 'both'] as const) {
       expect(projectSourceType(mode)).toBe('pdf');
       expect(usesFile(mode)).toBe(true);
     }
-    expect(projectSourceType('text')).toBe('text');
+    expect(projectSourceType('keywords')).toBe('topic');
+    expect(usesFile('keywords')).toBe(false);
+    expect(usesGeneralKnowledge('keywords')).toBe(true);
+    expect(usesGeneralKnowledge('pdf')).toBe(false);
+    expect(usesGeneralKnowledge('both')).toBe(false);
   });
 
-  it('have no topic-only mode, and say what to do when a mode is not offered', () => {
-    expect(isModeAvailable('keywords' as never)).toBe(false);
+  it('read scanned pages by OCR inside the PDF modes, with no mode of their own', () => {
+    expect(usesOcr('pdf')).toBe(true);
+    expect(usesOcr('both')).toBe(true);
+    expect(usesOcr('keywords')).toBe(false);
+    expect(isModeAvailable('scan')).toBe(false);
+    expect(isModeAvailable('text')).toBe(false);
+    expect(isModeAvailable('instructions')).toBe(false);
     expect(MODE_UNAVAILABLE_MESSAGE).toContain('not offered');
-    expect(MODE_UNAVAILABLE_MESSAGE).toContain('Upload a PDF');
   });
 });
 
 describe('instructions', () => {
-  it('are asked for only by PDF + instructions, which needs them', () => {
+  it('are an optional field of the PDF modes only', () => {
     expect(sourceErrors(values({ instructions: '' }))).toEqual({});
-    expect(sourceErrors(values({ mode: 'instructions', instructions: '' }))).toEqual({
-      instructions: 'Say how you want the lesson, in your own words.',
-    });
-    expect(
-      sourceErrors(
-        values({ mode: 'instructions', instructions: 'Make it suitable for a beginner.' }),
-      ),
-    ).toEqual({});
-    expect(usesInstructions('instructions')).toBe(true);
-    for (const mode of ['pdf', 'text', 'both', 'scan', 'pptx'] as const) {
+    expect(sourceErrors(values({ instructions: 'Make it suitable for a beginner.' }))).toEqual({});
+    for (const mode of ['pdf', 'both'] as const) expect(usesInstructions(mode)).toBe(true);
+    for (const mode of ['keywords', 'pptx', 'text'] as const) {
       expect(usesInstructions(mode)).toBe(false);
     }
     expect(
@@ -150,7 +157,7 @@ describe('instructions', () => {
     const problem = instructionsProblem('x'.repeat(MAX_INSTRUCTIONS_CHARS + 1));
     expect(problem).toContain('2,000');
     expect(
-      sourceErrors(values({ mode: 'instructions', instructions: 'x'.repeat(2500) })).instructions,
+      sourceErrors(values({ mode: 'pdf', instructions: 'x'.repeat(2500) })).instructions,
     ).toContain('2,000');
   });
 });
@@ -207,16 +214,19 @@ describe('PowerPoint decks', () => {
   });
 });
 
-describe('pasted text', () => {
+describe('pasted text (no longer offered; kept for projects made before 2026-10-27)', () => {
   const enough = 'Plants make food from light. '.repeat(20);
 
-  it('is a project source of its own, needs no file and no keywords', () => {
+  it('is still described as a project source of its own, with no file and no keywords', () => {
     expect(projectSourceType('text')).toBe('text');
     expect(usesText('text')).toBe(true);
     expect(usesFile('text')).toBe(false);
     expect(usesKeywords('text')).toBe(false);
-    expect(isModeAvailable('text')).toBe(true);
-    expect(sourceErrors(values({ mode: 'text', file: null, text: enough }))).toEqual({});
+    expect(isModeAvailable('text')).toBe(false);
+    // The form refuses a mode it does not offer, and says so; the text itself is fine.
+    expect(sourceErrors(values({ mode: 'text', file: null, text: enough }))).toEqual({
+      mode: MODE_UNAVAILABLE_MESSAGE,
+    });
   });
 
   it("asks for text, and says how much is needed, using the API's own limits", () => {
@@ -244,5 +254,16 @@ describe('projectSourceType', () => {
 describe('suggestTitle', () => {
   it('turns a file name into a title', () => {
     expect(suggestTitle('data_structures-notes.pdf')).toBe('Data structures notes');
+  });
+});
+
+describe('the 50 MB upload limit', () => {
+  it('accepts a file of exactly 50 MB and refuses one byte more, as the API does', () => {
+    expect(MAX_UPLOAD_MB).toBe(50);
+    expect(MAX_UPLOAD_BYTES).toBe(52_428_800);
+    expect(fileProblem(pdf('big.pdf', MAX_UPLOAD_BYTES))).toBeNull();
+    expect(fileProblem(pdf('big.pdf', MAX_UPLOAD_BYTES + 1))).toBe(
+      'That file is over 50 MB. Choose a smaller PDF.',
+    );
   });
 });

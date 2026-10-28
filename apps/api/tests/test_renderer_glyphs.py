@@ -19,7 +19,7 @@ from edutoon.providers.renderer.compositor import (
     INK,
     SceneCompositor,
     TextFace,
-    background,
+    empty_frame,
     fit_text,
     text_layer,
 )
@@ -208,5 +208,5 @@ def test_a_formula_with_symbols_is_drawn_and_wipes_in(orientation):
         orientation,
         {"content": f"x {LESS_EQ} 5 {ARROW} y {NOT_EQ} 0", "kind": "formula", "label": "Rule"},
     )
-    bg = np.asarray(background(*compositor.frame(0).size))
+    bg = np.asarray(empty_frame(*compositor.frame(0).size))
     assert np.any(np.asarray(compositor.frame(6_000)) != bg)

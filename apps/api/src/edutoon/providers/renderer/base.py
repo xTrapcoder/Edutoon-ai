@@ -46,6 +46,8 @@ class ChunkSpec:
     # How the scene fades in / out at its edges (0 = a straight cut) - see domain.render.
     enter_fade_ms: int = DEFAULT_FADE_IN_MS
     exit_fade_ms: int = DEFAULT_FADE_OUT_MS
+    # The topic badge drawn at the top left ("2. Taxation in PMS"), or ``None``.
+    badge: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

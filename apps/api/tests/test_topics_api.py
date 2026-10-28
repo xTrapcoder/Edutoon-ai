@@ -349,7 +349,7 @@ async def test_add_keywords_replays_the_original_response_for_the_same_key(
         {"keywords": [None]},
         {"keywords": ["Cells"], "origin": "source"},
         {"keywords": ["Cells"], "status": "accepted"},
-        {"keywords": ["x"] * 201},
+        {"keywords": ["x"] * 501},
         {"keywords": ["x" * 2001]},
     ],
 )
@@ -399,7 +399,7 @@ async def test_add_keywords_rejects_an_over_long_keyword_and_says_the_limit(
 async def test_add_keywords_rejects_more_than_the_limit_in_one_request(
     client_factory, auth_headers
 ):
-    limit = get_settings().MAX_TOPICS_PER_EXTRACTION
+    limit = get_settings().MAX_USER_KEYWORDS
     headers = auth_headers()
     async with client_factory() as client:
         project_id = await _create_project(client, headers)
@@ -418,7 +418,7 @@ async def test_add_keywords_refuses_to_exceed_the_limit_across_requests(
     """Beyond the limit every extraction would fail validation, so the API
     refuses the keyword that would cross it - and adds none of the batch.
     """
-    limit = get_settings().MAX_TOPICS_PER_EXTRACTION
+    limit = get_settings().MAX_USER_KEYWORDS
     headers = auth_headers()
     async with client_factory() as client:
         project_id = await _create_project(client, headers)

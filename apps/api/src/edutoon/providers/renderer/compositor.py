@@ -36,6 +36,7 @@ from edutoon.domain import render_animation as anim
 from edutoon.domain.storyboard_template import layout_for
 from edutoon.domain.text_glyphs import Primary, plan_runs
 from edutoon.domain.visual_layout import Rect, Units, VisualLayout
+from edutoon.providers.renderer import branding
 
 _FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 _SANS = _FONT_DIR / "NotoSans-VF.ttf"
@@ -214,8 +215,9 @@ _background_lock = threading.Lock()
 
 
 def background(width: int, height: int) -> Image.Image:
-    """The shared paper-coloured gradient every scene sits on (shared so that the dip to
-    background between two scenes is the same colour on both sides of the cut)."""
+    """The shared paper-coloured gradient every scene sits on, with the brand footer along its
+    bottom (``branding.footer``) - shared so that the dip to background between two scenes is the
+    same picture on both sides of the cut, and so the footer never fades with a scene."""
     with _background_lock:
         cached = _background_cache.get((width, height))
         if cached is None:
@@ -225,8 +227,20 @@ def background(width: int, height: int) -> Image.Image:
             column = top + (bottom - top) * ramp
             array = np.broadcast_to(column, (height, width, 3)).round().astype(np.uint8)
             cached = Image.fromarray(np.ascontiguousarray(array), "RGB")
+            band = branding.footer(width, height)
+            cached.paste(band, (0, height - band.height), band)
             _background_cache[(width, height)] = cached
         return cached
+
+
+def empty_frame(width: int, height: int) -> Image.Image:
+    """What a frame shows with no scene on it - the shared background (with its footer) and the
+    logo, which never fade. A scene dips to exactly this at a fade, and a dip between two scenes is
+    the same picture on both sides of the cut."""
+    canvas = background(width, height).copy()
+    logo = branding.logo_plate(width, height)
+    canvas.paste(logo, branding.logo_position(width, height), logo)
+    return canvas
 
 
 def _line_pitch(face: TextFace, gap_ratio: float) -> int:
@@ -495,25 +509,44 @@ class SceneCompositor:
         duration_ms: int,
         enter_fade_ms: int = anim.DEFAULT_FADE_IN_MS,
         exit_fade_ms: int = anim.DEFAULT_FADE_OUT_MS,
+        badge: str | None = None,
     ) -> None:
         self.template = template
         self.content = content
         self.orientation = orientation
-        self.width = width
-        self.height = height
+        self.vertical = orientation == "vertical"
+        self.full_width = width
+        self.full_height = height
         self.duration_ms = duration_ms
         # How the scene fades in / out at its edges; 0 is a straight cut (see domain.render).
         self.enter_fade_ms = enter_fade_ms
         self.exit_fade_ms = exit_fade_ms
-        self.scale = (height if orientation == "horizontal" else width) / 1080
-        self.vertical = orientation == "vertical"
+        # The scene is laid out natively in a box that keeps its content clear of the logo above
+        # and the footer below (branding.content_box), then placed in the frame.
+        full_scale = (height if orientation == "horizontal" else width) / 1080
+        smallest_margin = round(
+            min(self.TITLE_PANEL_MARGIN[self.vertical], self.MARGIN_Y[self.vertical]) * full_scale
+        )
+        self.box = branding.content_box(
+            width, height, top_margin=smallest_margin, bottom_margin=smallest_margin
+        )
+        self.width = self.box.width
+        self.height = self.box.height
+        self.scale = (self.height if orientation == "horizontal" else self.width) / 1080
         self.arrangement = layout_for(template, orientation).arrangement
         self.layers: list[Layer] = []
         self._background = background(width, height)
+        self._logo = branding.logo_plate(width, height)
+        self._logo_at = branding.logo_position(width, height)
         builder = getattr(self, f"_build_{template}", None)
         if builder is None:
             raise ValueError(f"No renderer for template {template!r}.")
         builder()
+        for layer in self.layers:
+            layer.x += self.box.x
+            layer.y += self.box.y
+        if badge:
+            self._add_badge(badge)
         if enter_fade_ms == 0:
             # A scene that cuts in has nothing to fade in from: its first content is already in
             # place on its first frame, and everything after it keeps its pacing.
@@ -522,11 +555,40 @@ class SceneCompositor:
 
     # -- helpers --------------------------------------------------------------------
 
+    def _add_badge(self, text: str) -> None:
+        """The topic badge: a navy pill at the top left, level with the logo, saying which topic
+        the scene teaches. It is part of the scene (it fades with it), drawn at full-frame scale in
+        the band above the content box, and never wider than the space left of the logo."""
+        side = min(self.full_width, self.full_height)
+        logo_x, logo_y = self._logo_at
+        margin = round(side * branding.LOGO_MARGIN)
+        size = max(10, round(side * 0.028))
+        number, dot_space, title = text.partition(". ")
+        circled = number.isdigit() and bool(dot_space)
+        image = pill(
+            title if circled else text,
+            size=size,
+            badge=number if circled else None,
+            max_width=max(size * 4, logo_x - 2 * margin),
+            fill=branding.BRAND_BLUE,
+            ink=WHITE,
+            border=None,
+            dot=None,
+            alpha=245,
+        )
+        y = logo_y + (self._logo.height - image.height) // 2
+        self.layers.append(Layer.from_rgba(image, margin, max(0, y), 0, slide=False))
+
     def u(self, value: float) -> int:
         return max(1, round(value * self.scale))
 
     def _add(self, image: Image.Image, x: int, y: int, start_ms: float, **kwargs: bool) -> None:
         self.layers.append(Layer.from_rgba(image, x, y, start_ms, **kwargs))
+
+    # The empty margins the templates keep (in 1080-scale units, by ``vertical``): the content box
+    # is sized from the smaller of them, so no template can reach the logo or the footer.
+    MARGIN_Y = {False: 96, True: 150}
+    TITLE_PANEL_MARGIN = {False: 80, True: 220}
 
     @property
     def margin_x(self) -> int:
@@ -534,7 +596,7 @@ class SceneCompositor:
 
     @property
     def margin_y(self) -> int:
-        return self.u(150 if self.vertical else 96)
+        return self.u(self.MARGIN_Y[self.vertical])
 
     def _string(self, key: str) -> str:
         value = self.content.get(key)
@@ -559,7 +621,7 @@ class SceneCompositor:
     def _build_title_card(self) -> None:
         w, h, u = self.width, self.height, self.u
         px = u(56 if self.vertical else 80)
-        py = u(220 if self.vertical else 80)
+        py = u(self.TITLE_PANEL_MARGIN[self.vertical])
         panel_w, panel_h = w - 2 * px, h - 2 * py
         self._add(
             panel(panel_w, panel_h, u(48), ACCENT, gradient_to=ACCENT_DEEP),
@@ -952,9 +1014,11 @@ class SceneCompositor:
         region = Rect(mx, my, w - 2 * mx, region_bottom - my)
         layout = self._visual_layout(region) if region.h > u(300) else None
         if layout is None:
-            # The statement card: the caption (or the description) as the whole scene.
-            inset = u(40)
-            self._statement(inset, inset, w - 2 * inset, h - 2 * inset)
+            # The statement card: the caption (or the description) as the whole scene, inside the
+            # same margins as a title card, so it stays clear of the logo and the footer.
+            inset_x = u(56 if self.vertical else 80)
+            inset_y = u(self.TITLE_PANEL_MARGIN[self.vertical])
+            self._statement(inset_x, inset_y, w - 2 * inset_x, h - 2 * inset_y)
             return
         self._paint_visual(layout)
         if pill_image is not None:
@@ -1097,4 +1161,6 @@ class SceneCompositor:
                 lut = [round(v * opacity / 255) for v in range(256)]
                 alpha = alpha.point(lut)
             canvas.paste(rgb, (left, top), alpha)
+        # The logo last, at full opacity whatever the scene is doing: it never fades or moves.
+        canvas.paste(self._logo, self._logo_at, self._logo)
         return canvas

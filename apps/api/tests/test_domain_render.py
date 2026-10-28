@@ -85,14 +85,16 @@ def test_the_render_plan_and_the_storyboard_read_model_place_every_scene_identic
 # re-rendered once; (3) the move from 30 to 60 fps (RENDERER_VERSION "pillow-ffmpeg/4", fps, the
 # H.264 levels and the keyframe interval, all fingerprint inputs); (4) the output specification
 # became at most 720p at 30 fps (RENDERER_VERSION "pillow-ffmpeg/5": frame size, frame rate and
-# levels). Update these ONLY together with a documented, intentional bump.
+# levels); (5) every frame carries the company branding (RENDERER_VERSION
+# "pillow-ffmpeg/6+zuari-ed47c275", 2026-10-27: logo, footer and the content box). Update these
+# ONLY together with a documented, intentional bump.
 _TEXT_ONLY_GOLDEN = {
-    ("horizontal", "high", "title_card"): "87111819860a8e02d25508fa4709313d36d73854ca8234447a570ccac84ad730",  # noqa: E501
-    ("horizontal", "high", "bullet_points"): "c2dc43442fa2179d3d4449b59bc293454da909f3e6a56e600241b5d449481ece",  # noqa: E501
-    ("horizontal", "high", "formula_or_code"): "e0b620e8fa21157b1877088f42c45701a71210cfb60ee60e942e650dbeae9346",  # noqa: E501
-    ("vertical", "low", "title_card"): "f63567dc51f67a3cb1deedae325d0c2b160279d062d4c2b0b81d9c77dd573b5d",  # noqa: E501
-    ("vertical", "low", "bullet_points"): "f85d152b36b1ee3c9917621a028f8970b2d92788cf3201c3ecd6a5edfc10fe2e",  # noqa: E501
-    ("vertical", "low", "formula_or_code"): "19b703f94dfa089d73d54690d9cdab1088de0479ccbe70961e6a7890b507cd81",  # noqa: E501
+    ("horizontal", "high", "title_card"): "437031a435b76497d02db875809d94feb376f2b66f606b6e5c76b3aab6e3e11a",  # noqa: E501
+    ("horizontal", "high", "bullet_points"): "7d9953cb55087da7063ef065de7fc65cd78634548d3c27a767ecb3ef50234a66",  # noqa: E501
+    ("horizontal", "high", "formula_or_code"): "402ccf68272997e747715855bf3cb532c0dc54f70a5d05923ff0db52f594d5d1",  # noqa: E501
+    ("vertical", "low", "title_card"): "75aca5d00925204054b416c993561c6fb3e30f69c4c93fc51bd47f7b258e0fd9",  # noqa: E501
+    ("vertical", "low", "bullet_points"): "c0a52bbdbc8999afecbc78b8ac712f5d2c9045e745ada61a8caaca0778f1a50e",  # noqa: E501
+    ("vertical", "low", "formula_or_code"): "add7a99318cb109383143115302502e5e6e558501f3177607f7fb25cb3d39076",  # noqa: E501
 }  # fmt: skip
 _TEXT_ONLY_SCENES = {
     "title_card": {"title": "How networks work", "subtitle": "Packets and routes"},
@@ -118,7 +120,7 @@ def test_text_only_chunk_fingerprints_are_pinned(orientation, quality, template)
 
 
 def test_the_720p_30_fps_change_bumped_the_renderer_version() -> None:
-    assert r.RENDERER_VERSION == "pillow-ffmpeg/5"
+    assert r.RENDERER_VERSION == "pillow-ffmpeg/6+zuari-ed47c275"
 
 
 # --- frame mapping -----------------------------------------------------------------------

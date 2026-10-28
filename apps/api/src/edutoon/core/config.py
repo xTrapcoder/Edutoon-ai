@@ -65,14 +65,24 @@ class Settings(BaseSettings):
     CLERK_INVITATION_REDIRECT_URL: str = ""
     INVITATION_TTL_DAYS: int = Field(default=7, ge=1, le=60)
 
-    # The product offers exactly five ways to make a video: a PDF, pasted text, a PDF with keywords,
-    # a PDF with natural-language instructions, and a scanned PDF (read by local OCR). A topic with
-    # no document ("topic only") is not offered and cannot be switched on: it is refused outright.
+    # The product offers exactly three ways to make a video (owner's decision, 2026-10-27): PDF ->
+    # video, keywords -> video, and PDF + keywords -> video. A scanned PDF is still a PDF (its pages
+    # are read by local OCR), and instructions are an optional field of the two PDF modes. Pasted
+    # text is no longer offered by the web app, but ``source_type: text`` stays accepted by the API
+    # so existing projects keep working.
+    #
+    # Keywords -> video (``source_type: topic``) has no document to verify against, so its lesson
+    # rests on the language model's general knowledge: its claims are recorded ``general_knowledge``
+    # (never ``supported``, never cited), the video says so aloud in its first sentence and the UI
+    # labels it (``domain.general_knowledge``). Every other rule still applies to it: the script
+    # may only say what its claims say, and the sentence-level support check judges the narration
+    # against them. Set false to refuse the mode.
+    KEYWORD_ONLY_PROJECTS_ENABLED: bool = True
     # A PowerPoint deck project (``source_type: pptx``, the deterministic deck engine) is dormant:
     # off by default, refused with a 422 that says so; existing deck projects keep working.
     PPTX_PROJECTS_ENABLED: bool = False
-    # Free-text instructions on a project (``domain.instructions``): on, because "PDF +
-    # instructions" is one of the five modes. Set false to refuse them.
+    # Free-text instructions on a PDF project (``domain.instructions``): an optional field of the
+    # PDF modes. Set false to refuse them.
     INSTRUCTIONS_ENABLED: bool = True
     MAX_PDF_PAGES: int = 300
     # Local text recognition (OCR) for scanned or image-only PDF pages (``providers.ocr``): nothing
@@ -163,6 +173,12 @@ class Settings(BaseSettings):
     # long script spends minutes on it - the price of not reading unsupported sentences aloud. Off
     # only to measure, or for a model too weak to judge.
     SCRIPT_SUPPORT_CHECK_ENABLED: bool = True
+    # The model that judges each sentence; empty means the script's own model (SCRIPT_LLM_MODEL).
+    # A smaller one (e.g. qwen2.5:3b-instruct) is faster, but it is a yes/no judgement that decides
+    # what the learner hears, so change it only after ``scripts/check_support_judge.py --eval
+    # --model ...`` shows it is as accurate on fair paraphrases and on unsupported additions
+    # (measured 2026-10-28: see docs/requirements-checklist-2026-10-27.md, R8).
+    SUPPORT_CHECK_LLM_MODEL: str = ""
     # When the writer cannot produce wording a topic's claims support (even after rewrites and
     # removals), read the topic's verified claims out as they stand instead of failing the whole
     # script. Off to get the old behaviour: the generation fails.
@@ -177,7 +193,12 @@ class Settings(BaseSettings):
     # writer and the checks produced it.
     SCRIPT_FIXED_CLOSING: bool = True
     MAX_CLAIMS_PER_GENERATION: int = 40
-    SCRIPT_WORDS_PER_MINUTE: int = 150
+    # How many words a minute of narration holds - what a script's length is planned and estimated
+    # with. Matches the narration voice's measured pace with its default style and pauses (138 a
+    # minute on a four-sentence passage, lower on short ones; scripts/measure_narration_pace.py,
+    # 2026-10-28), so a script sized for a target fills about that target once spoken. It was 150
+    # while the voice spoke at its trained speed with no added pauses (160 words a minute).
+    SCRIPT_WORDS_PER_MINUTE: int = 135
     # How many words a minute a *PowerPoint deck* lesson is planned at (``domain.deck_plan``). A
     # deck's length comes from the words it is given, so the pace has to be the real pace of the
     # narrator. Piper's ``en_GB-cori-medium`` at its defaults was measured at 163 words a minute
@@ -194,12 +215,25 @@ class Settings(BaseSettings):
     # from (the domain never reads configuration itself). ``ge=1`` rejects a
     # nonsensical value at start-up rather than mid-job.
     TOPIC_INPUT_BUDGET_CHARS: int = Field(default=48_000, ge=1)
-    # Raised to 40 on 2026-10-27 for the owner's "dynamic topic count" rule. A
-    # single ``LLM.extract_topics`` call still produces at most this many topics
-    # (extraction is not batched); scaling further needs batched extraction, a
-    # separate piece of work. 40 is the practical upper bound for one call on
-    # Anthropic Sonnet with the current ``TOPIC_INPUT_BUDGET_CHARS``.
+    # Since 2026-10-27 an extraction reads the *whole* document, part by part
+    # (``domain.topic_batches``): each part ("window") is at most
+    # ``TOPIC_INPUT_BUDGET_CHARS`` of passage text and one model call, whose
+    # answer holds at most ``MAX_TOPICS_PER_EXTRACTION`` topics. Neither bounds
+    # the document any more - a longer one is simply more windows. What bounds
+    # one project is ``MAX_TOPICS_PER_PROJECT`` (the merged inventory, a
+    # resource ceiling on what one review page and one script plan handle) and
+    # ``TOPIC_EXTRACTION_MAX_WINDOWS`` (the calls one extraction may make; at
+    # the default budget that is about 2.9 million characters, far beyond
+    # ``MAX_PDF_PAGES``). A document over either is refused or reported, never
+    # cut silently. ``TOPIC_SEEDS_PER_WINDOW`` is how many of the user's
+    # keywords one call is asked to answer for.
     MAX_TOPICS_PER_EXTRACTION: int = Field(default=40, ge=1)
+    MAX_TOPICS_PER_PROJECT: int = Field(default=400, ge=1)
+    TOPIC_EXTRACTION_MAX_WINDOWS: int = Field(default=60, ge=1)
+    TOPIC_SEEDS_PER_WINDOW: int = Field(default=25, ge=1)
+    # The most keywords one project may be given (web: ``MAX_KEYWORDS``). A resource ceiling on the
+    # review page, not a topic cap: keywords are read in batches of ``TOPIC_SEEDS_PER_WINDOW``.
+    MAX_USER_KEYWORDS: int = Field(default=200, ge=1)
     MAX_TOPIC_DEPTH: int = Field(default=3, ge=1)
     MAX_TOPIC_TITLE_CHARS: int = Field(default=120, ge=1)
     MAX_TOPIC_SUMMARY_CHARS: int = Field(default=400, ge=1)
@@ -335,16 +369,26 @@ class Settings(BaseSettings):
     PIPER_VOICE_EN_IN: str = "en_GB-cori-medium"
     PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = True
 
-    # How Piper speaks. The defaults are exactly how ``en_GB-cori-medium`` was trained, which
-    # pauses naturally between sentences and speaks 130 to 165 words a minute depending on the words
-    # (measured; see apps/api/README.md, "Text-to-speech"). PIPER_LENGTH_SCALE stretches speech
-    # (1.1 is about 10% slower, 0.9 faster); PIPER_NOISE_SCALE and PIPER_NOISE_W_SCALE are how much
-    # the pitch and the rhythm of each sentence may vary (higher is livelier, too high is unsteady).
+    # How Piper speaks. Trained, ``en_GB-cori-medium`` speaks about 160 words a minute with
+    # 240-460 ms between sentences - reported as too fast to follow (2026-10-27). Since 2026-10-28
+    # the default is 15% slower (length 1.15, Piper's own duration model - not a stretch of the
+    # audio) with 400 ms added between sentences and 600 ms at the end of each passage: about 138
+    # words a minute, 570-680 ms between sentences (measured: scripts/measure_narration_pace.py).
+    # PIPER_LENGTH_SCALE: 1.1 is about 10% slower, 0.9 faster; PIPER_NOISE_SCALE and
+    # PIPER_NOISE_W_SCALE are how much the pitch and the rhythm of each sentence may vary (higher
+    # is livelier, too high is unsteady).
     # Anything other than the trained values is part of the narration's fingerprint, so changing
     # one re-narrates rather than mixing two ways of speaking in one video.
-    PIPER_LENGTH_SCALE: float = Field(default=1.0, gt=0.5, le=2.0)
+    PIPER_LENGTH_SCALE: float = Field(default=1.15, gt=0.5, le=2.0)
     PIPER_NOISE_SCALE: float = Field(default=0.667, ge=0, le=1.5)
     PIPER_NOISE_W_SCALE: float = Field(default=0.8, ge=0, le=1.5)
+    # Silence inserted between sentences of one passage, and at the end of every passage (so the
+    # next one - often the next topic - does not start on the last word). Piper itself writes each
+    # sentence's audio straight after the last one; these are real pauses in the recording, never a
+    # stretch of the speech. Part of the narration's fingerprint, like the values above; 0 turns
+    # each off.
+    PIPER_SENTENCE_PAUSE_MS: int = Field(default=400, ge=0, le=2_000)
+    PIPER_SEGMENT_END_PAUSE_MS: int = Field(default=600, ge=0, le=3_000)
 
     # Safety caps on one synthesis job, all generous defaults - never required, never
     # meant to bind in ordinary use. MAX_TTS_CHARS_PER_CALL bounds one internal Piper

@@ -1,0 +1,238 @@
+"""The topic-coverage report for one script - read side (``domain.topic_coverage`` decides).
+
+Assembled fresh on every read, never copied from a job's own result, so it always describes what
+exists now: the project's whole topic inventory, the script's segments with their cited claims, each
+segment's measured narration (its estimate when there is no audio yet), the scenes the storyboard
+made for it, and whether those scenes are in the script's latest rendered video. From the script's
+own generation job it takes only what that job froze - which topics the script was written for and
+which claims each topic was given - and, from the project's latest topic extraction, how the
+inventory was read (every part of the document, and the front matter it set aside).
+
+Architecture (rules 1-3, 9): repositories only, no provider; a project or script the caller does
+not own is a 404.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from edutoon.core.errors import NotFoundError
+from edutoon.domain.topic_coverage import (
+    CoverageReport,
+    CoverageSegment,
+    InventoryTopic,
+    assess_coverage,
+)
+from edutoon.domain.topic_tree import reading_order
+from edutoon.repositories import claim_verifications as claim_verifications_repo
+from edutoon.repositories import jobs as jobs_repo
+from edutoon.repositories import project_topics as project_topics_repo
+from edutoon.repositories import render as render_repo
+from edutoon.repositories import script_segment_audio as audio_repo
+from edutoon.repositories import script_segment_scenes as scenes_repo
+from edutoon.repositories import scripts as scripts_repo
+from edutoon.repositories.jobs import JobRecord
+from edutoon.services import projects as projects_service
+
+GENERATE_SCRIPT_JOB_KIND = "generate_script"
+EXTRACT_TOPICS_JOB_KIND = "extract_topics"
+
+# How far back the script's own generation job is looked for: a project rarely has more than a few
+# script versions, and a script whose job is beyond this simply falls back to its segments' topics.
+_SCRIPT_JOB_LOOKBACK = 50
+
+
+@dataclass(frozen=True, slots=True)
+class InventorySource:
+    """How the topic inventory was read (from the latest extraction job), when there is one."""
+
+    windows: int | None
+    chars_read: int | None
+    chars_total: int | None
+    truncated: bool | None
+    front_matter_set_aside: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptCoverage:
+    script_id: UUID
+    report: CoverageReport
+    inventory_source: InventorySource
+    grouped_sections: bool
+    concise_coverage: bool
+    coverage_repairs: tuple[dict[str, Any], ...]
+    output_duration_ms: int | None
+
+
+def _uuids(raw: object) -> list[UUID]:
+    if not isinstance(raw, list):
+        return []
+    found: list[UUID] = []
+    for item in raw:
+        try:
+            found.append(UUID(str(item)))
+        except ValueError:
+            continue
+    return found
+
+
+async def _script_job(session: AsyncSession, project_id: UUID, script_id: UUID) -> JobRecord | None:
+    jobs = await jobs_repo.list_recent_by_project_kind(
+        session, project_id=project_id, kind=GENERATE_SCRIPT_JOB_KIND, limit=_SCRIPT_JOB_LOOKBACK
+    )
+    for job in jobs:
+        if str(job.payload.get("script_id")) == str(script_id):
+            return job
+    return None
+
+
+def _inventory_source(job: JobRecord | None) -> InventorySource:
+    result = job.result if job is not None and isinstance(job.result, dict) else {}
+    aside = result.get("front_matter_set_aside")
+    return InventorySource(
+        windows=result.get("windows") if isinstance(result.get("windows"), int) else None,
+        chars_read=result.get("chars_read") if isinstance(result.get("chars_read"), int) else None,
+        chars_total=(
+            result.get("chars_total") if isinstance(result.get("chars_total"), int) else None
+        ),
+        truncated=result.get("truncated") if isinstance(result.get("truncated"), bool) else None,
+        front_matter_set_aside=tuple(str(t) for t in aside) if isinstance(aside, list) else (),
+    )
+
+
+async def get_script_coverage(
+    session: AsyncSession, *, project_id: UUID, owner_id: UUID, script_id: UUID
+) -> ScriptCoverage:
+    """The coverage report for ``script_id`` (404 for a project or script not the caller's)."""
+    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    script = await scripts_repo.get_by_id_for_project(
+        session, project_id=project_id, script_id=script_id
+    )
+    if script is None:
+        raise NotFoundError(f"Script {script_id} not found.")
+
+    topics = await project_topics_repo.list_all_by_project(session, project_id)
+    ordered = reading_order(topics)
+    inventory = [
+        InventoryTopic(
+            id=topic.id,
+            title=topic.title,
+            parent_id=topic.parent_id,
+            depth=topic.depth,
+            status=topic.status,
+            origin=topic.origin,
+        )
+        for topic in ordered
+    ]
+
+    segments = await scripts_repo.list_segments(session, project_id=project_id, script_id=script_id)
+    links = await scripts_repo.list_segment_claims_for_script(
+        session, project_id=project_id, script_id=script_id
+    )
+    claims_of: dict[UUID, list[UUID]] = {}
+    for link in links:
+        claims_of.setdefault(link.script_segment_id, []).append(link.claim_verification_id)
+
+    job = await _script_job(session, project_id, script_id)
+    payload = job.payload if job is not None else {}
+    result = job.result if job is not None and isinstance(job.result, dict) else {}
+    lesson_ids = _uuids(payload.get("topic_ids")) or list(
+        dict.fromkeys(s.topic_id for s in segments if s.topic_id is not None)
+    )
+
+    raw_topic_claims = result.get("topic_claims")
+    topic_claims: dict[UUID, list[UUID]] = {}
+    if isinstance(raw_topic_claims, dict):
+        for key, value in raw_topic_claims.items():
+            try:
+                topic_claims[UUID(str(key))] = _uuids(value)
+            except ValueError:
+                continue
+    else:
+        # A script written before 2026-10-27 did not record what each topic was given: its topics'
+        # own supported claims stand in (they are what the writer was offered, before
+        # de-duplication across topics).
+        for topic_id in lesson_ids:
+            supported = await claim_verifications_repo.list_supported_by_topic(
+                session, project_id=project_id, topic_id=topic_id, include_general_knowledge=True
+            )
+            topic_claims[topic_id] = [claim.id for claim in supported]
+
+    all_claim_ids = {c for claims in topic_claims.values() for c in claims}
+    all_claim_ids |= {c for claims in claims_of.values() for c in claims}
+    records = await claim_verifications_repo.list_by_ids(
+        session, project_id=project_id, verification_ids=sorted(all_claim_ids)
+    )
+    claim_texts = {record.id: record.claim_text for record in records}
+
+    audio = {
+        record.script_segment_id: record
+        for record in await audio_repo.list_by_script(
+            session, project_id=project_id, script_id=script_id
+        )
+    }
+    scene_count: dict[UUID, int] = {}
+    for scene in await scenes_repo.list_by_script(
+        session, project_id=project_id, script_id=script_id
+    ):
+        scene_count[scene.script_segment_id] = scene_count.get(scene.script_segment_id, 0) + 1
+
+    outputs = await render_repo.list_outputs_for_script(
+        session, project_id=project_id, script_id=script_id
+    )
+    latest = max(outputs, key=lambda o: o.updated_at) if outputs else None
+    rendered_segments: set[UUID] = set()
+    if latest is not None:
+        rendered_segments = {
+            scene.script_segment_id
+            for scene in await render_repo.list_output_scenes(session, output_id=latest.id)
+        }
+
+    coverage_segments: list[CoverageSegment] = []
+    for segment in segments:
+        record = audio.get(segment.id)
+        measured_ms = (
+            record.measured_duration_ms if record is not None and record.status == "ready" else None
+        )
+        coverage_segments.append(
+            CoverageSegment(
+                id=segment.id,
+                index=segment.segment_index,
+                topic_id=segment.topic_id,
+                claim_ids=tuple(claims_of.get(segment.id, ())),
+                duration_ms=(
+                    measured_ms if measured_ms is not None else segment.estimated_duration_ms
+                ),
+                measured=measured_ms is not None,
+                scene_count=scene_count.get(segment.id, 0),
+                rendered=segment.id in rendered_segments,
+            )
+        )
+
+    report = assess_coverage(
+        inventory=inventory,
+        lesson_topic_ids=lesson_ids,
+        topic_claims=topic_claims,
+        claim_texts=claim_texts,
+        segments=coverage_segments,
+        rendered_output=latest is not None,
+    )
+    extraction = await jobs_repo.get_latest_by_project_kind(
+        session, project_id=project_id, kind=EXTRACT_TOPICS_JOB_KIND
+    )
+    repairs = result.get("coverage_repairs")
+    return ScriptCoverage(
+        script_id=script_id,
+        report=report,
+        inventory_source=_inventory_source(extraction),
+        grouped_sections=bool(result.get("grouped_sections", False)),
+        concise_coverage=bool(result.get("concise_coverage", False)),
+        coverage_repairs=tuple(r for r in repairs if isinstance(r, dict))
+        if isinstance(repairs, list)
+        else (),
+        output_duration_ms=latest.duration_ms if latest is not None else None,
+    )

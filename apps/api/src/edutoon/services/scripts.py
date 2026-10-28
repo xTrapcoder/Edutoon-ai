@@ -4,15 +4,14 @@ topic-scoped generation, replacing SG-4's single whole-project call).
 - ``enqueue_script_generation`` - the caller-facing entry point. Verifies
   project ownership, loads the project's *accepted* topics and rejects
   immediately - before any provider call, before any job exists - if there
-  are none, if there are more than ``MAX_SCRIPT_SECTIONS`` (a resource ceiling
-  on how many sections one generation can plan), if the target duration cannot
-  give each one at least ``ABSOLUTE_MIN_SECTION_DURATION_MS`` (the shortest a
-  section can run and still make sense), or if any of them has zero *supported*
-  claims of its own. Between the standard floor
-  (``MIN_SECTION_DURATION_MS``) and the absolute floor the generation runs
-  in **concise coverage** mode: each topic gets a shorter section rather than
-  the generation being refused, and the job's result records
-  ``concise_coverage: true``. Only once every one of
+  are none, or if any of them has zero *supported* claims of its own. The number
+  of topics is never a reason to refuse (since 2026-10-27): ``domain.section_plan``
+  gives each topic its own section while each can have at least
+  ``ABSOLUTE_MIN_SECTION_DURATION_MS`` within ``MAX_SCRIPT_SECTIONS`` sections -
+  at the standard floor (``MIN_SECTION_DURATION_MS``) when it fits, in **concise
+  coverage** below it - and beyond that joins consecutive topics into shared
+  sections (**grouped**), every topic still covered and reported
+  (``domain.topic_coverage``). Only once every one of
   those cheap, database-only checks passes does it create a fresh ``pending``
   script and a ``generate_script`` job, its payload freezing exactly which
   accepted topics this run covers. Idempotent on the caller's
@@ -99,6 +98,7 @@ from edutoon.core.errors import (
     ValidationError,
 )
 from edutoon.core.pagination import DEFAULT_PAGE_SIZE, Page
+from edutoon.domain import general_knowledge as general_knowledge_domain
 from edutoon.domain.claim_dedupe import ClaimRef, TopicClaims, dedupe_claims_across_topics
 from edutoon.domain.evidence_sufficiency import (
     EvidenceAssessment,
@@ -116,11 +116,10 @@ from edutoon.domain.narration_support import (
     without_unnamed_examples,
 )
 from edutoon.domain.script import ScriptDraft, ScriptSegmentDraft
+from edutoon.domain.script_ceiling import PassageCost, trim_to_ceiling
 from edutoon.domain.script_closing import closing_text, has_closing
 from edutoon.domain.script_duration import (
-    allocate_topic_budgets,
     decide_length_correction,
-    effective_section_floor,
     max_provider_calls,
     split_topic_budget,
 )
@@ -135,6 +134,7 @@ from edutoon.domain.script_provenance import (
     relevant_claim_ids,
     weak_citation_coverage,
 )
+from edutoon.domain.section_plan import SectionPlan, plan_sections, round_robin_claims
 from edutoon.domain.storyboard_provenance import content_words, unsupported_tokens
 from edutoon.domain.topic_tree import accepted_topics
 from edutoon.providers.llm import (
@@ -144,6 +144,7 @@ from edutoon.providers.llm import (
     ScriptBrief,
     SectionContinuity,
     SectionTopicBrief,
+    llm_from_settings,
 )
 from edutoon.repositories import claim_verifications as claim_verifications_repo
 from edutoon.repositories import jobs as jobs_repo
@@ -156,6 +157,7 @@ from edutoon.repositories.project_topics import ProjectTopicRecord
 from edutoon.repositories.scripts import ScriptRecord, ScriptSegmentRecord
 from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import claim_backing as claim_backing_service
+from edutoon.services import general_knowledge as general_knowledge_service
 from edutoon.services import instructions as instructions_service
 from edutoon.services import keyword_coverage as keyword_coverage_service
 from edutoon.services import projects as projects_service
@@ -269,39 +271,42 @@ async def enqueue_script_generation(
             "This project has no accepted topics yet - accept at least one topic "
             "before generating a script."
         )
-    if len(eligible) > settings.MAX_SCRIPT_SECTIONS:
+    # However many topics are accepted, none is refused for its number: the section plan gives each
+    # its own section while that still leaves every section the absolute floor, and beyond that
+    # shares sections between consecutive topics (domain.section_plan). What each topic actually
+    # got is reported per topic (domain.topic_coverage). The one bound is the project's own
+    # inventory ceiling, a resource limit on one generation.
+    if len(eligible) > settings.MAX_TOPICS_PER_PROJECT:
         raise ValidationError(
-            f"This project has {len(eligible)} accepted topics; one script may cover at most "
-            f"{settings.MAX_SCRIPT_SECTIONS} (a resource ceiling on how many sections one "
-            "generation can plan). Reject some topics or make a second project with the rest."
+            f"This project has {len(eligible)} accepted topics; one script can plan at most "
+            f"{settings.MAX_TOPICS_PER_PROJECT} (MAX_TOPICS_PER_PROJECT, a resource ceiling). "
+            "Reject some topics or make a second project with the rest."
         )
-    # The absolute floor is the shortest a section can run and still make sense (10 s by
-    # default). More topics than this is a refusal with a clear remedy: between the standard
-    # 30 s floor and this one, the generation uses "concise coverage" instead of refusing.
-    absolute_floor_ms = settings.ABSOLUTE_MIN_SECTION_DURATION_MS
-    if len(eligible) * absolute_floor_ms > project.target_duration_ms:
-        max_topics_concise = project.target_duration_ms // absolute_floor_ms
+    if project.target_duration_ms < settings.ABSOLUTE_MIN_SECTION_DURATION_MS:
         raise ValidationError(
-            f"{len(eligible)} accepted topics cannot each receive a section of at least "
-            f"{absolute_floor_ms // 1000} seconds within a "
-            f"{format_clock(project.target_duration_ms)} target - below that, a section stops "
-            f"being a lesson. Reject topics down to at most {max_topics_concise}, or increase "
-            "the target duration."
+            f"A target of {format_clock(project.target_duration_ms)} is shorter than one section "
+            "can be. Increase the target duration."
         )
 
     missing_evidence: list[str] = []
     supported_counts: list[int] = []
+    general_knowledge = await general_knowledge_service.applies_to(session, project)
     # A keyword the document never mentions can still have "supported" statements: they are judged
     # against the nearest passages, so they describe neighbouring topics. That is not evidence for
     # the keyword (see domain.keyword_coverage), so such a topic counts as having none.
-    uncovered_keywords = await keyword_coverage_service.uncovered_keyword_terms(
-        session, project_id=project_id, topics=eligible
+    uncovered_keywords = (
+        {}
+        if general_knowledge
+        else await keyword_coverage_service.uncovered_keyword_terms(
+            session, project_id=project_id, topics=eligible
+        )
     )
     for topic in eligible:
         supported = await claim_verifications_repo.list_supported_by_topic(
             session,
             project_id=project_id,
             topic_id=topic.id,
+            include_general_knowledge=general_knowledge,
         )
         if topic.id in uncovered_keywords:
             supported = []
@@ -405,6 +410,11 @@ NO_VERIFIED_EVIDENCE_REASON = "no_verified_evidence"
 verified claim."""
 
 MAX_TOPICS_NAMED_IN_REFUSAL = 20
+
+SCRIPT_CEILING_HEADROOM_PERCENT = 5
+"""How far under ``MAX_RENDER_DURATION_MS`` a script is kept: an estimate is within a few percent of
+the measured narration (2026-10-28: 1-3%), so 5% leaves the finished video under the ceiling - the
+same headroom the deck engine plans with."""
 
 EVIDENCE_COVERAGE_FLOOR = 0.7
 """The share of a script's claims its narration must already cite before a short script is put down
@@ -589,6 +599,23 @@ class _SectionUnit:
     duration_ms: int
     unit_index: int
     unit_count: int
+    # A grouped section (``domain.section_plan``) covers several consecutive topics: ``topic`` is
+    # the first (its passages are filed under it) and ``members`` all of them, each with the claims
+    # it was given. Empty for a section that covers one topic.
+    members: tuple[tuple[ProjectTopicRecord, tuple[Claim, ...]], ...] = ()
+
+    @property
+    def grouped(self) -> bool:
+        return len(self.members) > 1
+
+    @property
+    def title(self) -> str:
+        """What the section is about, as the writer is told: the topic's title, or the titles of
+        every topic a grouped section covers."""
+        if not self.grouped:
+            return self.topic.title
+        titles = [member.title for member, _ in self.members]
+        return f"{', '.join(titles[:-1])} and {titles[-1]}"
 
 
 def _parse_topic_ids(payload: dict[str, Any]) -> list[UUID]:
@@ -630,30 +657,83 @@ async def _report_progress(
         raise JobAbandonedError
 
 
+def _as_claims(records: Sequence[ClaimVerificationRecord]) -> tuple[Claim, ...]:
+    return tuple(Claim(id=str(claim.id), text=claim.claim_text) for claim in records)
+
+
 def _build_units(
-    topics: Sequence[ProjectTopicRecord],
+    plan: SectionPlan,
+    topics_by_id: dict[UUID, ProjectTopicRecord],
     claims_by_topic: dict[UUID, list[ClaimVerificationRecord]],
-    budget_by_topic: dict[UUID, int],
     settings: Settings,
 ) -> list[_SectionUnit]:
+    """One unit per planned section - or several, when a section's budget is longer than one call
+    should write (``split_topic_budget``). A section covering one topic is given that topic's claims
+    (capped at ``MAX_CLAIMS_PER_SECTION``); a grouped section takes claims from each of its topics
+    in turn (``round_robin_claims``), with the cap raised to the number of topics so every one of
+    them is in front of the writer."""
     units: list[_SectionUnit] = []
-    for topic in topics:
-        capped = claims_by_topic[topic.id][: settings.MAX_CLAIMS_PER_SECTION]
-        provider_claims = tuple(Claim(id=str(claim.id), text=claim.claim_text) for claim in capped)
+    for section in plan.sections:
+        topic = topics_by_id[section.primary]
+        if len(section.topic_ids) == 1:
+            given = _as_claims(claims_by_topic[topic.id][: settings.MAX_CLAIMS_PER_SECTION])
+            members: tuple[tuple[ProjectTopicRecord, tuple[Claim, ...]], ...] = ()
+        else:
+            members = tuple(
+                (topics_by_id[topic_id], _as_claims(claims_by_topic[topic_id]))
+                for topic_id in section.topic_ids
+            )
+            cap = max(settings.MAX_CLAIMS_PER_SECTION, len(members))
+            given = tuple(round_robin_claims([claims for _, claims in members], cap))
         chunks = split_topic_budget(
-            budget_by_topic[topic.id], max_section_duration_ms=settings.MAX_SECTION_DURATION_MS
+            section.duration_ms, max_section_duration_ms=settings.MAX_SECTION_DURATION_MS
         )
         for index, chunk_ms in enumerate(chunks):
             units.append(
                 _SectionUnit(
                     topic=topic,
-                    claims=provider_claims,
+                    claims=given,
                     duration_ms=chunk_ms,
                     unit_index=index,
                     unit_count=len(chunks),
+                    members=members,
                 )
             )
     return units
+
+
+def _uncovered_members(
+    unit: _SectionUnit, segments: Sequence[ScriptSegmentDraft]
+) -> list[tuple[ProjectTopicRecord, Claim]]:
+    """The topics of a grouped section that none of its passages explains - no claim of theirs is
+    cited - each with the first of its claims the writer was shown (to read out in repair)."""
+    cited = {claim_id for segment in segments for claim_id in segment.claim_ids}
+    given = {claim.id for claim in unit.claims}
+    missing: list[tuple[ProjectTopicRecord, Claim]] = []
+    for member, claims in unit.members:
+        if any(claim.id in cited for claim in claims):
+            continue
+        shown = [claim for claim in claims if claim.id in given] or list(claims)
+        if shown:
+            missing.append((member, shown[0]))
+    return missing
+
+
+def _repair_segment(
+    member: ProjectTopicRecord, claim: Claim, settings: Settings
+) -> ScriptSegmentDraft:
+    """A passage that reads one verified claim out as it stands, filed under ``member`` - the same
+    fully grounded form as the claims fallback (``_claims_as_section``)."""
+    text = claim.text.strip()
+    text = text if text[-1:] in ".!?" else text + "."
+    return ScriptSegmentDraft(
+        segment_index=0,
+        narration_text=text,
+        claim_ids=[claim.id],
+        estimated_duration_ms=round(len(text.split()) / settings.SCRIPT_WORDS_PER_MINUTE * 60_000),
+        connective=False,
+        topic_id=member.id,
+    )
 
 
 def _next_topic_title(units: Sequence[_SectionUnit], index: int) -> str | None:
@@ -664,7 +744,7 @@ def _next_topic_title(units: Sequence[_SectionUnit], index: int) -> str | None:
     current_topic_id = units[index].topic.id
     for later in units[index + 1 :]:
         if later.topic.id != current_topic_id:
-            return later.topic.title
+            return later.title
     return None
 
 
@@ -786,6 +866,19 @@ def _corrections_for(
     return lines
 
 
+def _general_knowledge_notice(topic_id: UUID, settings: Settings) -> ScriptSegmentDraft:
+    """The fixed opening segment of a lesson based on general knowledge."""
+    words = len(general_knowledge_domain.LESSON_NOTICE.split())
+    return ScriptSegmentDraft(
+        segment_index=0,
+        narration_text=general_knowledge_domain.LESSON_NOTICE,
+        claim_ids=[],
+        estimated_duration_ms=round(words / settings.SCRIPT_WORDS_PER_MINUTE * 60_000),
+        connective=True,
+        topic_id=topic_id,
+    )
+
+
 def _closing_segment(
     topics: Sequence[ProjectTopicRecord], settings: Settings
 ) -> ScriptSegmentDraft:
@@ -903,12 +996,20 @@ async def _without_rule_violations(
             ]
         removals[position] = found
 
+    # A passage taken out only for citing nothing may still say what one of the section's verified
+    # claims says, in other words: such a sentence is read out as that claim instead of being lost.
+    # A sentence that adds a figure or a name no claim contains is never replaced.
     cleaned = _without_unsupported(
         segments,
         removals,
         words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
-        topic=unit.topic.title,
+        topic=unit.title,
         support=support,
+        restate_from=unit.claims,
+        restate_positions={
+            position for position, exc in problems if isinstance(exc, UnsourcedSegmentError)
+        },
+        cause="rule",
     )
     if not cleaned or _is_hollow(cleaned, unit.claims):
         raise problems[0][1]
@@ -922,7 +1023,7 @@ async def _without_rule_violations(
                 cleaned,
                 judged,
                 words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
-                topic=unit.topic.title,
+                topic=unit.title,
                 support=support,
                 restate_from=unit.claims,
             )
@@ -973,9 +1074,14 @@ def _without_unsupported(
     topic: str,
     support: SupportLog | None,
     restate_from: Sequence[Claim] = (),
+    restate_positions: set[int] | None = None,
+    cause: str = "judge",
 ) -> list[ScriptSegmentDraft]:
     """``segments`` with the unsupported sentences taken out. A segment left too short to read out
-    is dropped. Each removal is recorded on the job's result with the judge's reason.
+    is dropped. Each removal is recorded on the job's result with its reason and its ``cause``:
+    ``judge`` (the AI support judge found no claim for it) or ``rule`` (it broke the script's own
+    rules - it cited nothing, or named a figure or name no claim contains). With
+    ``restate_positions`` only those segments' sentences may be read out as a claim instead.
 
     With ``restate_from`` (the section's verified claims), a rejected sentence that is mostly a
     wording of one of them is not simply lost: the claim's own text is read out in its place and
@@ -999,10 +1105,11 @@ def _without_unsupported(
         sentences = split_sentences(segment.narration_text)
         removed_positions: list[int] = []
         claim_ids = list(segment.claim_ids)
+        may_restate = restate_from and (restate_positions is None or position in restate_positions)
         for found in flagged:
             restated = (
                 restating_claim_index(found.text, [c.text for c in restate_from], said)
-                if restate_from
+                if may_restate
                 else None
             )
             note = found.reason
@@ -1025,6 +1132,7 @@ def _without_unsupported(
                         "topic": topic,
                         "sentence": found.text,
                         "reason": note,
+                        "cause": cause,
                         "segment_dropped": False,
                         **({"restated": True} if restated is not None else {}),
                     }
@@ -1102,6 +1210,7 @@ async def _generate_units(
     grounding: GroundingReference | None = None,
     retries: list[dict[str, object]] | None = None,
     support: SupportLog | None = None,
+    repairs: list[dict[str, object]] | None = None,
 ) -> list[ScriptSegmentDraft]:
     """Generate every unit's section in order, stamping each returned segment
     with its unit's ``topic_id`` (never taken from the model) and carrying
@@ -1117,8 +1226,11 @@ async def _generate_units(
     all_segments: list[ScriptSegmentDraft] = []
     previous_topic_title: str | None = None
     previous_tail: str | None = None
+    section_start = 0
 
     for index, unit in enumerate(units):
+        if unit.unit_index == 0:
+            section_start = len(all_segments)
         await _report_progress(
             sessionmaker,
             job_id=job_id,
@@ -1126,7 +1238,7 @@ async def _generate_units(
             stage="generating_topic",
             topic_index=topic_index_of[unit.topic.id],
             topic_count=len(topic_order),
-            topic_title=unit.topic.title,
+            topic_title=unit.title,
             unit_index=unit.unit_index,
             unit_count=unit.unit_count,
         )
@@ -1134,9 +1246,9 @@ async def _generate_units(
         outline_info = outline_by_topic.get(unit.topic.id)
         topic_brief = SectionTopicBrief(
             topic_id=unit.topic.id,
-            title=unit.topic.title,
-            summary=unit.topic.summary,
-            keywords=tuple(unit.topic.keywords),
+            title=unit.title,
+            summary=_unit_summary(unit),
+            keywords=_unit_keywords(unit),
             purpose=outline_info.purpose if outline_info else None,
             key_concepts=outline_info.key_concepts if outline_info else (),
         )
@@ -1204,7 +1316,7 @@ async def _generate_units(
             corrections.extend(_support_corrections(stamped, unsupported))
             log.warning(
                 "scripts.section_rewritten",
-                topic=unit.topic.title,
+                topic=unit.title,
                 rejected=len(problems),
                 hollow=hollow,
                 unsupported=sum(len(found) for found in unsupported.values()),
@@ -1256,7 +1368,7 @@ async def _generate_units(
                     stamped,
                     unsupported,
                     words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
-                    topic=unit.topic.title,
+                    topic=unit.title,
                     support=support,
                     restate_from=unit.claims,
                 )
@@ -1296,15 +1408,45 @@ async def _generate_units(
                 stamped,
                 unit.claims,
                 words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
-                topic=unit.topic.title,
+                topic=unit.title,
                 support=support,
             )
         all_segments.extend(stamped)
+        if unit.grouped and unit.unit_index == unit.unit_count - 1:
+            # Every topic a shared section covers must be explained in it, not only named. One the
+            # writer left out is given a passage that reads its own first verified claim out as it
+            # stands - grounded by construction - and the job's result says so.
+            for member, claim in _uncovered_members(unit, all_segments[section_start:]):
+                all_segments.append(_repair_segment(member, claim, settings))
+                if repairs is not None:
+                    repairs.append({"topic": member.title, "claim": claim.text})
+                log.info("scripts.grouped_topic_repaired", topic=member.title)
         if unit.unit_index == unit.unit_count - 1:
-            previous_topic_title = unit.topic.title
+            previous_topic_title = unit.title
         previous_tail = _tail(stamped[-1].narration_text, settings.CONTINUITY_CONTEXT_CHARS)
 
     return all_segments
+
+
+def _unit_summary(unit: _SectionUnit) -> str | None:
+    if not unit.grouped:
+        return unit.topic.summary
+    parts = [f"{member.title}: {member.summary}" for member, _ in unit.members if member.summary]
+    return " ".join(parts) or None
+
+
+def _unit_keywords(unit: _SectionUnit) -> tuple[str, ...]:
+    """The writer's keywords. For a grouped section every topic's title comes first, so the
+    writer is told to cover each of them."""
+    if not unit.grouped:
+        return tuple(unit.topic.keywords)
+    keywords: dict[str, None] = {}
+    for member, _ in unit.members:
+        keywords.setdefault(member.title, None)
+    for member, _ in unit.members:
+        for keyword in member.keywords:
+            keywords.setdefault(keyword, None)
+    return tuple(keywords)
 
 
 async def _generate_and_attach(
@@ -1337,11 +1479,13 @@ async def _generate_and_attach(
 
     claims_by_topic: dict[UUID, list[ClaimVerificationRecord]] = {}
     claims_left_out_unbacked = 0
+    general_knowledge = await general_knowledge_service.applies_to(session, project)
     for topic in topics:
         supported = await claim_verifications_repo.list_supported_by_topic(
             session,
             project_id=project_id,
             topic_id=topic.id,
+            include_general_knowledge=general_knowledge,
         )
         backed = await claim_backing_service.keep_backed_claims(
             session, project_id=project_id, claims=supported
@@ -1381,24 +1525,21 @@ async def _generate_and_attach(
         claims_by_topic[topic.id] = [record_by_id[claim.id] for claim in deduped[topic.id]]
     claims_deduplicated = claims_before - sum(len(claims) for claims in claims_by_topic.values())
 
-    # Standard floor when the target has the time for it, concise when it does not. The
-    # service already refused at enqueue (above) if even the absolute floor cannot fit, so
-    # this call never raises in practice.
-    section_floor = effective_section_floor(
-        topic_count=len(topics),
+    # One section per topic at the standard floor when the target has the time for it, concise
+    # below it, and sections shared by consecutive topics beyond that (domain.section_plan).
+    plan = plan_sections(
+        [topic.id for topic in topics],
+        claim_counts={topic_id: len(claims) for topic_id, claims in claims_by_topic.items()},
         target_duration_ms=project.target_duration_ms,
         standard_floor_ms=settings.MIN_SECTION_DURATION_MS,
         absolute_floor_ms=settings.ABSOLUTE_MIN_SECTION_DURATION_MS,
+        max_sections=settings.MAX_SCRIPT_SECTIONS,
     )
-    budgets = allocate_topic_budgets(
-        topic_ids=[topic.id for topic in topics],
-        claim_counts={topic_id: len(claims) for topic_id, claims in claims_by_topic.items()},
-        target_duration_ms=project.target_duration_ms,
-        min_section_duration_ms=section_floor.floor_ms,
-    )
-    budget_by_topic = {budget.topic_id: budget.duration_ms for budget in budgets}
-
-    units = _build_units(topics, claims_by_topic, budget_by_topic, settings)
+    topics_by_id_planned = {topic.id: topic for topic in topics}
+    units = _build_units(plan, topics_by_id_planned, claims_by_topic, settings)
+    section_of_topic = {
+        topic_id: section for section in plan.sections for topic_id in section.topic_ids
+    }
 
     call_budget = max_provider_calls(
         max_target_duration_ms=MAX_TARGET_DURATION_MS,
@@ -1421,16 +1562,18 @@ async def _generate_and_attach(
         audience=audience,
         tone=tone,
         instructions=instructions_service.prompt_block(project),
+        general_knowledge=general_knowledge,
     )
     outline_topics = [
         OutlineTopicBrief(
-            topic_id=topic.id,
-            title=topic.title,
-            summary=topic.summary,
-            keywords=tuple(topic.keywords),
-            duration_ms=budget_by_topic[topic.id],
+            topic_id=unit.topic.id,
+            title=unit.title,
+            summary=_unit_summary(unit),
+            keywords=_unit_keywords(unit),
+            duration_ms=section_of_topic[unit.topic.id].duration_ms,
         )
-        for topic in topics
+        for unit in units
+        if unit.unit_index == 0
     ]
     outline_draft = await record_call(
         report, "script_outline", llm.compose_script_outline(brief, outline_topics)
@@ -1447,7 +1590,16 @@ async def _generate_and_attach(
         frame_text=" ".join([project.title, *(topic.title for topic in topics)]),
     )
     retried: list[dict[str, object]] = []
-    support = SupportLog(enabled=settings.SCRIPT_SUPPORT_CHECK_ENABLED)
+    repaired: list[dict[str, object]] = []
+    judge_model = settings.SUPPORT_CHECK_LLM_MODEL.strip()
+    support = SupportLog(
+        enabled=settings.SCRIPT_SUPPORT_CHECK_ENABLED,
+        judge=(
+            llm_from_settings(settings, model=judge_model)
+            if judge_model and judge_model != llm.model
+            else None
+        ),
+    )
 
     segments = await _generate_units(
         llm,
@@ -1464,9 +1616,11 @@ async def _generate_and_attach(
         grounding=grounding,
         retries=retried,
         support=support,
+        repairs=repaired,
     )
 
     estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+    first_pass_estimated_ms = estimated_total
     correction_applied = False
     correction_failed: str | None = None
     # A script that is short because the checks took unsupported text out of it, and that already
@@ -1501,6 +1655,7 @@ async def _generate_and_attach(
             replace(unit, duration_ms=max(1, round(unit.duration_ms * factor))) for unit in units
         ]
         corrected_retries: list[dict[str, object]] = []
+        corrected_repairs: list[dict[str, object]] = []
         try:
             corrected = await _generate_units(
                 llm,
@@ -1517,6 +1672,7 @@ async def _generate_and_attach(
                 grounding=grounding,
                 retries=corrected_retries,
                 support=support,
+                repairs=corrected_repairs,
             )
         except (UnsourcedSegmentError, UngroundedSegmentError, HollowSectionError) as exc:
             # The correction pass only tunes the length; the first draft already passed every
@@ -1529,6 +1685,7 @@ async def _generate_and_attach(
             segments = corrected
             # Only the pass that is kept describes the script that is kept.
             retried = corrected_retries
+            repaired = corrected_repairs
             estimated_total = sum(segment.estimated_duration_ms for segment in segments)
             correction_applied = True
         # Duration is a target, not a hard gate (rule: TTS does not exist yet,
@@ -1547,6 +1704,10 @@ async def _generate_and_attach(
         sessionmaker, job_id=job_id, base_payload=payload, stage="validating_provenance"
     )
 
+    if general_knowledge:
+        # A lesson that rests on general knowledge says so aloud before anything else. The
+        # sentence is fixed text (``domain.general_knowledge``), never written by the model.
+        segments = [_general_knowledge_notice(topics[0].id, settings), *segments]
     # A lesson ends. The writer's own closing is often a synthesis no single claim states, which the
     # support check rightly removes, so a script that does not end in one gets a fixed closing that
     # names the topics it covered and asserts nothing else (domain.script_closing).
@@ -1555,6 +1716,59 @@ async def _generate_and_attach(
     )
     if closing_added:
         segments = [*segments, _closing_segment(topics, settings)]
+
+    # Never a script the renderer would have to refuse: one estimated over the longest video that
+    # can be made (less a headroom for pauses and rounding) is shortened here, by whole passages,
+    # never taking a topic's last explanation (domain.script_ceiling).
+    ceiling_ms = settings.MAX_RENDER_DURATION_MS * (100 - SCRIPT_CEILING_HEADROOM_PERCENT) // 100
+    ceiling_trims: list[dict[str, object]] = []
+    estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+    if estimated_total > ceiling_ms:
+        topic_of_claim = {
+            str(claim.id): topic_id
+            for topic_id, claims in claims_by_topic.items()
+            for claim in claims
+        }
+        trim = trim_to_ceiling(
+            [
+                PassageCost(
+                    section=(
+                        section_of_topic[segment.topic_id].primary
+                        if segment.topic_id in section_of_topic
+                        else segment.topic_id
+                    ),
+                    duration_ms=segment.estimated_duration_ms,
+                    explains=frozenset(
+                        topic_of_claim[claim_id]
+                        for claim_id in segment.claim_ids
+                        if claim_id in topic_of_claim
+                    ),
+                    # The spoken general-knowledge notice is never cut.
+                    removable=not (general_knowledge and position == 0),
+                )
+                for position, segment in enumerate(segments)
+            ],
+            ceiling_ms,
+        )
+        for index in trim.removed:
+            removed_segment = segments[index]
+            ceiling_trims.append(
+                {
+                    "topic": topics_by_id_planned[removed_segment.topic_id].title
+                    if removed_segment.topic_id in topics_by_id_planned
+                    else None,
+                    "passage": removed_segment.narration_text,
+                    "duration_ms": removed_segment.estimated_duration_ms,
+                }
+            )
+        segments = [segments[index] for index in trim.kept]
+        estimated_total = trim.total_ms
+        log.warning(
+            "scripts.trimmed_to_ceiling",
+            removed=len(trim.removed),
+            within=trim.within_ceiling,
+            estimated_ms=estimated_total,
+        )
     reindexed = [replace(segment, segment_index=index) for index, segment in enumerate(segments)]
     supported_claim_ids = {UUID(claim.id) for unit in units for claim in unit.claims}
     draft = ScriptDraft(
@@ -1601,6 +1815,16 @@ async def _generate_and_attach(
         "duration_difference_ms": difference,
         "duration_difference_pct": round(difference / target * 100, 1) if target else 0.0,
         "correction_applied": correction_applied,
+        # The first pass's own length, before any correction: what the correction pass gained (or
+        # not) is then measurable from the job's history rather than guessed.
+        "first_pass_estimated_ms": first_pass_estimated_ms,
+        # The longest script that may be narrated (MAX_RENDER_DURATION_MS less a headroom), and any
+        # whole passages taken out to stay within it (domain.script_ceiling).
+        "ceiling_ms": ceiling_ms,
+        "ceiling_trims": ceiling_trims,
+        # False only when even one explanation per topic is longer than the ceiling: the renderer
+        # will then refuse the video and say so - nothing is dropped to hide it.
+        "within_ceiling": validated.estimated_duration_ms <= ceiling_ms,
         # Claims left out because another topic holds the same fact (said once, where it fits).
         "claims_deduplicated": claims_deduplicated,
         # Supported claims not used because the passages they cite do not hold their wording and no
@@ -1615,8 +1839,21 @@ async def _generate_and_attach(
         # the largest value that still fits every topic in the target (down to
         # ``ABSOLUTE_MIN_SECTION_DURATION_MS``). The UI reads this flag to tell the reader the
         # lesson covers all accepted topics but at less depth than usual.
-        "concise_coverage": section_floor.concise,
-        "section_floor_ms": section_floor.floor_ms,
+        "concise_coverage": plan.concise,
+        "section_floor_ms": plan.floor_ms,
+        # Whether some sections cover several consecutive topics (more topics than sections of the
+        # absolute floor fit in the target, or than MAX_SCRIPT_SECTIONS), and how many sections.
+        "grouped_sections": plan.grouped,
+        "section_count": len(plan.sections),
+        # The claims each topic was given, after de-duplication - what the coverage report
+        # (domain.topic_coverage) measures every topic's narration against.
+        "topic_claims": {
+            str(topic_id): [str(claim.id) for claim in claims]
+            for topic_id, claims in claims_by_topic.items()
+        },
+        # Topics of a shared section the writer left out, each given a passage reading one of its
+        # own verified claims out as it stands.
+        "coverage_repairs": repaired,
         # Why the script is shorter than the target, when it is: ``"evidence_limited"`` means the
         # checks removed or rewrote unsupported text and the final script already draws on most of
         # its claims, so the verified claims cannot honestly carry more - nothing was added to reach
@@ -1641,6 +1878,9 @@ async def _generate_and_attach(
         # Cited segments whose cited claims cover little of their wording: for the reviewer's
         # second look, never a rejection (an analogy legitimately adds words).
         "weak_citation_segments": weak_citations,
+        # True when the lesson rests on the model's general knowledge (a keyword-only project): its
+        # claims were never checked against a document, and the script opens by saying so.
+        "general_knowledge": general_knowledge,
         # The sentence-level support check (``domain.narration_support``): how many sentences were
         # judged against the verified claims, which were taken out and why, and how many could not
         # be judged. ``None`` when the check is switched off.

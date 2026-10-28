@@ -424,6 +424,44 @@ async def test_upload_rejects_oversized_file(client_factory, auth_headers, monke
     assert response.json()["error"]["code"] == "payload_too_large"
 
 
+@pytest.mark.parametrize(("limit_offset", "accepted"), [(0, True), (-1, False)])
+async def test_the_upload_limit_is_exact_to_the_byte(
+    client_factory, auth_headers, monkeypatch, limit_offset, accepted
+):
+    """A file of exactly ``MAX_UPLOAD_BYTES`` is accepted and one byte more is refused - checked
+    here with the limit set to the test PDF's own size, the same comparison the real 50 MB limit
+    (52,428,800 bytes) makes."""
+    headers = auth_headers()
+    size = len(_DEFAULT_PDF)
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", str(size + limit_offset))
+    get_settings.cache_clear()
+    try:
+        async with client_factory() as client:
+            project_id = await _create_project(client, headers)
+            response = await client.post(
+                f"/v1/projects/{project_id}/sources",
+                files=_pdf_file(),
+                headers={**headers, "Idempotency-Key": str(uuid4())},
+            )
+    finally:
+        get_settings.cache_clear()
+
+    if accepted:
+        assert response.status_code == 201, response.text
+    else:
+        assert response.status_code == 413
+        assert "upload limit" in response.json()["error"]["message"]
+
+
+def test_the_shipped_upload_limit_is_50_mb_and_the_body_limit_allows_only_multipart_overhead():
+    from edutoon.api.middleware import MULTIPART_OVERHEAD_BYTES
+    from edutoon.core.config import Settings
+
+    settings = Settings(_env_file=None)
+    assert settings.MAX_UPLOAD_BYTES == 50 * 1024 * 1024 == 52_428_800
+    assert MULTIPART_OVERHEAD_BYTES == 1024 * 1024
+
+
 # --- idempotency-key deduplication (rule 8, real store) -----------------------------
 
 

@@ -27,6 +27,8 @@ export type Job = Schemas['JobResponse'];
 
 export type Script = Schemas['ScriptResponse'];
 export type ScriptDetail = Schemas['ScriptDetailResponse'];
+export type ScriptCoverage = Schemas['ScriptCoverageResponse'];
+export type TopicCoverage = Schemas['TopicCoverageResponse'];
 export type ScriptSegment = Schemas['ScriptSegmentResponse'];
 export type CitedClaim = Schemas['CitedClaimResponse'];
 

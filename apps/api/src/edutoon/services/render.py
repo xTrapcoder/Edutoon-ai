@@ -80,6 +80,7 @@ from edutoon.providers.storage import (
     Storage,
 )
 from edutoon.repositories import jobs as jobs_repo
+from edutoon.repositories import project_topics as project_topics_repo
 from edutoon.repositories import projects as projects_repo
 from edutoon.repositories import render as render_repo
 from edutoon.repositories import script_segment_audio as script_segment_audio_repo
@@ -327,6 +328,14 @@ async def _evaluate(
             audio_by_segment,
         )
 
+    # Each topic's badge: its number in the lesson (in the order topics first appear) and title.
+    topic_titles = {
+        topic.id: topic.title
+        for topic in await project_topics_repo.list_all_by_project(session, project.id)
+    }
+    topic_labels = render_domain.topic_badges(
+        [detail.segment.topic_id for detail in storyboard.segments], topic_titles
+    )
     inputs = [
         render_domain.SegmentInput(
             segment_id=str(detail.segment.id),
@@ -334,6 +343,7 @@ async def _evaluate(
             audio_duration_ms=detail.audio.measured_duration_ms or 0 if detail.audio else 0,
             audio_content_hash=detail.audio.content_hash if detail.audio else "",
             topic_key=str(detail.segment.topic_id) if detail.segment.topic_id else None,
+            topic_label=topic_labels.get(detail.segment.topic_id),
             scenes=[
                 render_domain.SceneInput(
                     scene_index=scene.scene.scene_index,
@@ -947,6 +957,7 @@ async def _render_chunks(
                         profile=profile,
                         enter_fade_ms=chunk.enter_fade_ms,
                         exit_fade_ms=chunk.exit_fade_ms,
+                        badge=chunk.badge,
                     ),
                     dest,
                 )
@@ -1087,7 +1098,9 @@ async def _assemble_and_publish(
 
     await progress.report("verifying")
     probe = await renderer.probe(final)
-    problems = render_domain.check_output(probe.summary(), plan)
+    problems = render_domain.check_output(
+        probe.summary(), plan, max_duration_ms=settings.MAX_RENDER_DURATION_MS
+    )
     if problems:
         log.error("render.output_failed_verification", job_id=str(job_id), problems=problems)
         raise JobError("The finished video did not pass its checks.")

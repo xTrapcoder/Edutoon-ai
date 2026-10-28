@@ -266,3 +266,23 @@ def test_a_wrong_frame_rate_wrong_profile_or_variable_frame_rate_is_refused() ->
         for p in r.check_output({**base, "constant_frame_rate": False}, plan)
     )
     assert any("frame count" in p for p in r.check_output({**base, "video_frames": 1_799}, plan))
+
+
+# --- the 10-minute ceiling holds for the published file, not only for the plan -------------------
+
+
+def test_exactly_ten_minutes_passes_and_one_millisecond_more_is_refused() -> None:
+    plan = _plan_of(600_000, 60_000)
+    summary = _good_summary(plan)
+    assert r.check_output(summary, plan, max_duration_ms=600_000) == []
+
+    over = {**summary, "container_duration_ms": 600_001}
+    problems = r.check_output(over, plan, max_duration_ms=600_000)
+    assert any("over the 600000 ms maximum" in p for p in problems)
+
+
+def test_a_stream_longer_than_the_ceiling_is_refused_even_if_the_plan_was_not() -> None:
+    plan = _plan_of(599_000, 59_900)
+    summary = {**_good_summary(plan), "audio_duration_ms": 600_400}
+    problems = r.check_output(summary, plan, max_duration_ms=600_000)
+    assert any("audio_duration_ms" in p and "maximum" in p for p in problems)

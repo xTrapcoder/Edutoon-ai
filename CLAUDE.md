@@ -184,7 +184,7 @@ spoken as sentences, steps in order, closing summary), and a storyboard composed
 and every review page are the existing ones. **PDF projects never reach this code and are unchanged.** Full
 detail, limits and what is not done: `apps/api/README.md`, "PowerPoint decks".
 
-**Dynamic topic count (owner, 2026-10-27).** `MAX_SCRIPT_SECTIONS` is now 60 (was 20) — a resource ceiling, not a quality one. `ABSOLUTE_MIN_SECTION_DURATION_MS` (new, 10 s) is the shortest a section can run and still make sense. The enqueue only refuses when accepted topics × 10 s > target; between the standard 30 s floor and the 10 s absolute floor the generation runs in **concise coverage** (per-section floor dropped to `target // topic_count`, job result records `concise_coverage: true` and `section_floor_ms`, the UI shows a banner). `MAX_TOPICS_PER_EXTRACTION` default is 40 (was 30; .env still bounded by the one LLM call — scaling further needs batched extraction, not done). Preserves the "every claim verified" promise; see `apps/api/README.md`, "Dynamic topic count".
+**Dynamic topic count (owner, 2026-10-27; extended by the consolidated pass below).** No accepted-topic count is refused any more: one section per topic while each can have `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s) within `MAX_SCRIPT_SECTIONS` (60) sections (standard 30 s floor, else **concise coverage**), and beyond that consecutive topics **share sections** (`domain.section_plan`; `grouped_sections`, `section_count`, `coverage_repairs` on the job result). The only count limit is `MAX_TOPICS_PER_PROJECT` (400). See `apps/api/README.md`, "Dynamic topic count".
 
 **Output specification (updated 2026-10-27): at most 720p at 30 fps, 1 to 10 minutes.** `high` is 1280x720 / 720x1280,
 `low` 640x360, constant 30 fps, H.264 High level 3.1 / 3.0 (derived), `RENDERER_VERSION` `pillow-ffmpeg/5`;
@@ -443,6 +443,28 @@ fallback slide; a duplicate citation no longer fails a topic; the Clerk invitati
 by the product's own whole-set replace. **Still true:** nobody has listened to or watched these videos as a person;
 real Clerk sign-in and an invitation email have not been done; the 7B claim and sentence judges still let some
 embellishment through (examples in the report).
+
+**Consolidated master pass (2026-10-27/28; checklist and evidence: `docs/requirements-checklist-2026-10-27.md`).**
+Supersedes the five-mode scope above: **exactly three modes** - PDF -> video, keywords -> video (reinstated as an
+openly labelled *general-knowledge* lesson, `KEYWORD_ONLY_PROJECTS_ENABLED` on; `domain/services general_knowledge`
+restored from `e010703^`), PDF + keywords -> video. OCR and optional instructions live inside the PDF modes; pasted
+text is no longer offered by the wizard but `source_type: text` still works for existing projects. No migration
+(head stays **0024**). Added: whole-document **windowed topic extraction** with merge, front-matter disclosure and
+per-window checkpoints (`domain/topic_batches.py`; passages cited by short `p1` handles); the **section planner**
+(`domain/section_plan.py`); the **topic-coverage report** (`domain/topic_coverage.py`, `GET .../scripts/{id}/coverage`,
+Script Studio card); the 600 s ceiling re-checked on the **probed output file** (`domain.render.check_output`); a
+one-click "set the target to 10:00" notice for older over-limit projects (stored targets never changed silently);
+removed-sentence reporting split into *lost* (by `cause`: `judge` | `rule`) and *restated*, an uncited passage that
+paraphrases a claim read out as that claim, an **omission-only** judge rejection re-checked with the explicit
+second opinion (labelled eval 33/37 -> 35/37, unsupported passed unchanged at 1), shorter judge reasoning (-20%
+output tokens), `SUPPORT_CHECK_LLM_MODEL` (default empty: the 3B model flagged 10/37 fair sentences); narration
+**pace** `PIPER_LENGTH_SCALE` 1.15 + 400 ms sentence / 600 ms passage pauses (160 -> 138 wpm measured),
+`SCRIPT_WORDS_PER_MINUTE` 135; web token handling never sends a protected request without a token
+(`lib/auth/token.ts requireApiToken`) and `127.0.0.1` -> `localhost` in development (`middleware.ts`); **branding**
+baked into every frame (`providers/renderer/branding.py`: the supplied ZUARI FINSERV logo top right, curved
+blue/red/lime footer, content box, topic badge), `RENDERER_VERSION` `pillow-ffmpeg/6+zuari-ed47c275`. **Still not
+done / not verified:** a genuine Indian-English voice (none adopted), a teacher/presenter character (not built),
+real Clerk sign-in, anyone listening to the new pace.
 
 **Phase 12 has not started and needs the owner's explicit approval.**
 

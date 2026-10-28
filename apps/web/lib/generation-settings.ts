@@ -8,9 +8,10 @@ import type { Language, Orientation } from '@edutoon/contracts';
  * **Duration.** A target is any number of whole seconds from one minute up to the longest video
  * that can be rendered today - never a list of preset lengths. The API stores milliseconds and can
  * hold anything from one to sixty minutes; what is *offered* is capped lower, because a longer
- * video cannot be made end to end yet (`MAX_RENDER_DURATION_MS` in the API, 30 minutes, is the
- * product's maximum). When the long-video work is done this constant is
- * the one number to raise.
+ * video is not offered (`MAX_RENDER_DURATION_MS` in the API, 10 minutes since 2026-10-27, is the
+ * product's maximum and is enforced again on the finished file). A project saved with a longer
+ * target before then keeps it - nothing is changed behind the owner's back - and its workspace
+ * offers to set it to the maximum (`TargetOverLimitNotice`).
  */
 
 export const MS_PER_SECOND = 1000;

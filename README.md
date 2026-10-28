@@ -11,19 +11,24 @@ before relying on that.
 
 ## What you can make
 
-Exactly **five modes** are offered (scope decided 2026-10-18; the wizard shows one card for each):
+Exactly **three modes** are offered (the owner's decision, 2026-10-27; the wizard shows one card for each):
 
 | Mode | How | Notes |
 | --- | --- | --- |
-| **1. PDF -> video** | Upload a text-based PDF | Claims are checked against the PDF; a PDF with no readable text is refused with a reason. |
-| **2. Pasted text -> video** | Paste (300 to 200,000 characters) | Topics are found from about 40,000 characters, sampled evenly; claims are checked against all of it. |
-| **3. PDF + keywords -> focused video** | Upload and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword whose words the PDF never contains is reported as *not in your document*, left out of the lesson and never taught as if the PDF said it. |
-| **4. PDF + instructions -> customised video** | Upload and describe how you want it taught | Audience, tone, depth, page range or chapter, focus (up to 2,000 characters). See "Instructions". Instructions can never add a fact. |
-| **5. Scanned PDF -> OCR -> video** | Upload a scan | Pages with no text layer are read on this machine by local OCR (RapidOCR); the project records the extraction method (`ocr`) and the number of OCR pages. A scan that cannot be read is refused with a reason, never guessed. |
+| **1. PDF -> video** | Upload a PDF (up to 50 MB) | Every claim is checked against the PDF. A scanned or photographed PDF works too: pages with no text layer are read on this machine by local OCR. Optional instructions (audience, tone, pages or chapter, focus; up to 2,000 characters) steer what is read and how it is taught - they never add a fact. |
+| **2. Keywords -> video** | Type the topics (up to 200) | There is no document to check against, so the lesson is the AI model's **general knowledge**: its statements are recorded as exactly that (never "supported"), the video says so in its first sentence, and every page labels it. The script may still only say what those statements say, and every sentence is still judged against them. |
+| **3. PDF + keywords -> video** | Upload a PDF and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword the PDF never mentions is reported as *not in your document* and left out, never taught as if the PDF said it. |
 
-A topic with no document ("topic only") is **not offered and cannot be switched on**: the API refuses it
-with a 400 and the web app has no card for it. A PowerPoint-deck project is dormant: its code remains,
-`PPTX_PROJECTS_ENABLED` defaults to `false`, and the web app does not offer it.
+Pasted text, the separate "PDF + instructions" and "scanned PDF" cards are no longer offered as modes of their
+own (OCR and instructions live inside the PDF modes). The API still accepts pasted-text projects, so ones made
+before 2026-10-27 keep working. A PowerPoint-deck project is dormant (`PPTX_PROJECTS_ENABLED=false`).
+
+**Any number of topics.** The whole document is read for topics, part by part (no sampling), and a lesson may
+cover any number of accepted topics: up to `MAX_SCRIPT_SECTIONS` (60) each get their own section; beyond that,
+neighbouring topics share sections. Every script has a **topic-coverage report** (Script Studio, "Topic
+coverage") that says, topic by topic, whether it is explained fully, concisely, insufficiently or not at all -
+measured from the narrated verified statements, the narration time, the scenes and the rendered video, never
+from a title appearing. Nothing is ever padded to reach a length.
 
 The pipeline for every mode: source, topics (you accept or reject), claims, script (you review and
 approve), narration, storyboard, video (MP4, at most 720p, 30 fps, 1 to 10 minutes).

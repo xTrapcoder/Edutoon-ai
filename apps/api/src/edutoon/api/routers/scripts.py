@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edutoon.api.dependencies import IdempotencyKey, RedisDep, ScriptLLMDep, get_current_user
 from edutoon.api.policies import require_admin_for_project
 from edutoon.api.schemas.scripts import (
+    ScriptCoverageResponse,
     ScriptDetailResponse,
     ScriptGenerateRequest,
     ScriptListResponse,
@@ -47,6 +48,7 @@ from edutoon.db.session import get_session
 from edutoon.services import idempotency as idempotency_service
 from edutoon.services import projects as projects_service
 from edutoon.services import scripts as scripts_service
+from edutoon.services import topic_coverage as topic_coverage_service
 from edutoon.services.users import UserRecord
 
 router = APIRouter(
@@ -138,6 +140,25 @@ async def get_script(
         script_id=script_id,
     )
     return ScriptDetailResponse.from_detail(detail)
+
+
+@router.get("/{script_id}/coverage")
+async def get_script_coverage(
+    project_id: UUID,
+    script_id: UUID,
+    current_user: CurrentUser,
+    session: Session,
+) -> ScriptCoverageResponse:
+    """The topic-coverage report for a script: every topic the project's extraction found, and for
+    each whether the lesson explains it fully, concisely, insufficiently or not at all - measured
+    from the narrated claims, the narration time, the scenes and the latest rendered video, never
+    from a title appearing (``domain.topic_coverage``). Computed fresh on every read. Two-level
+    ownership check as on the detail route.
+    """
+    coverage = await topic_coverage_service.get_script_coverage(
+        session, project_id=project_id, owner_id=current_user.id, script_id=script_id
+    )
+    return ScriptCoverageResponse.from_coverage(coverage)
 
 
 @router.post("/{script_id}/approval", status_code=status.HTTP_200_OK)

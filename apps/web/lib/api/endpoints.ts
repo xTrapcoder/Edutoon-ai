@@ -11,6 +11,7 @@ import type {
   RenderQuality,
   RenderStatus,
   Script,
+  ScriptCoverage,
   ScriptDetail,
   Source,
   SourceChunk,
@@ -20,7 +21,7 @@ import type {
   Topic,
   TopicUpdateRequest,
 } from '@edutoon/contracts';
-import { getApiToken } from '@/lib/auth/token';
+import { requireApiToken } from '@/lib/auth/token';
 import { API_BASE_URL, getApiClient, timeoutSignal, UPLOAD_TIMEOUT_MS, unwrap } from './client';
 import { apiErrorFromResponse } from './errors';
 
@@ -278,6 +279,19 @@ export function getScript(projectId: string, scriptId: string): Promise<ScriptDe
   );
 }
 
+/**
+ * How well each topic is covered by a script, computed fresh by the API from what is narrated,
+ * shown in scenes and rendered - never from a topic's name appearing.
+ */
+export function getScriptCoverage(projectId: string, scriptId: string): Promise<ScriptCoverage> {
+  return unwrap(
+    getApiClient().GET('/v1/projects/{project_id}/scripts/{script_id}/coverage', {
+      params: { path: { project_id: projectId, script_id: scriptId } },
+      signal: timeoutSignal(),
+    }),
+  );
+}
+
 export function generateScript(projectId: string, key: string): Promise<Script> {
   return unwrap(
     getApiClient().POST('/v1/projects/{project_id}/scripts', {
@@ -408,12 +422,12 @@ export async function fetchRenderVideoUrl(
   orientation: Orientation,
   quality: RenderQuality,
 ): Promise<string> {
-  const token = await getApiToken();
+  const token = await requireApiToken();
   const response = await fetch(
     `${API_BASE_URL}/v1/projects/${projectId}/scripts/${scriptId}/render/video` +
       `?orientation=${orientation}&quality=${quality}`,
     {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { Authorization: `Bearer ${token}` },
       signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
     },
   );
@@ -437,11 +451,11 @@ export async function fetchSegmentAudioUrl(
   scriptId: string,
   segmentId: string,
 ): Promise<string> {
-  const token = await getApiToken();
+  const token = await requireApiToken();
   const response = await fetch(
     `${API_BASE_URL}/v1/projects/${projectId}/scripts/${scriptId}/segments/${segmentId}/audio`,
     {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { Authorization: `Bearer ${token}` },
       signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
     },
   );

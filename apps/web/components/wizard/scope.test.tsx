@@ -6,47 +6,42 @@ import { renderWithClient } from '@/test/render';
 import { CreateProjectWizard } from './create-project-wizard';
 import { isModeAvailable, usesInstructions } from './wizard-model';
 
-// No scope mock here: these hold the product as shipped. Since 2026-10-18 it offers exactly five
-// ways to make a video: a PDF, pasted text, a PDF with keywords, a PDF with instructions, and a
-// scanned PDF read by OCR. A topic with no document is not among them.
+// No scope mock here: these hold the product as shipped. Since 2026-10-27 it offers exactly three
+// ways to make a video: PDF -> video, keywords -> video and PDF + keywords -> video.
 describe('The offered scope', () => {
-  it('is exactly the five modes', () => {
-    expect([...OFFERED_MODES].sort()).toEqual(['both', 'instructions', 'pdf', 'scan', 'text']);
+  it('is exactly the three modes', () => {
+    expect([...OFFERED_MODES].sort()).toEqual(['both', 'keywords', 'pdf']);
     expect(INSTRUCTIONS_OFFERED).toBe(true);
-    for (const mode of ['pdf', 'text', 'both', 'instructions', 'scan'] as const) {
+    for (const mode of ['pdf', 'keywords', 'both'] as const) {
       expect(isModeAvailable(mode)).toBe(true);
     }
-    expect(isModeAvailable('pptx')).toBe(false);
-    expect(isModeAvailable('keywords' as never)).toBe(false);
-    expect(usesInstructions('instructions')).toBe(true);
-    for (const mode of ['pdf', 'text', 'both', 'scan'] as const) {
-      expect(usesInstructions(mode)).toBe(false);
+    for (const mode of ['pptx', 'text', 'instructions', 'scan'] as const) {
+      expect(isModeAvailable(mode)).toBe(false);
     }
+    expect(usesInstructions('pdf')).toBe(true);
+    expect(usesInstructions('both')).toBe(true);
+    expect(usesInstructions('keywords')).toBe(false);
   });
 
-  it('shows five source cards and no other mode', () => {
+  it('shows three source cards and no other mode', () => {
     renderWithClient(<CreateProjectWizard />);
 
     const cards = screen.getAllByRole('radio').map((radio) => (radio as HTMLInputElement).value);
-    expect(cards).toEqual(['pdf', 'text', 'both', 'instructions', 'scan']);
-    expect(screen.getByRole('radio', { name: /^PDF document/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /^Paste text/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /^PDF \+ Keywords/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /^PDF \+ Instructions/ })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: /^Scanned PDF/ })).toBeEnabled();
+    expect(cards).toEqual(['pdf', 'keywords', 'both']);
+    expect(screen.getByRole('radio', { name: /^PDF → Video/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /^Keywords → Video/ })).toBeEnabled();
+    expect(screen.getByRole('radio', { name: /^PDF \+ Keywords → Video/ })).toBeEnabled();
     expect(screen.queryByRole('radio', { name: /PowerPoint/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: /Topic only/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/general knowledge/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Paste text/ })).not.toBeInTheDocument();
   });
 
-  it('shows the instructions box only for PDF + instructions, and says how scans are read', async () => {
+  it('offers optional instructions with a PDF, none with keywords alone, and labels general knowledge', async () => {
     renderWithClient(<CreateProjectWizard />);
 
-    expect(screen.queryByLabelText(/^Instructions/)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: /^PDF \+ Instructions/ }));
     expect(screen.getByLabelText(/^Instructions/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('radio', { name: /^Scanned PDF/ }));
-    expect(screen.queryByLabelText(/^Instructions/)).not.toBeInTheDocument();
     expect(screen.getByText(/read by OCR on this machine/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: /^Keywords → Video/ }));
+    expect(screen.queryByLabelText(/^Instructions/)).not.toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(/not checked against a source/);
   });
 });

@@ -66,7 +66,7 @@ async def test_keywords_count_towards_the_cap_even_when_rejected(db_session):
     it not counted, un-rejecting could push the project past what one extraction
     can carry.
     """
-    limit = get_settings().MAX_TOPICS_PER_EXTRACTION
+    limit = get_settings().MAX_USER_KEYWORDS
     owner, project = await _project(db_session)
     created = await _add(db_session, owner, project, *[f"Keyword {n}" for n in range(limit)])
     await _patch(db_session, owner, project, created[0].topic.id, status="rejected")
@@ -78,7 +78,7 @@ async def test_keywords_count_towards_the_cap_even_when_rejected(db_session):
 
 
 async def test_keywords_only_count_the_users_own_topics_towards_the_cap(db_session):
-    limit = get_settings().MAX_TOPICS_PER_EXTRACTION
+    limit = get_settings().MAX_USER_KEYWORDS
     owner, project = await _project(db_session)
     for n in range(limit):
         await project_topics_repo.create(

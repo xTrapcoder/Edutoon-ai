@@ -179,6 +179,30 @@ def factual_part(sentence: str) -> str | None:
     return rest if comma and len(rest.split()) >= MIN_WORDS_TO_JUDGE else None
 
 
+_OMISSION = re.compile(
+    r"\b(?:omits?|omitting|leaves?\s+out|left\s+out|does\s+not\s+(?:mention|include|state|specify|say)"
+    r"|doesn'?t\s+(?:mention|include|state|specify|say)|not\s+mentioned\s+in\s+the\s+sentence"
+    r"|missing\s+from\s+the\s+sentence|lacks?)\b",
+    re.IGNORECASE,
+)
+_ADDITION = re.compile(
+    r"\b(?:adds?|added|adding|introduces?|claims?\s+that|implies|states?\s+that|not\s+(?:stated|"
+    r"supported|mentioned)\s+(?:in|by)\s+the\s+claims?|reverses?|contradicts?|instead)\b",
+    re.IGNORECASE,
+)
+
+
+def is_omission_only(reason: str) -> bool:
+    """Whether a judge's reason for "unsupported" only says the sentence *leaves out* part of a
+    claim ("The sentence omits that losses can be set off against other income") and names nothing
+    it adds or changes. Saying less than a claim is not saying something the claim does not:
+    measured on the labelled set (scripts/check_support_judge.py, 2026-10-28), every fair sentence
+    the judge
+    wrongly rejected was rejected this way. Such a rejection gets the stricter second opinion
+    rather than being final - a reason that also names an addition never does."""
+    return _OMISSION.search(reason) is not None and _ADDITION.search(reason) is None
+
+
 def needs_second_opinion(sentence: str) -> bool:
     """Whether ``sentence`` carries a cue for a cause, reason, requirement, purpose, importance,
     comparison or scope, and so is worth a second, stricter look even if the first pass said yes."""
