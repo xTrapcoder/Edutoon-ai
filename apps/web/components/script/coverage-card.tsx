@@ -46,6 +46,7 @@ export function coverageHeadline(coverage: ScriptCoverage): {
 } {
   const { counts } = coverage;
   const short = counts.insufficient + counts.missing;
+  const misplaced = coverage.off_topic.length + coverage.concept_mismatches.length;
   if (coverage.complete)
     return {
       tone: 'success',
@@ -57,6 +58,11 @@ export function coverageHeadline(coverage: ScriptCoverage): {
     return {
       tone: 'warning',
       title: `${short} topic${short === 1 ? ' is' : 's are'} not explained meaningfully`,
+    };
+  if (misplaced > 0)
+    return {
+      tone: 'warning',
+      title: `${misplaced} passage${misplaced === 1 ? ' needs' : 's need'} review: the heading and the content do not match`,
     };
   return { tone: 'info', title: 'Every topic is explained; scenes or the video are not finished' };
 }
@@ -103,8 +109,8 @@ function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
       </ul>
       {coverage.grouped_sections ? (
         <p className="text-[13px] text-ink-500">
-          More topics were accepted than separate sections fit in the target length, so
-          neighbouring topics share sections. Each is still measured on its own below.
+          More topics were accepted than separate sections fit in the target length, so neighbouring
+          topics share sections. Each is still measured on its own below.
         </p>
       ) : null}
       {coverage.coverage_repairs.length > 0 ? (
@@ -124,6 +130,46 @@ function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
             ? ` Set aside as pages that teach nothing: ${source.front_matter_set_aside.join(', ')}.`
             : ''}
         </p>
+      ) : null}
+      {coverage.off_topic.length > 0 || coverage.concept_mismatches.length > 0 ? (
+        <section aria-label="Passages to review" className="space-y-2">
+          <p className="text-[13px] text-ink-600">
+            A heading is not proof of content. These passages were checked against the verified
+            statements they cite:
+          </p>
+          <ul className="space-y-2">
+            {coverage.off_topic.map((passage) => (
+              <li
+                key={`off-${passage.segment_index}`}
+                className="rounded-md border border-line px-3 py-2 text-[13px]"
+              >
+                <p className="font-medium text-ink-900">
+                  Passage {passage.segment_index + 1} is under &ldquo;{passage.topic_title}&rdquo;
+                  but explains{' '}
+                  {passage.explains_titles.length > 0
+                    ? passage.explains_titles.map((title) => `“${title}”`).join(', ')
+                    : 'another subject'}
+                </p>
+                <p className="text-ink-600">{passage.narration_text}</p>
+              </li>
+            ))}
+            {coverage.concept_mismatches.map((passage) => (
+              <li
+                key={`concept-${passage.segment_index}`}
+                className="rounded-md border border-line px-3 py-2 text-[13px]"
+              >
+                <p className="font-medium text-ink-900">
+                  Passage {passage.segment_index + 1} names {passage.concepts.join(', ')}, which the
+                  statements it cites do not state
+                </p>
+                <p className="text-ink-600">{passage.narration_text}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[12px] text-ink-500">
+            Write a new version of the script to place each fact under its own topic.
+          </p>
+        </section>
       ) : null}
       <details className="rounded-md border border-line">
         <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink-800">

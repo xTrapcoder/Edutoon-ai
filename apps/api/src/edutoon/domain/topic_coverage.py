@@ -19,6 +19,15 @@ it is filed under, but no claim of it is "narrated". Time is the segment's measu
 is one, otherwise its estimate. The same topic is then followed into the storyboard (does any scene
 show its passages?) and the rendered video (is every such scene in the current output?).
 
+*Which topic a claim counts for* is not taken on trust from what the script's generation gave each
+topic either: a claim counts for a topic only when it belongs to it - extracted for it, or named by
+its title (``domain.topic_alignment.claim_belongs_to``). A claim a topic was given that is about
+another topic counts for the topic it was extracted for. So a heading with another topic's facts
+under it (regression: "Taxation in PMS" narrating investors' goals) is reported as an
+**off-topic passage**, and its topic as insufficient, never as covered; and a passage that names one
+concept with another's claim ("integration testing" citing a system-testing claim) is reported as a
+**concept mismatch**. Either makes the report incomplete.
+
 Pure (rule 1): plain data in, plain data out; every threshold is an explicit constant.
 """
 
@@ -29,6 +38,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
+
+from edutoon.domain.topic_alignment import (
+    AlignmentSegment,
+    claim_belongs_to,
+    off_topic_segments,
+    topic_names,
+    unnamed_concepts,
+)
 
 CoverageClass = Literal["full", "concise", "insufficient", "missing", "excluded"]
 
@@ -57,6 +74,7 @@ class InventoryTopic:
     depth: int
     status: str  # proposed | accepted | rejected
     origin: str  # source | user | suggested
+    summary: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +87,33 @@ class CoverageSegment:
     measured: bool
     scene_count: int
     rendered: bool
+    narration_text: str = ""
+    section_topic_ids: tuple[UUID, ...] = ()
+    """The topics of the section this passage belongs to, when it is shared by several; empty for a
+    section of one topic (its filed topic)."""
+
+
+@dataclass(frozen=True, slots=True)
+class OffTopicPassage:
+    """A passage filed under ``topic_id`` whose cited claims all belong to other topics."""
+
+    segment_index: int
+    topic_id: UUID
+    topic_title: str
+    narration_text: str
+    explains_topic_ids: tuple[UUID, ...]
+    explains_titles: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ConceptMismatch:
+    """A passage naming a concept ("integration testing") its cited claims do not state."""
+
+    segment_index: int
+    topic_id: UUID | None
+    topic_title: str
+    narration_text: str
+    concepts: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +132,7 @@ class TopicCoverage:
     scene_count: int
     rendered: bool
     reasons: tuple[str, ...] = field(default_factory=tuple)
+    off_topic_segment_indexes: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +145,10 @@ class CoverageReport:
     rendered_output: bool
     complete: bool
     """``True`` only when every topic in the lesson is covered at least concisely, every one of
-    them has scenes, and - when a video exists - every such scene is in it."""
+    them has scenes, when a video exists every such scene is in it, and no passage is off-topic or
+    names a concept its claims do not state."""
+    off_topic: tuple[OffTopicPassage, ...] = ()
+    concept_mismatches: tuple[ConceptMismatch, ...] = ()
 
 
 def _share(segment: CoverageSegment, topic_of_claim: Mapping[UUID, UUID]) -> dict[UUID, float]:
@@ -122,6 +171,8 @@ def assess_coverage(
     claim_texts: Mapping[UUID, str],
     segments: Sequence[CoverageSegment],
     rendered_output: bool,
+    claim_extracted_for: Mapping[UUID, UUID | None] | None = None,
+    lesson_title: str = "",
 ) -> CoverageReport:
     """The coverage of every inventoried topic.
 
@@ -129,12 +180,36 @@ def assess_coverage(
     ``topic_claims`` the verified claims each was given (after de-duplication). A topic in the
     inventory but not in the lesson is ``excluded`` when the owner did not accept it, and
     ``missing`` when it is accepted but the script predates it.
+
+    With ``claim_extracted_for`` (each claim's extraction topic), a claim counts only for a topic
+    it belongs to (module docstring), and off-topic passages and concept mismatches are reported.
+    Without it every given claim counts for the topic it was given to.
     """
     lesson = set(lesson_topic_ids)
+    titles = {topic.id: topic.title for topic in inventory}
+    summaries = {topic.id: topic.summary for topic in inventory}
+    names = topic_names(
+        {topic_id: titles.get(topic_id, "") for topic_id in lesson_topic_ids},
+        list(claim_texts.values()),
+        summaries=summaries,
+        lesson_title=lesson_title,
+    )
+    title_text = " ".join([lesson_title, *(titles.get(t, "") for t in lesson_topic_ids)])
     topic_of_claim: dict[UUID, UUID] = {}
     for topic_id, claims in topic_claims.items():
         for claim_id in claims:
-            topic_of_claim.setdefault(claim_id, topic_id)
+            owner: UUID | None = topic_id
+            if claim_extracted_for is not None and not claim_belongs_to(
+                topic_id,
+                claim_text=claim_texts.get(claim_id, ""),
+                extracted_for=claim_extracted_for.get(claim_id),
+                names=names,
+            ):
+                extracted = claim_extracted_for.get(claim_id)
+                owner = extracted if extracted in lesson else None
+            if owner is not None:
+                topic_of_claim.setdefault(claim_id, owner)
+    filed = {segment.topic_id for segment in segments if segment.topic_id is not None}
 
     time_of: dict[UUID, float] = {}
     narrated: dict[UUID, set[UUID]] = {}
@@ -152,6 +227,53 @@ def assess_coverage(
             owner = topic_of_claim.get(claim_id)
             if owner is not None:
                 narrated.setdefault(owner, set()).add(claim_id)
+
+    off_topic: list[OffTopicPassage] = []
+    concept_mismatches: list[ConceptMismatch] = []
+    off_topic_of: dict[UUID, list[int]] = {}
+    if claim_extracted_for is not None:
+        text_of = {segment.index: segment.narration_text for segment in segments}
+        for flagged in off_topic_segments(
+            [
+                AlignmentSegment(
+                    index=segment.index,
+                    topic_id=segment.topic_id,
+                    claim_ids=segment.claim_ids,
+                    section_topic_ids=segment.section_topic_ids,
+                )
+                for segment in segments
+            ],
+            claim_texts=claim_texts,
+            extracted_for=claim_extracted_for,
+            names=names,
+            lesson_topic_ids=list(lesson_topic_ids),
+        ):
+            filed_id = UUID(str(flagged.topic_id))
+            explains = tuple(UUID(str(t)) for t in flagged.cited_topic_ids)
+            off_topic.append(
+                OffTopicPassage(
+                    segment_index=flagged.index,
+                    topic_id=filed_id,
+                    topic_title=titles.get(filed_id, ""),
+                    narration_text=text_of.get(flagged.index, ""),
+                    explains_topic_ids=explains,
+                    explains_titles=tuple(titles.get(t, "") for t in explains),
+                )
+            )
+            off_topic_of.setdefault(filed_id, []).append(flagged.index)
+        for segment in segments:
+            cited = [claim_texts[c] for c in segment.claim_ids if c in claim_texts]
+            concepts = unnamed_concepts(segment.narration_text, cited, title_text=title_text)
+            if concepts:
+                concept_mismatches.append(
+                    ConceptMismatch(
+                        segment_index=segment.index,
+                        topic_id=segment.topic_id,
+                        topic_title=titles.get(segment.topic_id, "") if segment.topic_id else "",
+                        narration_text=segment.narration_text,
+                        concepts=concepts,
+                    )
+                )
 
     results: list[TopicCoverage] = []
     for topic in inventory:
@@ -171,9 +293,15 @@ def assess_coverage(
             else:
                 coverage = "missing"
                 reasons.append("Accepted after this script was written - write a new version.")
-        elif not said and ms == 0:
+        elif not said and ms == 0 and topic.id not in filed:
             coverage = "missing"
             reasons.append("Nothing in the script is about this topic.")
+        elif not said and ms == 0:
+            coverage = "insufficient"
+            reasons.append(
+                "Its heading is in the script, but the passages under it explain other topics' "
+                "verified statements, not its own."
+            )
         elif not said:
             coverage = "insufficient"
             reasons.append("Named in the script, but none of its verified statements is narrated.")
@@ -194,6 +322,9 @@ def assess_coverage(
                     reasons.append(f"{len(said)} of its {len(given)} verified statements narrated.")
                 if ms < FULL_MIN_MS:
                     reasons.append(f"{ms / 1000:.0f} s of narration.")
+        if off_topic_of.get(topic.id):
+            shown = ", ".join(str(index + 1) for index in off_topic_of[topic.id])
+            reasons.append(f"Passage {shown} under its heading explains another topic.")
         in_lesson = topic.id in lesson
         topic_scenes = scenes.get(topic.id, 0)
         if in_lesson and coverage in ("full", "concise") and topic_scenes == 0:
@@ -214,6 +345,7 @@ def assess_coverage(
                 scene_count=topic_scenes,
                 rendered=rendered_output and topic_scenes > 0 and topic.id not in unrendered,
                 reasons=tuple(reasons),
+                off_topic_segment_indexes=tuple(off_topic_of.get(topic.id, [])),
             )
         )
 
@@ -228,6 +360,7 @@ def assess_coverage(
         and (r.rendered or not rendered_output)
         for r in in_lesson_results
     )
+    complete = complete and not off_topic and not concept_mismatches
     return CoverageReport(
         topics=tuple(results),
         counts=counts,
@@ -236,4 +369,6 @@ def assess_coverage(
         narration_ms=sum(segment.duration_ms for segment in segments),
         rendered_output=rendered_output,
         complete=complete,
+        off_topic=tuple(off_topic),
+        concept_mismatches=tuple(concept_mismatches),
     )

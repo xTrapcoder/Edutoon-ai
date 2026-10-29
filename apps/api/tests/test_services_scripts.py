@@ -533,9 +533,11 @@ async def test_enqueue_runs_in_concise_coverage_when_topics_exceed_standard_floo
 async def test_more_topics_than_the_absolute_floor_fits_share_sections_and_none_is_lost(
     db_session, monkeypatch
 ):
-    """31 topics against a 5-minute target (room for 30 sections of 10 s): one section covers
-    two topics. The writer explains only the first of them; the second is not dropped - it is
-    given a passage reading its own verified claim out, and the job's result says so."""
+    """31 topics against a 5-minute target: 30 sections of 10 s would fit, but a section shared
+    by two topics must give each of them the topic floor (5.75 s, so 11.5 s), and 29 x 10 s +
+    11.5 s is over 300 s - so 29 sections, two of them shared (2026-10-29). The writer explains
+    only the first topic of each shared section; the second is not dropped - it is given a
+    passage reading its own verified claim out, and the job's result says so."""
     specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(31)]
     owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)
 
@@ -553,13 +555,17 @@ async def test_more_topics_than_the_absolute_floor_fits_share_sections_and_none_
     assert job.status == "succeeded", job.error
     assert job.result["grouped_sections"] is True
     assert job.result["concise_coverage"] is True
-    assert job.result["section_count"] == 30
-    assert section_mock.await_count == 30
+    assert job.result["section_count"] == 29
+    assert job.result["planned_topic_floor_met"] is True
+    assert section_mock.await_count == 29
     shared = next(call for call in section_mock.call_args_list if len(call.args[2]) == 2)
     shared_brief: SectionTopicBrief = shared.args[1]
     assert shared_brief.title == "Topic 00 and Topic 01"
     assert shared_brief.keywords[:2] == ("Topic 00", "Topic 01")
-    assert job.result["coverage_repairs"] == [{"topic": "Topic 01", "claim": "Fact 1 is stated."}]
+    assert job.result["coverage_repairs"] == [
+        {"topic": "Topic 01", "claim": "Fact 1 is stated."},
+        {"topic": "Topic 03", "claim": "Fact 3 is stated."},
+    ]
     segments = await scripts_repo.list_segments(
         db_session, project_id=project.id, script_id=enq.script.id
     )

@@ -310,3 +310,18 @@ def test_decide_length_correction(estimated, limited, expected):
     from edutoon.domain.script_duration import decide_length_correction
 
     assert decide_length_correction(estimated, 300_000, 0.15, evidence_limited=limited) == expected
+
+
+def test_a_topic_can_be_given_a_larger_floor_of_its_own():
+    """A section shared by two topics needs the topic floor for each (2026-10-29)."""
+    shared, single = uuid4(), uuid4()
+    budgets = allocate_topic_budgets(
+        topic_ids=[shared, single],
+        claim_counts={shared: 1, single: 9},
+        target_duration_ms=25_000,
+        min_section_duration_ms=10_000,
+        min_durations_ms={shared: 11_500},
+    )
+    assert [b.duration_ms for b in budgets][0] >= 11_500
+    assert [b.duration_ms for b in budgets][1] >= 10_000
+    assert sum(b.duration_ms for b in budgets) == 25_000

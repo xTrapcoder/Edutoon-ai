@@ -366,6 +366,7 @@ async def _evaluate(
             encoder=settings.RENDER_VIDEO_ENCODER,
             fade_in_ms=settings.RENDER_FADE_IN_MS,
             fade_out_ms=settings.RENDER_FADE_OUT_MS,
+            presenter=settings.RENDER_PRESENTER_ENABLED,
         )
     except RenderPlanError as exc:
         return blocked("validation", str(exc), audio_by_segment)
@@ -958,6 +959,7 @@ async def _render_chunks(
                         enter_fade_ms=chunk.enter_fade_ms,
                         exit_fade_ms=chunk.exit_fade_ms,
                         badge=chunk.badge,
+                        presenter=chunk.presenter,
                     ),
                     dest,
                 )

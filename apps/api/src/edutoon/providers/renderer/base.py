@@ -48,6 +48,9 @@ class ChunkSpec:
     exit_fade_ms: int = DEFAULT_FADE_OUT_MS
     # The topic badge drawn at the top left ("2. Taxation in PMS"), or ``None``.
     badge: str | None = None
+    # The presenter drawing drawn beside the content (``domain.render.PRESENTER_DRAWING``), or
+    # ``None`` for none.
+    presenter: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

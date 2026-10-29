@@ -1283,6 +1283,22 @@ export interface components {
             /** Citations */
             citations: components["schemas"]["ClaimCitationResponse"][];
         };
+        /**
+         * ConceptMismatchResponse
+         * @description A passage naming a concept ("integration testing") its cited claims do not state.
+         */
+        ConceptMismatchResponse: {
+            /** Segment Index */
+            segment_index: number;
+            /** Topic Id */
+            topic_id: string | null;
+            /** Topic Title */
+            topic_title: string;
+            /** Narration Text */
+            narration_text: string;
+            /** Concepts */
+            concepts: string[];
+        };
         /** CourseCreateRequest */
         CourseCreateRequest: {
             /** Title */
@@ -1918,6 +1934,25 @@ export interface components {
             lock: components["schemas"]["ModuleLockResponse"] | null;
         };
         /**
+         * OffTopicPassageResponse
+         * @description A passage filed under one topic's heading whose cited claims all belong to other topics.
+         */
+        OffTopicPassageResponse: {
+            /** Segment Index */
+            segment_index: number;
+            /**
+             * Topic Id
+             * Format: uuid
+             */
+            topic_id: string;
+            /** Topic Title */
+            topic_title: string;
+            /** Narration Text */
+            narration_text: string;
+            /** Explains Titles */
+            explains_titles: string[];
+        };
+        /**
          * PastedTextRequest
          * @description The body of ``POST .../sources/text``: material to build a video from, pasted as text.
          *
@@ -2296,7 +2331,8 @@ export interface components {
          * ScriptCoverageResponse
          * @description The topic-coverage report for one script, computed fresh on every read. ``complete`` is true
          *     only when every topic in the lesson is covered at least concisely, has scenes and - when a video
-         *     exists - is in it; it is never inferred from a topic's name appearing.
+         *     exists - is in it, and no passage is off-topic or names a concept its claims do not state; it is
+         *     never inferred from a topic's name appearing.
          */
         ScriptCoverageResponse: {
             /**
@@ -2326,6 +2362,10 @@ export interface components {
             inventory_source: components["schemas"]["InventorySourceResponse"];
             /** Topics */
             topics: components["schemas"]["TopicCoverageResponse"][];
+            /** Off Topic */
+            off_topic: components["schemas"]["OffTopicPassageResponse"][];
+            /** Concept Mismatches */
+            concept_mismatches: components["schemas"]["ConceptMismatchResponse"][];
         };
         /** ScriptDetailResponse */
         ScriptDetailResponse: {
@@ -2625,6 +2665,8 @@ export interface components {
             rendered: boolean;
             /** Reasons */
             reasons: string[];
+            /** Off Topic Segment Indexes */
+            off_topic_segment_indexes: number[];
         };
         /**
          * TopicEvidenceResponse

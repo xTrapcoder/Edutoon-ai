@@ -123,6 +123,27 @@ class TopicCoverageResponse(BaseModel):
     scene_count: int
     rendered: bool
     reasons: list[str]
+    off_topic_segment_indexes: list[int]
+
+
+class OffTopicPassageResponse(BaseModel):
+    """A passage filed under one topic's heading whose cited claims all belong to other topics."""
+
+    segment_index: int
+    topic_id: UUID
+    topic_title: str
+    narration_text: str
+    explains_titles: list[str]
+
+
+class ConceptMismatchResponse(BaseModel):
+    """A passage naming a concept ("integration testing") its cited claims do not state."""
+
+    segment_index: int
+    topic_id: UUID | None
+    topic_title: str
+    narration_text: str
+    concepts: list[str]
 
 
 class CoverageCountsResponse(BaseModel):
@@ -153,7 +174,8 @@ class CoverageRepairResponse(BaseModel):
 class ScriptCoverageResponse(BaseModel):
     """The topic-coverage report for one script, computed fresh on every read. ``complete`` is true
     only when every topic in the lesson is covered at least concisely, has scenes and - when a video
-    exists - is in it; it is never inferred from a topic's name appearing."""
+    exists - is in it, and no passage is off-topic or names a concept its claims do not state; it is
+    never inferred from a topic's name appearing."""
 
     script_id: UUID
     complete: bool
@@ -168,6 +190,8 @@ class ScriptCoverageResponse(BaseModel):
     coverage_repairs: list[CoverageRepairResponse]
     inventory_source: InventorySourceResponse
     topics: list[TopicCoverageResponse]
+    off_topic: list[OffTopicPassageResponse]
+    concept_mismatches: list[ConceptMismatchResponse]
 
     @classmethod
     def from_coverage(cls, coverage: ScriptCoverage) -> ScriptCoverageResponse:
@@ -211,7 +235,28 @@ class ScriptCoverageResponse(BaseModel):
                     scene_count=t.scene_count,
                     rendered=t.rendered,
                     reasons=list(t.reasons),
+                    off_topic_segment_indexes=list(t.off_topic_segment_indexes),
                 )
                 for t in report.topics
+            ],
+            off_topic=[
+                OffTopicPassageResponse(
+                    segment_index=o.segment_index,
+                    topic_id=o.topic_id,
+                    topic_title=o.topic_title,
+                    narration_text=o.narration_text,
+                    explains_titles=list(o.explains_titles),
+                )
+                for o in report.off_topic
+            ],
+            concept_mismatches=[
+                ConceptMismatchResponse(
+                    segment_index=c.segment_index,
+                    topic_id=c.topic_id,
+                    topic_title=c.topic_title,
+                    narration_text=c.narration_text,
+                    concepts=list(c.concepts),
+                )
+                for c in report.concept_mismatches
             ],
         )

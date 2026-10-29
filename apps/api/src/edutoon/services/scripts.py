@@ -125,6 +125,7 @@ from edutoon.domain.script_duration import (
 )
 from edutoon.domain.script_openers import drop_repeated_openers
 from edutoon.domain.script_provenance import (
+    CONCEPT_TOKEN_KIND,
     GROUNDED_KINDS,
     WEAK_CITATION_COVERAGE,
     GroundingReference,
@@ -136,6 +137,8 @@ from edutoon.domain.script_provenance import (
 )
 from edutoon.domain.section_plan import SectionPlan, plan_sections, round_robin_claims
 from edutoon.domain.storyboard_provenance import content_words, unsupported_tokens
+from edutoon.domain.topic_alignment import AlignmentSegment, off_topic_segments, topic_names
+from edutoon.domain.topic_coverage import MEANINGFUL_MIN_MS, is_definition
 from edutoon.domain.topic_tree import accepted_topics
 from edutoon.providers.llm import (
     LLM,
@@ -415,6 +418,17 @@ SCRIPT_CEILING_HEADROOM_PERCENT = 5
 """How far under ``MAX_RENDER_DURATION_MS`` a script is kept: an estimate is within a few percent of
 the measured narration (2026-10-28: 1-3%), so 5% leaves the finished video under the ceiling - the
 same headroom the deck engine plans with."""
+
+TOPIC_FLOOR_MARGIN_PERCENT = 15
+"""How far above the coverage report's "meaningful" minimum (``MEANINGFUL_MIN_MS``) fitting a target
+keeps every topic's *estimated* narration: measured on 2026-10-29, the real narration of a fitted
+two-minute lesson was 7% shorter than its estimate (106.8 s for 115.1 s), so a topic estimated at
+exactly 5 s would be heard for less."""
+
+TOPIC_FLOOR_MS = MEANINGFUL_MIN_MS * (100 + TOPIC_FLOOR_MARGIN_PERCENT) // 100
+"""The estimated narration every topic is planned for (``domain.section_plan``: a shared section
+gets it per topic) and kept at while a script is fitted to its target
+(``domain.script_ceiling``)."""
 
 EVIDENCE_COVERAGE_FLOOR = 0.7
 """The share of a script's claims its narration must already cite before a short script is put down
@@ -838,7 +852,17 @@ def _corrections_for(
     lines: list[str] = []
     for position, exc in problems:
         opening = " ".join(segments[position].narration_text.split()[:10])
-        if isinstance(exc, UngroundedSegmentError):
+        if isinstance(exc, UngroundedSegmentError) and all(
+            kind == CONCEPT_TOKEN_KIND for kind, _ in exc.tokens
+        ):
+            named = ", ".join(f"'{token}'" for _, token in exc.tokens[:5])
+            lines.append(
+                f'Passage {position + 1} ("{opening} ...") names {named}, but the claims it cites '
+                "are about something else of the same kind. Cite only a claim that states what the "
+                "passage names, or leave that wording out - never present one concept with "
+                "another's claim."
+            )
+        elif isinstance(exc, UngroundedSegmentError):
             named = ", ".join(f"'{token}'" for _, token in exc.tokens[:5])
             lines.append(
                 f'Passage {position + 1} ("{opening} ...") mentions {named}, which none of the '
@@ -948,6 +972,8 @@ def _sentence_violates(
         )
     except UngroundedSegmentError as exc:
         named = ", ".join(f"'{token}'" for _, token in exc.tokens[:3])
+        if all(kind == CONCEPT_TOKEN_KIND for kind, _ in exc.tokens):
+            return f"names {named}, which the claims it cites do not state"
         return f"mentions {named}, which none of the verified claims contain"
     return None
 
@@ -1513,7 +1539,8 @@ async def _generate_and_attach(
                 summary=topic.summary or "",
             )
             for topic in topics
-        ]
+        ],
+        lesson_title=project.title,
     )
     # A fact is written under the topic it fits best, which may not be the topic it was extracted
     # for (in a short source every topic is extracted from the same passages).
@@ -1534,6 +1561,7 @@ async def _generate_and_attach(
         standard_floor_ms=settings.MIN_SECTION_DURATION_MS,
         absolute_floor_ms=settings.ABSOLUTE_MIN_SECTION_DURATION_MS,
         max_sections=settings.MAX_SCRIPT_SECTIONS,
+        topic_floor_ms=TOPIC_FLOOR_MS,
     )
     topics_by_id_planned = {topic.id: topic for topic in topics}
     units = _build_units(plan, topics_by_id_planned, claims_by_topic, settings)
@@ -1719,16 +1747,40 @@ async def _generate_and_attach(
 
     # Never a script the renderer would have to refuse: one estimated over the longest video that
     # can be made (less a headroom for pauses and rounding) is shortened here, by whole passages,
-    # never taking a topic's last explanation (domain.script_ceiling).
+    # never taking a topic's last explanation or its definition (domain.script_ceiling). Then, the
+    # same way, a script well over its *target* is brought back to it: the writer does not count
+    # words, and a section is longer than the planned floor (2026-10-28: 172 s for a 2-minute,
+    # 15-topic lesson). Depth is left out, never a topic.
     ceiling_ms = settings.MAX_RENDER_DURATION_MS * (100 - SCRIPT_CEILING_HEADROOM_PERCENT) // 100
-    ceiling_trims: list[dict[str, object]] = []
-    estimated_total = sum(segment.estimated_duration_ms for segment in segments)
-    if estimated_total > ceiling_ms:
-        topic_of_claim = {
-            str(claim.id): topic_id
-            for topic_id, claims in claims_by_topic.items()
-            for claim in claims
-        }
+    topic_of_claim = {
+        str(claim.id): topic_id for topic_id, claims in claims_by_topic.items() for claim in claims
+    }
+    definition_of_claim = {
+        str(claim.id): topic_id
+        for topic_id, claims in claims_by_topic.items()
+        for claim in claims
+        if is_definition(claim.claim_text)
+    }
+
+    def _time_shares(segment: ScriptSegmentDraft) -> tuple[tuple[Hashable, float], ...]:
+        """How the passage's time counts for each topic, as the coverage report counts it: by the
+        claims it cites, or wholly for the topic it is filed under when it cites none."""
+        owners = [topic_of_claim[c] for c in segment.claim_ids if c in topic_of_claim]
+        if not owners:
+            return ((segment.topic_id, 1.0),) if segment.topic_id is not None else ()
+        counts: dict[Hashable, int] = {}
+        for owner in owners:
+            counts[owner] = counts.get(owner, 0) + 1
+        return tuple((owner, count / len(owners)) for owner, count in counts.items())
+
+    def _trimmed(
+        current: list[ScriptSegmentDraft],
+        limit_ms: int,
+        event: str,
+        *,
+        topic_floor_ms: int = 0,
+        relax_above_ms: int | None = None,
+    ) -> tuple[list[ScriptSegmentDraft], list[dict[str, object]], bool]:
         trim = trim_to_ceiling(
             [
                 PassageCost(
@@ -1743,32 +1795,64 @@ async def _generate_and_attach(
                         for claim_id in segment.claim_ids
                         if claim_id in topic_of_claim
                     ),
+                    defines=frozenset(
+                        definition_of_claim[claim_id]
+                        for claim_id in segment.claim_ids
+                        if claim_id in definition_of_claim
+                    ),
                     # The spoken general-knowledge notice is never cut.
                     removable=not (general_knowledge and position == 0),
+                    time_shares=_time_shares(segment),
                 )
-                for position, segment in enumerate(segments)
+                for position, segment in enumerate(current)
             ],
-            ceiling_ms,
+            limit_ms,
+            topic_floor_ms=topic_floor_ms,
+            relax_above_ms=relax_above_ms,
         )
+        removed: list[dict[str, object]] = []
         for index in trim.removed:
-            removed_segment = segments[index]
-            ceiling_trims.append(
+            topic_id = current[index].topic_id
+            removed.append(
                 {
-                    "topic": topics_by_id_planned[removed_segment.topic_id].title
-                    if removed_segment.topic_id in topics_by_id_planned
+                    "topic": topics_by_id_planned[topic_id].title
+                    if topic_id is not None and topic_id in topics_by_id_planned
                     else None,
-                    "passage": removed_segment.narration_text,
-                    "duration_ms": removed_segment.estimated_duration_ms,
+                    "passage": current[index].narration_text,
+                    "duration_ms": current[index].estimated_duration_ms,
                 }
             )
-        segments = [segments[index] for index in trim.kept]
-        estimated_total = trim.total_ms
-        log.warning(
-            "scripts.trimmed_to_ceiling",
-            removed=len(trim.removed),
-            within=trim.within_ceiling,
-            estimated_ms=estimated_total,
+        if trim.removed:
+            log.warning(
+                event, removed=len(trim.removed), within=trim.within_ceiling, ms=trim.total_ms
+            )
+        return [current[index] for index in trim.kept], removed, trim.floor_relaxed
+
+    ceiling_trims: list[dict[str, object]] = []
+    estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+    if estimated_total > ceiling_ms:
+        segments, ceiling_trims, _ = _trimmed(segments, ceiling_ms, "scripts.trimmed_to_ceiling")
+        estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+
+    target_ms = project.target_duration_ms
+    fit_limit_ms = round(target_ms * (1 + settings.SCRIPT_DURATION_TOLERANCE))
+    before_fit_ms = estimated_total
+    target_trims: list[dict[str, object]] = []
+    fitted_within = estimated_total <= fit_limit_ms
+    topic_floor_ms = TOPIC_FLOOR_MS
+    floor_relaxed = False
+    if settings.SCRIPT_FIT_TO_TARGET and not fitted_within:
+        # Trimmed towards the target itself, whole passages only, keeping every topic's share at
+        # or above the floor; below it only if the script would otherwise stay over the tolerance.
+        segments, target_trims, floor_relaxed = _trimmed(
+            segments,
+            min(target_ms, ceiling_ms),
+            "scripts.fitted_to_target",
+            topic_floor_ms=topic_floor_ms,
+            relax_above_ms=min(fit_limit_ms, ceiling_ms),
         )
+        estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+        fitted_within = estimated_total <= fit_limit_ms
     reindexed = [replace(segment, segment_index=index) for index, segment in enumerate(segments)]
     supported_claim_ids = {UUID(claim.id) for unit in units for claim in unit.claims}
     draft = ScriptDraft(
@@ -1791,6 +1875,38 @@ async def _generate_and_attach(
             weak_citations.append(
                 {"segment_index": segment.segment_index, "coverage": round(coverage, 2)}
             )
+
+    # A heading is not proof of content: every passage is checked against the claims it cites, by
+    # the same rule the coverage report uses (domain.topic_alignment). The placement above gives a
+    # topic only claims that belong to it, so this should find nothing; if it ever does, the job's
+    # result says so instead of the lesson silently teaching one topic under another's heading.
+    alignment_names = topic_names(
+        {topic.id: topic.title for topic in topics},
+        list(all_claim_texts.values()),
+        keywords={topic.id: tuple(topic.keywords) for topic in topics},
+        summaries={topic.id: topic.summary or "" for topic in topics},
+        lesson_title=project.title,
+    )
+    off_topic = off_topic_segments(
+        [
+            AlignmentSegment(
+                index=segment.segment_index,
+                topic_id=segment.topic_id,
+                claim_ids=segment.claim_verification_ids,
+                section_topic_ids=section_of_topic[segment.topic_id].topic_ids
+                if segment.topic_id in section_of_topic
+                else (),
+            )
+            for segment in validated.segments
+        ],
+        claim_texts=all_claim_texts,
+        extracted_for={claim_id: record.topic_id for claim_id, record in record_by_id.items()},
+        names=alignment_names,
+        lesson_topic_ids=[topic.id for topic in topics],
+    )
+    title_of_topic: dict[Hashable, str] = {topic.id: topic.title for topic in topics}
+    if off_topic:
+        log.warning("scripts.off_topic_passages", count=len(off_topic))
 
     await _report_progress(sessionmaker, job_id=job_id, base_payload=payload, stage="finalising")
 
@@ -1822,6 +1938,21 @@ async def _generate_and_attach(
         # whole passages taken out to stay within it (domain.script_ceiling).
         "ceiling_ms": ceiling_ms,
         "ceiling_trims": ceiling_trims,
+        # Passages left out to bring a script well over its target back to it (whole passages,
+        # never a topic's last explanation or its definition), and whether that was enough: when
+        # every topic is down to its last explanation the script stays longer than asked.
+        "target_fit": {
+            "target_ms": target_ms,
+            "limit_ms": fit_limit_ms,
+            "before_ms": before_fit_ms,
+            "after_ms": estimated_total,
+            "within_tolerance": fitted_within,
+            "removed": target_trims,
+            # Every topic is kept at or above this estimated share of the narration while
+            # fitting; ``floor_relaxed`` says a topic went below it to get within the tolerance.
+            "topic_floor_ms": topic_floor_ms,
+            "floor_relaxed": floor_relaxed,
+        },
         # False only when even one explanation per topic is longer than the ceiling: the renderer
         # will then refuse the video and say so - nothing is dropped to hide it.
         "within_ceiling": validated.estimated_duration_ms <= ceiling_ms,
@@ -1845,6 +1976,16 @@ async def _generate_and_attach(
         # absolute floor fit in the target, or than MAX_SCRIPT_SECTIONS), and how many sections.
         "grouped_sections": plan.grouped,
         "section_count": len(plan.sections),
+        # Whether every planned section has at least TOPIC_FLOOR_MS for each topic it covers (false
+        # only when even that much per topic cannot fit the target).
+        "planned_topic_floor_met": plan.topic_floor_met,
+        # The topics of every section that covers more than one, first topic first (its passages
+        # are filed under it): what the coverage report checks a shared section's passages against.
+        "sections": [
+            [str(topic_id) for topic_id in section.topic_ids]
+            for section in plan.sections
+            if len(section.topic_ids) > 1
+        ],
         # The claims each topic was given, after de-duplication - what the coverage report
         # (domain.topic_coverage) measures every topic's narration against.
         "topic_claims": {
@@ -1878,6 +2019,17 @@ async def _generate_and_attach(
         # Cited segments whose cited claims cover little of their wording: for the reviewer's
         # second look, never a rejection (an analogy legitimately adds words).
         "weak_citation_segments": weak_citations,
+        # Passages filed under one topic whose cited claims all belong to others (should be none).
+        "off_topic_passages": [
+            {
+                "segment_index": found.index,
+                "topic": title_of_topic.get(found.topic_id),
+                "explains": [
+                    title_of_topic[t] for t in found.cited_topic_ids if t in title_of_topic
+                ],
+            }
+            for found in off_topic
+        ],
         # True when the lesson rests on the model's general knowledge (a keyword-only project): its
         # claims were never checked against a document, and the script opens by saying so.
         "general_knowledge": general_knowledge,

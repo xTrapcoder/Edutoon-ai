@@ -16,6 +16,7 @@ const checks = (over: Partial<ScriptChecks> = {}): ScriptChecks => ({
     fallbackTopics: [],
   },
   shortfall: null,
+  targetFit: null,
   ...over,
 });
 
@@ -79,9 +80,7 @@ describe('SupportCheckNotice - a script that is short for another reason', () =>
 describe('SupportCheckNotice - concise coverage', () => {
   it('tells the reader that more topics were accepted than fit at standard depth', () => {
     render(
-      <SupportCheckNotice
-        checks={checks({ conciseCoverage: true, sectionFloorMs: 24_000 })}
-      />,
+      <SupportCheckNotice checks={checks({ conciseCoverage: true, sectionFloorMs: 24_000 })} />,
     );
 
     expect(screen.getByText(/covers every topic concisely/i)).toBeInTheDocument();
@@ -160,5 +159,65 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
     expect(screen.getByText('This lesson covers every topic concisely')).toBeInTheDocument();
     expect(screen.getByText(/neighbouring topics share sections/)).toBeInTheDocument();
     expect(screen.getByText(/topic-coverage report/)).toBeInTheDocument();
+  });
+
+  it('says how a script well over its target was fitted, and when it could not be', () => {
+    // Regression (2026-10-28): a 2-minute, 15-topic lesson came out at 172 s.
+    const { rerender } = render(
+      <SupportCheckNotice
+        checks={checks({
+          targetFit: {
+            targetMs: 120_000,
+            beforeMs: 172_000,
+            afterMs: 118_000,
+            withinTolerance: true,
+            removedPassages: 9,
+            floorRelaxed: false,
+          },
+        })}
+      />,
+    );
+    expect(
+      screen.getByText(/Shortened from about 2:52 to 1:58 to fit your 2:00 target/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/never a topic.s only explanation or its definition/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Every topic kept a meaningful share/)).toBeInTheDocument();
+
+    rerender(
+      <SupportCheckNotice
+        checks={checks({
+          targetFit: {
+            targetMs: 60_000,
+            beforeMs: 140_000,
+            afterMs: 140_000,
+            withinTolerance: false,
+            removedPassages: 0,
+            floorRelaxed: false,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/longer than your 1:00 target/)).toBeInTheDocument();
+    expect(screen.getByText(/down to its last explanation/)).toBeInTheDocument();
+  });
+
+  it('says when a topic had to be shortened below a meaningful share to fit', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({
+          targetFit: {
+            targetMs: 120_000,
+            beforeMs: 184_000,
+            afterMs: 128_000,
+            withinTolerance: true,
+            removedPassages: 14,
+            floorRelaxed: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/some topics are now explained only briefly/)).toBeInTheDocument();
   });
 });

@@ -51,6 +51,7 @@ class PillowFfmpegRenderer:
                 enter_fade_ms=spec.enter_fade_ms,
                 exit_fade_ms=spec.exit_fade_ms,
                 badge=spec.badge,
+                presenter=spec.presenter,
             )
         except Exception as exc:  # noqa: BLE001 - any drawing failure is a render failure
             log.error("render.scene_setup_failed", template=spec.template, error=repr(exc))

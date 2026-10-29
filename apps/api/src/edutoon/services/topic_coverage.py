@@ -104,11 +104,42 @@ def _inventory_source(job: JobRecord | None) -> InventorySource:
     )
 
 
+def _sections_of(
+    result: dict[str, Any], lesson_ids: list[UUID], segments: list[Any]
+) -> dict[UUID, tuple[UUID, ...]]:
+    """For each topic whose passages are filed under a shared section's first topic, the topics
+    that section covers. From the job's own record when it has one (``sections``, since
+    2026-10-28); for an older grouped script, each filed topic with the lesson topics after it that
+    have no passages of their own (a shared section's topics are consecutive); none otherwise."""
+    recorded = result.get("sections")
+    found: dict[UUID, tuple[UUID, ...]] = {}
+    if isinstance(recorded, list):
+        for section in recorded:
+            ids = tuple(_uuids(section))
+            if len(ids) > 1:
+                found[ids[0]] = ids
+        return found
+    if not result.get("grouped_sections"):
+        return found
+    filed = {segment.topic_id for segment in segments if segment.topic_id is not None}
+    current: list[UUID] = []
+    for topic_id in lesson_ids:
+        if topic_id in filed:
+            if len(current) > 1:
+                found[current[0]] = tuple(current)
+            current = [topic_id]
+        elif current:
+            current.append(topic_id)
+    if len(current) > 1:
+        found[current[0]] = tuple(current)
+    return found
+
+
 async def get_script_coverage(
     session: AsyncSession, *, project_id: UUID, owner_id: UUID, script_id: UUID
 ) -> ScriptCoverage:
     """The coverage report for ``script_id`` (404 for a project or script not the caller's)."""
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
     script = await scripts_repo.get_by_id_for_project(
         session, project_id=project_id, script_id=script_id
     )
@@ -125,6 +156,7 @@ async def get_script_coverage(
             depth=topic.depth,
             status=topic.status,
             origin=topic.origin,
+            summary=topic.summary or "",
         )
         for topic in ordered
     ]
@@ -168,6 +200,10 @@ async def get_script_coverage(
         session, project_id=project_id, verification_ids=sorted(all_claim_ids)
     )
     claim_texts = {record.id: record.claim_text for record in records}
+    # Which topic each claim was extracted for: a claim a topic was given counts for it only when it
+    # belongs to it (domain.topic_alignment), so a heading with another topic's facts is visible.
+    extracted_for = {record.id: record.topic_id for record in records}
+    section_of = _sections_of(result, lesson_ids, segments)
 
     audio = {
         record.script_segment_id: record
@@ -210,6 +246,10 @@ async def get_script_coverage(
                 measured=measured_ms is not None,
                 scene_count=scene_count.get(segment.id, 0),
                 rendered=segment.id in rendered_segments,
+                narration_text=segment.narration_text,
+                section_topic_ids=section_of.get(segment.topic_id, ())
+                if segment.topic_id is not None
+                else (),
             )
         )
 
@@ -220,6 +260,8 @@ async def get_script_coverage(
         claim_texts=claim_texts,
         segments=coverage_segments,
         rendered_output=latest is not None,
+        claim_extracted_for=extracted_for,
+        lesson_title=project.title,
     )
     extraction = await jobs_repo.get_latest_by_project_kind(
         session, project_id=project_id, kind=EXTRACT_TOPICS_JOB_KIND

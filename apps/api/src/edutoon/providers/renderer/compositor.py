@@ -37,6 +37,7 @@ from edutoon.domain.storyboard_template import layout_for
 from edutoon.domain.text_glyphs import Primary, plan_runs
 from edutoon.domain.visual_layout import Rect, Units, VisualLayout
 from edutoon.providers.renderer import branding
+from edutoon.providers.renderer import presenter as presenter_drawing
 
 _FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 _SANS = _FONT_DIR / "NotoSans-VF.ttf"
@@ -510,6 +511,7 @@ class SceneCompositor:
         enter_fade_ms: int = anim.DEFAULT_FADE_IN_MS,
         exit_fade_ms: int = anim.DEFAULT_FADE_OUT_MS,
         badge: str | None = None,
+        presenter: str | None = None,
     ) -> None:
         self.template = template
         self.content = content
@@ -530,6 +532,21 @@ class SceneCompositor:
         self.box = branding.content_box(
             width, height, top_margin=smallest_margin, bottom_margin=smallest_margin
         )
+        # The presenter (landscape only) stands in a gutter of its own at the right: the content box
+        # is scaled down to fit beside it, keeping its aspect, so the figure never covers content.
+        self.presenter = presenter is not None and orientation == "horizontal"
+        if self.presenter:
+            room = width - presenter_drawing.gutter_width(width, height)
+            if self.box.width > room:
+                shrink = room / self.box.width
+                box_w, box_h = round(self.box.width * shrink), round(self.box.height * shrink)
+                self.box = branding.ContentBox(
+                    x=(room - box_w) // 2,
+                    y=self.box.y + (self.box.height - box_h) // 2,
+                    width=box_w,
+                    height=box_h,
+                    scale=self.box.scale * shrink,
+                )
         self.width = self.box.width
         self.height = self.box.height
         self.scale = (self.height if orientation == "horizontal" else self.width) / 1080
@@ -1129,9 +1146,12 @@ class SceneCompositor:
     def _envelope(self, t_ms: float) -> float:
         return anim.scene_envelope(t_ms, self.duration_ms, self.enter_fade_ms, self.exit_fade_ms)
 
-    def state_key(self, t_ms: float) -> tuple[tuple[int, int, int], ...]:
+    def state_key(self, t_ms: float) -> tuple[object, ...]:
         envelope = self._envelope(t_ms)
-        return tuple(self._layer_state(layer, t_ms, envelope) for layer in self.layers)
+        layers = tuple(self._layer_state(layer, t_ms, envelope) for layer in self.layers)
+        if self.presenter:
+            return (*layers, presenter_drawing.pose_at(t_ms))
+        return layers
 
     def frame(self, t_ms: float) -> Image.Image:
         envelope = self._envelope(t_ms)
@@ -1161,6 +1181,15 @@ class SceneCompositor:
                 lut = [round(v * opacity / 255) for v in range(256)]
                 alpha = alpha.point(lut)
             canvas.paste(rgb, (left, top), alpha)
+        # The presenter, like the logo, is the same in every scene: drawn at full opacity, never
+        # fading with the scene, in its own gutter.
+        if self.presenter:
+            pose, blink = presenter_drawing.pose_at(t_ms)
+            _, figure_h = presenter_drawing.figure_size(self.full_width, self.full_height)
+            figure = presenter_drawing.figure(figure_h, pose, blink)
+            canvas.paste(
+                figure, presenter_drawing.position(self.full_width, self.full_height), figure
+            )
         # The logo last, at full opacity whatever the scene is doing: it never fades or moves.
         canvas.paste(self._logo, self._logo_at, self._logo)
         return canvas

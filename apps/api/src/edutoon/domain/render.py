@@ -101,6 +101,11 @@ finished video by :func:`check_output`), and a keyframe interval is stated in se
 does."""
 
 RENDERER_VERSION: Final = "pillow-ffmpeg/6+zuari-ed47c275"
+
+PRESENTER_DRAWING: Final = "presenter/1"
+"""The version of the presenter figure's drawing (``providers.renderer.presenter``) - part of a
+chunk's fingerprint only when the presenter is on, so turning it on, or changing how it is drawn,
+re-renders exactly the scenes that show it."""
 """Identifies the drawing code *and* the assembly recipe. Bump it whenever a change would
 alter the pixels or the bitstream of an existing scene - every chunk fingerprint includes it,
 so artifacts from an older renderer are never treated as current.
@@ -473,6 +478,8 @@ class PlannedChunk:
     exit_fade_ms: int = 0
     # The topic badge drawn on the scene (``SegmentInput.topic_label``), or ``None``.
     badge: str | None = None
+    # The presenter drawn beside the content (:data:`PRESENTER_DRAWING`), or ``None``.
+    presenter: str | None = None
 
     @property
     def frame_count(self) -> int:
@@ -533,6 +540,7 @@ def chunk_fingerprint(
     enter_fade_ms: int = DEFAULT_FADE_IN_MS,
     exit_fade_ms: int = DEFAULT_FADE_OUT_MS,
     badge: str | None = None,
+    presenter: str | None = None,
 ) -> str:
     """The fingerprint of one chunk: a hash of exactly the inputs that decide its bytes.
 
@@ -563,6 +571,10 @@ def chunk_fingerprint(
     if badge:
         # The topic badge is drawn on the scene; a scene without one keeps the fingerprint it had.
         inputs["badge"] = badge
+    if presenter:
+        # The presenter (opt-in) changes every frame's layout; a video without one keeps the very
+        # fingerprints it always had.
+        inputs["presenter"] = presenter
     # An illustrated scene (which may carry a procedural visual, itself part of ``content``) also
     # depends on the drawing code that draws it - the versions of exactly those parts, so a change
     # to one form's layout re-renders only that form's scenes. Text-only templates have none, and
@@ -648,8 +660,12 @@ def build_render_plan(
     fps: int = FPS,
     fade_in_ms: int = DEFAULT_FADE_IN_MS,
     fade_out_ms: int = DEFAULT_FADE_OUT_MS,
+    presenter: bool = False,
 ) -> RenderPlan:
     """The render plan for a whole script.
+
+    With ``presenter``, every landscape scene is drawn with the presenter beside it
+    (:data:`PRESENTER_DRAWING`); portrait video never has one.
 
     Absolute positions come from the *current* narration durations (an exact prefix sum,
     never the scenes' stored ``start_ms``, which a later re-narration of an earlier segment
@@ -662,6 +678,7 @@ def build_render_plan(
         if not 0 <= value <= MAX_FADE_MS:
             raise RenderPlanError(f"The {name} must be between 0 and {MAX_FADE_MS} milliseconds.")
     width, height = output_size(orientation, quality)
+    presenter_id = PRESENTER_DRAWING if presenter and orientation == "horizontal" else None
     level_problem = profile_level_problem(profile_for(quality), width, height, fps)
     if level_problem is not None:
         # A configuration fault, caught before any expensive work: a file signalling the wrong
@@ -729,10 +746,12 @@ def build_render_plan(
                     enter_fade_ms=enter_fade_ms,
                     exit_fade_ms=exit_fade_ms,
                     badge=segment.topic_label,
+                    presenter=presenter_id,
                 ),
                 enter_fade_ms=enter_fade_ms,
                 exit_fade_ms=exit_fade_ms,
                 badge=segment.topic_label,
+                presenter=presenter_id,
             )
         )
         cursor = end_ms

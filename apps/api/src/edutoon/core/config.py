@@ -322,6 +322,11 @@ class Settings(BaseSettings):
     # duration is a target for a not-yet-real TTS estimate, never a hard gate
     # (only structural/provenance failures reject a script).
     SCRIPT_DURATION_TOLERANCE: float = Field(default=0.15, gt=0, lt=1)
+    # Whether a script still more than ``SCRIPT_DURATION_TOLERANCE`` over its target after writing
+    # (and the correction pass) is brought back to the target by leaving out whole passages - never
+    # a topic's last explanation or its definition (``domain.script_ceiling``). When every topic is
+    # down to its last explanation the script stays longer than asked and its result says so.
+    SCRIPT_FIT_TO_TARGET: bool = True
 
     # The evidence-per-minute guard (``domain.evidence_sufficiency``): the most narration one
     # *supported* claim is allowed to carry, in seconds. A script is refused, before any paid call,
@@ -490,6 +495,12 @@ class Settings(BaseSettings):
     # fingerprint of the scenes that fade, so changing one re-renders only those scenes.
     RENDER_FADE_IN_MS: int = Field(default=DEFAULT_FADE_IN_MS, ge=0, le=MAX_FADE_MS)
     RENDER_FADE_OUT_MS: int = Field(default=DEFAULT_FADE_OUT_MS, ge=0, le=MAX_FADE_MS)
+    # The presenter: a small teacher figure drawn beside the content of every landscape scene, in a
+    # gutter of its own at the right (the content is laid out narrower beside it, never under it).
+    # It points at the content as each scene's content comes in, then rests, and blinks; it is not
+    # lip-synced. Off by default: it changes every frame's layout (and so every chunk's
+    # fingerprint), and needs the owner's approval of how it looks (providers.renderer.presenter).
+    RENDER_PRESENTER_ENABLED: bool = False
 
     # Mirrors the other STALE_AFTER_SECONDS settings: how long a render_video job may sit
     # "running" with no worker holding it before it is treated as abandoned by a crashed

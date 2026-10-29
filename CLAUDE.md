@@ -466,6 +466,16 @@ blue/red/lime footer, content box, topic badge), `RENDERER_VERSION` `pillow-ffmp
 done / not verified:** a genuine Indian-English voice (none adopted), a teacher/presenter character (not built),
 real Clerk sign-in, anyone listening to the new pace.
 
+**Follow-up round (2026-10-28/29; checklist `docs/requirements-checklist-2026-10-29.md`, uncommitted).** A heading
+is not proof of content: `domain/topic_alignment.py` decides whether a claim belongs to a topic; the coverage report
+flags off-topic passages and named-concept mismatches; claim placement (`domain/claim_dedupe.py`) no longer moves
+facts through generic keywords (root cause of "Taxation in PMS" teaching investors' goals); a named concept cited
+with another concept's claim is rejected while writing. `SCRIPT_FIT_TO_TARGET` trims a script well over its target
+by whole passages (never a topic's last explanation or definition). Presenter pilot behind
+`RENDER_PRESENTER_ENABLED` (off). Fix A (duration heuristic) and Fix C (judge concept alignment) remain designed,
+not applied. Still blocked/unverified: Indian-English voice (gated model, 17 GB disk free), real Clerk browser
+checks, human listening/watching.
+
 **Phase 12 has not started and needs the owner's explicit approval.**
 
 ## Commands

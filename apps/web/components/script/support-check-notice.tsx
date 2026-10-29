@@ -17,8 +17,15 @@ import { formatClock } from '@/lib/generation-settings';
  */
 
 export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
-  const { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs, groupedSections } =
-    checks;
+  const {
+    generalKnowledge,
+    support,
+    shortfall,
+    conciseCoverage,
+    sectionFloorMs,
+    groupedSections,
+    targetFit,
+  } = checks;
   const removed = support?.removed ?? [];
   // A sentence read out as the verified statement it paraphrased is not lost; only the rest are.
   const restated = removed.filter((entry) => entry.restated);
@@ -33,8 +40,8 @@ export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
         <Alert tone="info" title="This lesson covers every topic concisely">
           {groupedSections ? (
             <>
-              You accepted more topics than the target duration has room for as separate
-              sections, so neighbouring topics share sections
+              You accepted more topics than the target duration has room for as separate sections,
+              so neighbouring topics share sections
               {sectionFloorMs !== null
                 ? ` (each section at least ${formatTargetDuration(sectionFloorMs)})`
                 : ''}
@@ -50,8 +57,8 @@ export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
                 ? ` (about ${formatTargetDuration(sectionFloorMs)} each on average)`
                 : ''}
               . Every accepted topic is still covered and still grounded in your verified claims;
-              for a longer, deeper treatment of fewer topics, reject some topics or shorten the
-              list and write the script again.
+              for a longer, deeper treatment of fewer topics, reject some topics or shorten the list
+              and write the script again.
             </>
           )}
         </Alert>
@@ -65,6 +72,33 @@ export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
         </Alert>
       ) : null}
 
+      {targetFit ? (
+        <Alert
+          tone={targetFit.withinTolerance ? 'info' : 'warning'}
+          title={
+            targetFit.withinTolerance
+              ? `Shortened from about ${formatClock(targetFit.beforeMs)} to ${formatClock(targetFit.afterMs)} to fit your ${formatClock(targetFit.targetMs)} target`
+              : `This script runs about ${formatClock(targetFit.afterMs)}, longer than your ${formatClock(targetFit.targetMs)} target`
+          }
+        >
+          {targetFit.withinTolerance ? (
+            <>
+              The writer wrote more than the target allows, so {targetFit.removedPassages} passage
+              {targetFit.removedPassages === 1 ? ' was' : 's were'} left out - extra explanation,
+              never a topic&rsquo;s only explanation or its definition.{' '}
+              {targetFit.floorRelaxed
+                ? 'To fit, some topics are now explained only briefly; the topic-coverage report shows which.'
+                : 'Every topic kept a meaningful share of the narration; the topic-coverage report shows what each kept.'}
+            </>
+          ) : (
+            <>
+              Every topic is already down to its last explanation, so nothing more could be left out
+              without dropping a topic. For a shorter video, reject some topics or choose a longer
+              target.
+            </>
+          )}
+        </Alert>
+      ) : null}
       {shortfall ? (
         <Alert
           tone="info"

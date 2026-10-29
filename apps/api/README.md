@@ -804,6 +804,30 @@ is true only when every lesson topic is at least concise, has scenes and - once 
 The script job records the claims each topic was given (`topic_claims`), so the report measures against what
 the writer actually had. The web shows it in Script Studio ("Topic coverage").
 
+**A heading is not proof of content (2026-10-28).** A claim counts for a topic only when it *belongs* to it -
+extracted for it, named by its title, or described by its title and summary (`domain.topic_alignment`) - so a
+passage filed under one heading that teaches another topic's facts is reported as an **off-topic passage**
+(`off_topic`), and its topic as `insufficient`, never as covered. A passage naming a concept its cited claims do
+not state ("integration testing" citing a system-testing claim) is a **concept mismatch** (`concept_mismatches`).
+Either makes `complete` false. Regression: "Taxation in PMS" (NISM workbook) narrated investors' goals under its
+heading. Root cause, fixed in `domain.claim_dedupe`: facts were moved to a topic matched only through generic
+model-written keywords; now a fact stays with an extracting topic whose title names it and moves only on title
+naming or two title/summary words the holder lacks (keywords never move a fact; the lesson's own title words are
+subject words). The same named-concept rule rejects such a passage while the script is written
+(`domain.script_provenance`); the generation job records `off_topic_passages` (expected empty). Audit tools:
+`scripts/audit_coverage.py`, `scripts/audit_demo_videos.py`, `scripts/check_claim_placement.py`.
+
+**Fitting the target (2026-10-28).** A script still more than `SCRIPT_DURATION_TOLERANCE` over its target after
+writing is brought back to the target by leaving out whole passages (`SCRIPT_FIT_TO_TARGET`, on by default;
+`domain.script_ceiling`): never a topic's last explanation, its only definition, the closing or the
+general-knowledge notice. When every topic is down to its last explanation the script stays long and
+`target_fit.within_tolerance` is false; the script page says so. While fitting, every topic keeps at least
+`target_fit.topic_floor_ms` of estimated narration (the report's 5 s "meaningful" minimum plus 15 %, since real
+narration measured 7 % under its estimate); a topic goes below it only if the script would otherwise stay over the
+tolerance (`target_fit.floor_relaxed`). Planning gives a section shared by several topics that same floor per
+topic: the planner uses the largest number of sections whose minimums (`max(absolute floor, topics x floor)`) fit
+the target, and records `planned_topic_floor_met` (false only when even that cannot fit).
+
 ## PowerPoint decks
 
 A project can be built from a `.pptx` deck (`source_type: "pptx"`). It runs the same stages as a PDF project
@@ -1113,6 +1137,13 @@ the web player - so every mode and every video carries it:
 `RENDERER_VERSION` is `pillow-ffmpeg/6+zuari-ed47c275`: every chunk rendered before is re-rendered once, and
 replacing the logo file changes the suffix (a test holds the two together). The web player's own background is
 the compositor's cream (`cf6c6b2`), so a letterboxed video shows no dark band either.
+
+**Presenter (opt-in pilot, 2026-10-28).** `RENDER_PRESENTER_ENABLED` (off by default) draws a small teacher
+figure (`providers/renderer/presenter.py`, drawn by code - no third-party asset) in a gutter of its own at the
+right of landscape scenes; the content is laid out narrower beside it, never under it. It points at the content
+while each scene's content comes in, then rests, and blinks; it is not lip-synced. It enters a chunk's
+fingerprint (`domain.render.PRESENTER_DRAWING`) only when on, so turning it on re-renders every scene once and
+leaving it off changes nothing. Sample: `scripts/preview_presenter.py`.
 
 ### Which renderer, and why
 

@@ -392,6 +392,25 @@ export interface ScriptChecks {
    * useful length fit in the target); the topic-coverage report says what each one got.
    */
   groupedSections: boolean;
+  /**
+   * Set when the written script was well over its target and whole passages were left out to fit
+   * it (never a topic's last explanation or its definition); `null` when nothing was left out.
+   */
+  targetFit: TargetFit | null;
+}
+
+export interface TargetFit {
+  targetMs: number;
+  beforeMs: number;
+  afterMs: number;
+  /** False when every topic was down to its last explanation and the script stayed long. */
+  withinTolerance: boolean;
+  removedPassages: number;
+  /**
+   * True when some topic had to go below the meaningful share every topic is otherwise kept at
+   * (`topic_floor_ms`) to bring the script within the target's tolerance.
+   */
+  floorRelaxed: boolean;
 }
 
 /**
@@ -458,7 +477,39 @@ export function readScriptChecks(
   const conciseCoverage = job.result.concise_coverage === true;
   const sectionFloorMs = conciseCoverage ? asCount(job.result.section_floor_ms) : null;
   const groupedSections = job.result.grouped_sections === true;
-  return { generalKnowledge, support, shortfall, conciseCoverage, sectionFloorMs, groupedSections };
+  const rawFit: unknown = job.result.target_fit;
+  let targetFit: TargetFit | null = null;
+  if (isRecord(rawFit)) {
+    const fitTarget = asCount(rawFit.target_ms);
+    const before = asCount(rawFit.before_ms);
+    const after = asCount(rawFit.after_ms);
+    const removedPassages = Array.isArray(rawFit.removed) ? rawFit.removed.length : 0;
+    const withinTolerance = rawFit.within_tolerance !== false;
+    if (
+      fitTarget !== null &&
+      before !== null &&
+      after !== null &&
+      (removedPassages > 0 || !withinTolerance)
+    ) {
+      targetFit = {
+        targetMs: fitTarget,
+        beforeMs: before,
+        afterMs: after,
+        withinTolerance,
+        removedPassages,
+        floorRelaxed: rawFit.floor_relaxed === true,
+      };
+    }
+  }
+  return {
+    generalKnowledge,
+    support,
+    shortfall,
+    conciseCoverage,
+    sectionFloorMs,
+    groupedSections,
+    targetFit,
+  };
 }
 
 export interface WeakCitation {

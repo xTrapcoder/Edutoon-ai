@@ -5,19 +5,24 @@ import { useState, type ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import { ApiError } from '@/lib/api/errors';
 
+/**
+ * Whether a failed query is tried again. Only what could succeed on a second try: a dropped
+ * connection or a server fault, never a "not found", a rejected input, an ended session (401) or a
+ * refusal (403) - those would only loop. A timeout is retried once, not twice, so a slow API becomes
+ * a visible error with a retry button within about a minute. Always bounded.
+ */
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (!(error instanceof ApiError)) return failureCount < 2;
+  if (error.kind === 'timeout') return failureCount < 1;
+  return error.retryable && failureCount < 2;
+}
+
 function makeQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: 15_000,
-        // Retry only what could succeed on a second try: a dropped connection or a server fault,
-        // never a "not found" or a rejected input. A timeout is retried once, not twice, so a
-        // slow API becomes a visible error with a retry button within about a minute.
-        retry: (failureCount, error) => {
-          if (!(error instanceof ApiError)) return failureCount < 2;
-          if (error.kind === 'timeout') return failureCount < 1;
-          return error.retryable && failureCount < 2;
-        },
+        retry: shouldRetryQuery,
         retryDelay: (attempt) => Math.min(1_000 * 2 ** attempt, 8_000),
       },
       mutations: { retry: false },

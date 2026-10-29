@@ -6035,6 +6035,51 @@
         ],
         "title": "ClaimVerificationResponse"
       },
+      "ConceptMismatchResponse": {
+        "properties": {
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          },
+          "topic_title": {
+            "type": "string",
+            "title": "Topic Title"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Concepts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_index",
+          "topic_id",
+          "topic_title",
+          "narration_text",
+          "concepts"
+        ],
+        "title": "ConceptMismatchResponse",
+        "description": "A passage naming a concept (\"integration testing\") its cited claims do not state."
+      },
       "CourseCreateRequest": {
         "properties": {
           "title": {
@@ -7511,6 +7556,44 @@
         ],
         "title": "MyModuleResponse"
       },
+      "OffTopicPassageResponse": {
+        "properties": {
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "topic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Topic Id"
+          },
+          "topic_title": {
+            "type": "string",
+            "title": "Topic Title"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "explains_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Explains Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_index",
+          "topic_id",
+          "topic_title",
+          "narration_text",
+          "explains_titles"
+        ],
+        "title": "OffTopicPassageResponse",
+        "description": "A passage filed under one topic's heading whose cited claims all belong to other topics."
+      },
       "PastedTextRequest": {
         "properties": {
           "title": {
@@ -8552,6 +8635,20 @@
             },
             "type": "array",
             "title": "Topics"
+          },
+          "off_topic": {
+            "items": {
+              "$ref": "#/components/schemas/OffTopicPassageResponse"
+            },
+            "type": "array",
+            "title": "Off Topic"
+          },
+          "concept_mismatches": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptMismatchResponse"
+            },
+            "type": "array",
+            "title": "Concept Mismatches"
           }
         },
         "type": "object",
@@ -8568,10 +8665,12 @@
           "concise_coverage",
           "coverage_repairs",
           "inventory_source",
-          "topics"
+          "topics",
+          "off_topic",
+          "concept_mismatches"
         ],
         "title": "ScriptCoverageResponse",
-        "description": "The topic-coverage report for one script, computed fresh on every read. ``complete`` is true\nonly when every topic in the lesson is covered at least concisely, has scenes and - when a video\nexists - is in it; it is never inferred from a topic's name appearing."
+        "description": "The topic-coverage report for one script, computed fresh on every read. ``complete`` is true\nonly when every topic in the lesson is covered at least concisely, has scenes and - when a video\nexists - is in it, and no passage is off-topic or names a concept its claims do not state; it is\nnever inferred from a topic's name appearing."
       },
       "ScriptDetailResponse": {
         "properties": {
@@ -9310,6 +9409,13 @@
             },
             "type": "array",
             "title": "Reasons"
+          },
+          "off_topic_segment_indexes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Off Topic Segment Indexes"
           }
         },
         "type": "object",
@@ -9327,7 +9433,8 @@
           "segment_indexes",
           "scene_count",
           "rendered",
-          "reasons"
+          "reasons",
+          "off_topic_segment_indexes"
         ],
         "title": "TopicCoverageResponse",
         "description": "One inventoried topic and what the lesson did with it (``domain.topic_coverage``)."

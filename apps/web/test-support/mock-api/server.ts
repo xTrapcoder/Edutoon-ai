@@ -1634,6 +1634,7 @@ async function route(req: IncomingMessage, res: ServerResponse) {
               scene_count: 0,
               rendered: false,
               reasons: coverage === 'missing' ? ['Nothing in the script is about this topic.'] : [],
+              off_topic_segment_indexes: [],
             };
           });
         const counts = { full: 0, concise: 0, insufficient: 0, missing: 0, excluded: 0 };
@@ -1658,6 +1659,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
             front_matter_set_aside: [],
           },
           topics: rows,
+          off_topic: [],
+          concept_mismatches: [],
         });
       }
 

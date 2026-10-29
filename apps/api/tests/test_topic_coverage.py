@@ -188,3 +188,87 @@ async def test_the_service_reports_a_generated_script_topic_by_topic(db_session,
     assert coverage.report.complete is False  # nothing has scenes yet
     assert coverage.report.lesson_topic_count == 2
     assert rejected.id in {t.topic_id for t in coverage.report.topics}
+
+
+# --- a heading is not proof of content --------------------------------------------------------
+
+
+def test_a_heading_with_another_topics_facts_under_it_is_off_topic_and_insufficient():
+    """Regression (NISM-Series-XXI-A, 2026-10-26): "Taxation in PMS" was given two investor-goal
+    claims and its only passage narrated them. Counting the claims for the topic they were given to
+    made Taxation look covered; counted for the topic they belong to, it is not."""
+    investments, taxation = _topic("Investments and Securities Markets"), _topic("Taxation in PMS")
+    goal1, goal2, tax1 = uuid4(), uuid4(), uuid4()
+    texts = {
+        goal1: "Investors pursue capital preservation to minimize the risk of losing their "
+        "initial investment.",
+        goal2: "Current income is sought by investors who need regular payments from their "
+        "investments.",
+        tax1: "Long-term capital gains on equity investments in PMS are taxed at 12.5%.",
+    }
+    kwargs = dict(
+        inventory=[investments, taxation],
+        lesson_topic_ids=[investments.id, taxation.id],
+        # what the old placement gave each topic
+        topic_claims={investments.id: [], taxation.id: [goal1, goal2, tax1]},
+        claim_texts=texts,
+        segments=[
+            _segment(0, investments.id, (), 6_000),
+            _segment(1, taxation.id, (goal1, goal2), 5_000),
+        ],
+        rendered_output=False,
+    )
+
+    trusting = assess_coverage(**kwargs)  # type: ignore[arg-type]
+    checked = assess_coverage(
+        **kwargs,  # type: ignore[arg-type]
+        claim_extracted_for={goal1: investments.id, goal2: investments.id, tax1: taxation.id},
+        lesson_title="Series XXI A PMS Distributors Certifications",
+    )
+
+    # Without provenance the investor-goal passage counts for Taxation.
+    assert {t.title: t.claims_narrated for t in trusting.topics}["Taxation in PMS"] == 2
+    by_title = {t.title: t for t in checked.topics}
+    assert by_title["Taxation in PMS"].coverage == "insufficient"
+    assert by_title["Taxation in PMS"].claims_narrated == 0
+    assert by_title["Taxation in PMS"].off_topic_segment_indexes == (1,)
+    assert by_title["Investments and Securities Markets"].claims_narrated == 2
+    assert [(o.segment_index, o.topic_title, o.explains_titles) for o in checked.off_topic] == [
+        (1, "Taxation in PMS", ("Investments and Securities Markets",))
+    ]
+    assert not checked.complete
+
+
+def test_a_concept_named_with_another_concepts_claim_makes_the_report_incomplete():
+    levels = _topic("Software Testing Levels")
+    claim = uuid4()
+    report = assess_coverage(
+        inventory=[levels],
+        lesson_topic_ids=[levels.id],
+        topic_claims={levels.id: [claim]},
+        claim_texts={
+            claim: "System testing is a level of testing where the integrated system is tested "
+            "as a whole."
+        },
+        segments=[
+            CoverageSegment(
+                id=uuid4(),
+                index=0,
+                topic_id=levels.id,
+                claim_ids=(claim,),
+                duration_ms=30_000,
+                measured=True,
+                scene_count=1,
+                rendered=False,
+                narration_text="Next, we have integration testing. This checks how modules work.",
+            )
+        ],
+        rendered_output=False,
+        claim_extracted_for={claim: levels.id},
+        lesson_title="Software Verification, Validation and Testing",
+    )
+
+    assert [(c.segment_index, c.concepts) for c in report.concept_mismatches] == [
+        (0, ("integration testing",))
+    ]
+    assert not report.complete

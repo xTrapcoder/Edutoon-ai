@@ -25,6 +25,7 @@ function topic(overrides: Partial<TopicCoverage> = {}): TopicCoverage {
     scene_count: 3,
     rendered: true,
     reasons: [],
+    off_topic_segment_indexes: [],
     ...overrides,
   };
 }
@@ -58,8 +59,15 @@ function coverage(overrides: Partial<ScriptCoverage> = {}): ScriptCoverage {
         narration_ms: 2_000,
         reasons: ['Named in the script, but none of its verified statements is narrated.'],
       }),
-      topic({ title: 'Acid rain', status: 'rejected', coverage: 'excluded', reasons: ['Rejected by the owner.'] }),
+      topic({
+        title: 'Acid rain',
+        status: 'rejected',
+        coverage: 'excluded',
+        reasons: ['Rejected by the owner.'],
+      }),
     ],
+    off_topic: [],
+    concept_mismatches: [],
     ...overrides,
   };
 }
@@ -94,5 +102,47 @@ describe('Topic coverage', () => {
     expect(screen.getByText(/whole document in 4 parts/)).toBeInTheDocument();
     expect(screen.getByText(/Acknowledgements/)).toBeInTheDocument();
     expect(screen.getByText('Acid rain')).toBeInTheDocument();
+  });
+
+  it('flags a heading whose passage explains another topic, and a concept named with the wrong claim', async () => {
+    // Regression: "Taxation in PMS" narrated investors' goals under its heading (NISM workbook).
+    const report = coverage({
+      counts: { full: 1, concise: 0, insufficient: 0, missing: 0, excluded: 1 },
+      off_topic: [
+        {
+          segment_index: 42,
+          topic_id: crypto.randomUUID(),
+          topic_title: 'Taxation in PMS',
+          narration_text: 'Different investors have varying goals, such as capital preservation.',
+          explains_titles: ['Investments and Securities Markets'],
+        },
+      ],
+      concept_mismatches: [
+        {
+          segment_index: 39,
+          topic_id: null,
+          topic_title: 'Software Testing Levels',
+          narration_text: 'Next, we have integration testing.',
+          concepts: ['integration testing'],
+        },
+      ],
+    });
+    expect(coverageHeadline(report)).toEqual({
+      tone: 'warning',
+      title: '2 passages need review: the heading and the content do not match',
+    });
+    server.use(
+      http.get(`${API}/v1/projects/${PROJECT_ID}/scripts/${SCRIPT}/coverage`, () =>
+        HttpResponse.json(report),
+      ),
+    );
+    renderWithClient(<CoverageCard projectId={PROJECT_ID} scriptId={SCRIPT} />);
+
+    expect(
+      await screen.findByText(
+        /Passage 43 is under .Taxation in PMS. but explains .Investments and Securities Markets./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Passage 40 names integration testing/)).toBeInTheDocument();
   });
 });

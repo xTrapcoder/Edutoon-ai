@@ -90,11 +90,14 @@ def allocate_topic_budgets(
     claim_counts: Mapping[UUID, int],
     target_duration_ms: int,
     min_section_duration_ms: int,
+    min_durations_ms: Mapping[UUID, int] | None = None,
 ) -> tuple[TopicDurationBudget, ...]:
     """Split ``target_duration_ms`` across ``topic_ids`` (in the order given -
     callers pass reading order, already the teaching sequence).
 
-    Every topic first receives ``min_section_duration_ms`` as a floor; the
+    Every topic first receives ``min_section_duration_ms`` as a floor (or its own,
+    larger, entry in ``min_durations_ms`` - a section shared by several topics needs
+    more); the
     remainder is shared out proportionally to each topic's entry in
     ``claim_counts`` (its evidence volume - a topic missing from the mapping,
     or with a non-positive count, is treated as having exactly one claim, so it
@@ -122,7 +125,11 @@ def allocate_topic_budgets(
         raise ValueError("min_section_duration_ms must be at least 1.")
 
     topic_count = len(topic_ids)
-    floor_total = min_section_duration_ms * topic_count
+    floors = [
+        max(min_section_duration_ms, (min_durations_ms or {}).get(topic_id, 0))
+        for topic_id in topic_ids
+    ]
+    floor_total = sum(floors)
     if floor_total > target_duration_ms:
         raise ValueError(
             f"{topic_count} accepted topics cannot each receive the "
@@ -135,7 +142,8 @@ def allocate_topic_budgets(
     remainder = target_duration_ms - floor_total
 
     allocated = [
-        min_section_duration_ms + (remainder * weight) // total_weight for weight in weights
+        floor + (remainder * weight) // total_weight
+        for floor, weight in zip(floors, weights, strict=True)
     ]
     leftover = target_duration_ms - sum(allocated)
     for i in range(leftover):
