@@ -322,6 +322,7 @@ async def test_enqueue_creates_a_pending_script_and_a_queued_job(db_session):
         "script_id": str(result.script.id),
         "project_id": str(project.id),
         "topic_ids": [str(topic.id)],
+        "no_evidence_topic_ids": [],
     }
 
 
@@ -540,6 +541,11 @@ async def test_more_topics_than_the_absolute_floor_fits_share_sections_and_none_
     passage reading its own verified claim out, and the job's result says so."""
     specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(31)]
     owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)
+    # The earlier rule (every accepted topic, in shared sections), kept behind a setting.
+    monkeypatch.setenv("TOPIC_SELECTION_ENABLED", "false")
+    from edutoon.core.config import get_settings
+
+    get_settings.cache_clear()
 
     enq = await scripts_service.enqueue_script_generation(
         db_session, project_id=project.id, owner_id=owner.id, idempotency_key="grouped"
@@ -550,7 +556,10 @@ async def test_more_topics_than_the_absolute_floor_fits_share_sections_and_none_
     }
     llm, outline_mock, section_mock = _mock_llm(monkeypatch, sections_by_topic=sections)
 
-    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+    try:
+        job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+    finally:
+        get_settings.cache_clear()
 
     assert job.status == "succeeded", job.error
     assert job.result["grouped_sections"] is True

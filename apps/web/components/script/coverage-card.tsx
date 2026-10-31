@@ -15,6 +15,8 @@ const CLASSES: readonly { key: CoverageClass; label: string; tone: Tone }[] = [
   { key: 'concise', label: 'Concise', tone: 'info' },
   { key: 'insufficient', label: 'Insufficient', tone: 'warning' },
   { key: 'missing', label: 'Missing', tone: 'danger' },
+  { key: 'omitted', label: 'Left out to fit the length', tone: 'warning' },
+  { key: 'no_evidence', label: 'No verified evidence', tone: 'warning' },
   { key: 'excluded', label: 'Not in the lesson', tone: 'neutral' },
 ];
 
@@ -23,15 +25,20 @@ const toneOf = (key: CoverageClass): Tone =>
 const labelOf = (key: CoverageClass): string =>
   CLASSES.find((entry) => entry.key === key)?.label ?? key;
 
+/** Whether a topic is taught in the lesson at all (not excluded, left out or without evidence). */
+const inLesson = (topic: TopicCoverage): boolean =>
+  topic.coverage !== 'excluded' && topic.coverage !== 'omitted' && topic.coverage !== 'no_evidence';
+
 const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
 
 /** What one topic got, in a line: statements narrated, time, and the scenes and video. */
 export function topicLine(topic: TopicCoverage): string {
-  if (topic.coverage === 'excluded') return topic.reasons.join(' ');
+  if (!inLesson(topic)) return topic.reasons.join(' ');
   const parts = [
     `${topic.claims_narrated} of ${topic.claims_given} verified statements narrated`,
     seconds(topic.narration_ms),
   ];
+  if (topic.below_minimum) parts.push('under the minimum per topic');
   if (topic.definition_available)
     parts.push(topic.definition_narrated ? 'definition narrated' : 'definition not narrated');
   parts.push(topic.scene_count === 0 ? 'no scenes yet' : `${topic.scene_count} scenes`);
@@ -47,6 +54,26 @@ export function coverageHeadline(coverage: ScriptCoverage): {
   const { counts } = coverage;
   const short = counts.insufficient + counts.missing;
   const misplaced = coverage.off_topic.length + coverage.concept_mismatches.length;
+  const below = coverage.below_minimum_count;
+  if (coverage.complete && counts.omitted + counts.no_evidence + below > 0) {
+    const parts: string[] = [];
+    if (counts.omitted > 0)
+      parts.push(
+        `${counts.omitted} accepted topic${counts.omitted === 1 ? ' was' : 's were'} left out to fit the length`,
+      );
+    if (counts.no_evidence > 0)
+      parts.push(
+        `${counts.no_evidence} accepted topic${counts.no_evidence === 1 ? ' has' : 's have'} no verified evidence and ${counts.no_evidence === 1 ? 'is' : 'are'} not taught`,
+      );
+    if (below > 0)
+      parts.push(
+        `${below} topic${below === 1 ? ' has' : 's have'} less than the ${seconds(coverage.min_topic_ms)} minimum, because more could not be said in supported words`,
+      );
+    return {
+      tone: 'warning',
+      title: `Every topic in the lesson is explained; ${parts.join('; ')}`,
+    };
+  }
   if (coverage.complete)
     return {
       tone: 'success',
@@ -90,7 +117,7 @@ export function CoverageCard({ projectId, scriptId }: { projectId: string; scrip
 
 function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
   const headline = coverageHeadline(coverage);
-  const lessonTopics = coverage.topics.filter((topic) => topic.coverage !== 'excluded');
+  const lessonTopics = coverage.topics.filter(inLesson);
   const source = coverage.inventory_source;
   return (
     <>
@@ -176,25 +203,28 @@ function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
           Topic by topic ({coverage.topics.length})
         </summary>
         <ol className="max-h-96 divide-y divide-line overflow-y-auto">
-          {[...lessonTopics, ...coverage.topics.filter((t) => t.coverage === 'excluded')].map(
-            (topic) => (
-              <li key={topic.topic_id} className="space-y-1 px-3 py-2">
-                <div className="flex items-start justify-between gap-2">
-                  <span
-                    className="text-sm font-medium text-ink-900"
-                    style={{ paddingLeft: `${topic.depth * 12}px` }}
-                  >
-                    {topic.title}
-                  </span>
-                  <Badge tone={toneOf(topic.coverage)}>{labelOf(topic.coverage)}</Badge>
-                </div>
-                <p className="text-[12px] text-ink-500">{topicLine(topic)}</p>
-                {topic.coverage !== 'excluded' && topic.reasons.length > 0 ? (
-                  <p className="text-[12px] text-ink-600">{topic.reasons.join(' ')}</p>
-                ) : null}
-              </li>
-            ),
-          )}
+          {[
+            ...lessonTopics,
+            ...coverage.topics.filter((t) => t.coverage === 'omitted'),
+            ...coverage.topics.filter((t) => t.coverage === 'no_evidence'),
+            ...coverage.topics.filter((t) => t.coverage === 'excluded'),
+          ].map((topic) => (
+            <li key={topic.topic_id} className="space-y-1 px-3 py-2">
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  className="text-sm font-medium text-ink-900"
+                  style={{ paddingLeft: `${topic.depth * 12}px` }}
+                >
+                  {topic.title}
+                </span>
+                <Badge tone={toneOf(topic.coverage)}>{labelOf(topic.coverage)}</Badge>
+              </div>
+              <p className="text-[12px] text-ink-500">{topicLine(topic)}</p>
+              {inLesson(topic) && topic.reasons.length > 0 ? (
+                <p className="text-[12px] text-ink-600">{topic.reasons.join(' ')}</p>
+              ) : null}
+            </li>
+          ))}
         </ol>
       </details>
     </>

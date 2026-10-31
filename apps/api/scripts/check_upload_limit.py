@@ -2,10 +2,10 @@
 
     uv run python scripts/check_upload_limit.py            # QA API on :8001, QA database
 
-Builds two valid one-page PDFs padded with an unreferenced stream object to exactly
-``MAX_UPLOAD_BYTES`` (52,428,800 bytes by default) and one byte more, uploads each to a fresh QA
-project through the real HTTP stack (body-size middleware, router, parser), and prints the status
-codes and messages. Expected: 201 for the first, 413 for the second.
+Builds three valid one-page PDFs padded with an unreferenced stream object to one byte under
+``MAX_UPLOAD_BYTES`` (52,428,800 bytes by default), exactly it, and one byte more, uploads each to
+a fresh QA project through the real HTTP stack (body-size middleware, router, parser), and prints
+the status codes and messages. Expected: 201, 201, 413.
 """
 
 from __future__ import annotations
@@ -66,7 +66,7 @@ def main() -> int:
     limit = get_settings().MAX_UPLOAD_BYTES
     http = httpx.Client(base_url=BASE, headers={"Authorization": "Bearer ui-qa-token"}, timeout=600)
     results = []
-    for size in (limit, limit + 1):
+    for size in (limit - 1, limit, limit + 1):
         project = http.post(
             "/v1/projects",
             json={"title": f"QA-LIMIT {size}", "source_type": "pdf", "target_duration_ms": 60_000},
@@ -83,7 +83,7 @@ def main() -> int:
         )
         results.append({"bytes": size, "status": response.status_code, "message": message})
         print(json.dumps(results[-1]))
-    ok = results[0]["status"] == 201 and results[1]["status"] == 413
+    ok = [r["status"] for r in results] == [201, 201, 413]
     print("RESULT", "ok" if ok else "UNEXPECTED")
     return 0 if ok else 1
 

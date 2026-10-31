@@ -35,8 +35,108 @@ just enough to get within it - without the floor (``CeilingTrim.floor_relaxed``)
 
 from __future__ import annotations
 
+import re
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Final
+
+from edutoon.domain.narration_support import split_sentences
+
+# How long text takes to say is counted in *speech units*, a quarter of an ordinary letter each:
+# measured on 2026-10-30 against 479 passages of 14 scripts narrated by the production voice
+# (``tests/data/measured_narration_2026-10-30.json``), a letter of an all-capital abbreviation
+# ("NLP", "APIs") is spelled out and takes about 3.3 letters' time, a digit ("50/30/20", "2024") is
+# read as a number word and takes about 4.8, and a space or punctuation mark about a quarter. Plain
+# characters a second varied 13.9-16.3 between scripts (technical against plain wording); these
+# weights bring every one of the 14 scripts within 5% of one rate.
+LETTER_UNITS: Final = 4
+ABBREVIATION_LETTER_UNITS: Final = 13
+DIGIT_UNITS: Final = 19
+OTHER_UNITS: Final = 1
+
+CAUTIOUS_MS_PER_10_UNITS: Final = 205
+"""The slow speaking rate the ceiling is checked at (20.5 ms a unit, pauses counted separately):
+every one of the 14 measured scripts took at most 1/1.038 of what it gives. It replaced a flat 12
+characters a second, which gave 1.15-1.32 times the real narration - a 600 s target held about 100 s
+of its 10 minutes back (the 46-page "law buddy" report: 567 s estimated, 492 s narrated). It bounds
+whole scripts, not single passages: a short passage can run up to a third longer than its
+rate predicts."""
+
+QUICK_MS_PER_10_UNITS: Final = 168
+"""The quick speaking rate a topic's minimum is judged at (16.8 ms a unit): no measured topic of
+15 s or more took less than this gives, so a topic counted as having its minimum of narration
+really has it. Measured on 2026-10-30, a topic counted at the slow rate as reaching 23 s narrated
+in 19.9-22.2 s."""
+
+_SPACE = re.compile(r"\s+")
+_LETTER = re.compile(r"[A-Za-z]")
+_DIGIT = re.compile(r"\d")
+_ABBREVIATION = re.compile(r"\b[A-Z]{2,}s?\b")
+
+
+def speech_units(text: str) -> int:
+    """How much speaking ``text`` takes, in quarter-letters (see :data:`LETTER_UNITS`)."""
+    text = _SPACE.sub(" ", text).strip()
+    abbreviation = sum(len(match) for match in _ABBREVIATION.findall(text))
+    digits = len(_DIGIT.findall(text))
+    letters = len(_LETTER.findall(text)) - abbreviation
+    other = len(text) - letters - abbreviation - digits
+    return (
+        letters * LETTER_UNITS
+        + abbreviation * ABBREVIATION_LETTER_UNITS
+        + digits * DIGIT_UNITS
+        + other * OTHER_UNITS
+    )
+
+
+def _spoken_ms(
+    text: str,
+    ms_per_10_units: int,
+    sentence_pause_ms: int,
+    end_pause_ms: int,
+    voice_pace_percent: int = 100,
+) -> int:
+    sentences = max(1, len(split_sentences(text)))
+    speech = -(-speech_units(text) * ms_per_10_units * voice_pace_percent // 1000)
+    return speech + (sentences - 1) * sentence_pause_ms + end_pause_ms
+
+
+def spoken_ms_upper_bound(
+    text: str, *, sentence_pause_ms: int, end_pause_ms: int, voice_pace_percent: int = 100
+) -> int:
+    """A cautious estimate of how long ``text`` takes to narrate - at
+    :data:`CAUTIOUS_MS_PER_10_UNITS`, plus the silences the narration inserts between its sentences
+    and after it. Summed over a script, at least what it really takes. ``voice_pace_percent``: how
+    much slower than the calibration voice the narrating voice speaks
+    (``domain.tts_voice.voice_pace_percent``)."""
+    if voice_pace_percent < 100:
+        raise ValueError("voice_pace_percent must be at least 100.")
+    return _spoken_ms(
+        text, CAUTIOUS_MS_PER_10_UNITS, sentence_pause_ms, end_pause_ms, voice_pace_percent
+    )
+
+
+def spoken_ms_lower_bound(text: str, *, sentence_pause_ms: int, end_pause_ms: int) -> int:
+    """A quick estimate of how long ``text`` takes to narrate (:data:`QUICK_MS_PER_10_UNITS`, with
+    the same pauses). Summed over a topic, at most what it really takes."""
+    return _spoken_ms(text, QUICK_MS_PER_10_UNITS, sentence_pause_ms, end_pause_ms)
+
+
+def pace_percent(
+    texts: Sequence[str], *, words_per_minute: int, voice_pace_percent: int = 100
+) -> int:
+    """How much longer ``texts`` take at :data:`CAUTIOUS_MS_PER_10_UNITS` than by words, as a
+    whole percentage, at least 100 - before a script exists, the verified claims' wording predicts
+    its narration's: technical wording (abbreviations, product names, figures) takes longer than
+    its word count suggests."""
+    units = sum(speech_units(text) for text in texts)
+    words = sum(len(text.split()) for text in texts)
+    if words == 0:
+        return 100
+    # (units * ms per unit) / (words / wpm * 60,000), rounded up, in integer arithmetic.
+    numerator = units * CAUTIOUS_MS_PER_10_UNITS * voice_pace_percent * words_per_minute
+    denominator = 10 * words * 60_000
+    return max(100, -(-numerator // denominator))
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +155,10 @@ class PassageCost:
     """How this passage's time counts for each topic, as shares that add up to 1 - the way the
     coverage report counts it (by the claims it cites, or wholly for the topic it is filed under
     when it cites none). Empty: shared equally between ``explains``."""
+    floor_duration_ms: int | None = None
+    """The time counted towards a topic's floor (``topic_floor_ms``) - the quick estimate
+    (:func:`spoken_ms_lower_bound`), so a topic kept at the floor really has it. ``None``: the
+    passage's ``duration_ms``."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +177,10 @@ def _shares(passage: PassageCost) -> dict[Hashable, float]:
     if not passage.explains:
         return {}
     return {topic: 1 / len(passage.explains) for topic in passage.explains}
+
+
+def _floor_ms(passage: PassageCost) -> int:
+    return passage.duration_ms if passage.floor_duration_ms is None else passage.floor_duration_ms
 
 
 def trim_to_ceiling(
@@ -99,7 +207,7 @@ def trim_to_ceiling(
         for topic in p.defines:
             defined_by[topic] = defined_by.get(topic, 0) + 1
         for topic, fraction in share.items():
-            topic_time[topic] = topic_time.get(topic, 0.0) + fraction * p.duration_ms
+            topic_time[topic] = topic_time.get(topic, 0.0) + fraction * _floor_ms(p)
     last = len(passages) - 1
 
     def section_time() -> Mapping[Hashable, int]:
@@ -123,7 +231,7 @@ def trim_to_ceiling(
                 if any(defined_by.get(topic, 0) <= 1 for topic in p.defines):
                     continue
                 if keep_floor and any(
-                    topic_time[topic] - fraction * p.duration_ms < topic_floor_ms
+                    topic_time[topic] - fraction * _floor_ms(p) < topic_floor_ms
                     for topic, fraction in shares[i].items()
                 ):
                     continue
@@ -141,7 +249,7 @@ def trim_to_ceiling(
             for topic in passages[victim].defines:
                 defined_by[topic] -= 1
             for topic, fraction in shares[victim].items():
-                topic_time[topic] -= fraction * passages[victim].duration_ms
+                topic_time[topic] -= fraction * _floor_ms(passages[victim])
         return count
 
     relaxed = False

@@ -1635,9 +1635,18 @@ async function route(req: IncomingMessage, res: ServerResponse) {
               rendered: false,
               reasons: coverage === 'missing' ? ['Nothing in the script is about this topic.'] : [],
               off_topic_segment_indexes: [],
+              below_minimum: false,
             };
           });
-        const counts = { full: 0, concise: 0, insufficient: 0, missing: 0, excluded: 0 };
+        const counts = {
+          full: 0,
+          concise: 0,
+          insufficient: 0,
+          missing: 0,
+          excluded: 0,
+          omitted: 0,
+          no_evidence: 0,
+        };
         for (const row of rows) counts[row.coverage as keyof typeof counts] += 1;
         return send(res, 200, {
           script_id: sc.id,
@@ -1650,6 +1659,8 @@ async function route(req: IncomingMessage, res: ServerResponse) {
           output_duration_ms: null,
           grouped_sections: false,
           concise_coverage: false,
+          min_topic_ms: 0,
+          below_minimum_count: 0,
           coverage_repairs: [],
           inventory_source: {
             windows: 1,

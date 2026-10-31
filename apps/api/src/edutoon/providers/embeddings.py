@@ -155,6 +155,7 @@ def embeddings_from_settings(settings: Settings) -> Embeddings:
                 base_url=settings.OLLAMA_BASE_URL,
                 timeout_seconds=settings.OLLAMA_TIMEOUT_SECONDS,
                 num_ctx=max(2048, settings.EMBEDDING_MAX_INPUT_TOKENS),
+                on_cpu=settings.OLLAMA_EMBED_ON_CPU,
             ),
             model=settings.EMBEDDING_MODEL,
             limits=embedding_limits_from_settings(settings),

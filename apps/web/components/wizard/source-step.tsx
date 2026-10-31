@@ -1,7 +1,7 @@
 'use client';
 
 import { FilePlus2, FileText, Presentation, Tags, TriangleAlert } from 'lucide-react';
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Field, Input, Textarea } from '@/components/ui/field';
@@ -16,6 +16,7 @@ import {
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
   MIN_TEXT_CHARS,
+  readPdfPageCount,
   suggestTitle,
   usesDeck,
   usesGeneralKnowledge,
@@ -62,7 +63,8 @@ const MODES: readonly {
   {
     value: 'both',
     title: 'PDF + Keywords → Video',
-    description: 'Upload a PDF and add keywords - a focused video on those topics, checked against the PDF.',
+    description:
+      'Upload a PDF and add keywords - a focused video on those topics, checked against the PDF.',
     icon: FilePlus2,
   },
   {
@@ -83,6 +85,7 @@ export function SourceStep({
   onKeywordDraftChange,
 }: SourceStepProps) {
   const name = useId();
+  const chosenFile = useRef<File | null>(null);
 
   return (
     <div className="space-y-6">
@@ -182,12 +185,20 @@ export function SourceStep({
                     error={errors.file}
                     disabled={disabled}
                     onChange={(file) => {
+                      chosenFile.current = file;
                       onChange({
                         file,
+                        filePages: null,
                         ...(file && !titleTouched && values.title.trim() === ''
                           ? { title: suggestTitle(file.name) }
                           : {}),
                       });
+                      if (file && fileKindOf(values.mode) === 'pdf') {
+                        void readPdfPageCount(file).then((filePages) => {
+                          // Only for the file still chosen: a later choice replaces this count.
+                          if (chosenFile.current === file) onChange({ filePages });
+                        });
+                      }
                     }}
                   />
                 </section>
@@ -238,9 +249,9 @@ export function SourceStep({
                       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                       <p>
                         With no document, the lesson is explained from the AI&apos;s general
-                        knowledge. Its statements are labelled as not checked against a source,
-                        the video says so in its first sentence, and figures or names no
-                        statement contains are still never added. Check it before you share it.
+                        knowledge. Its statements are labelled as not checked against a source, the
+                        video says so in its first sentence, and figures or names no statement
+                        contains are still never added. Check it before you share it.
                       </p>
                     </div>
                   ) : (

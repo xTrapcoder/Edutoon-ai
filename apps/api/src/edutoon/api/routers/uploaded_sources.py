@@ -157,6 +157,9 @@ async def upload_source(
         _raise_validation_error(
             "file", f"File does not look like {_KIND_LABEL[declared_kind]}.", "value_error"
         )
+    if declared_kind == "pdf":
+        # Independent of the size limit: counted from the PDF itself, before it is stored.
+        uploaded_sources_service.ensure_within_page_limit(content, max_pages=settings.MAX_PDF_PAGES)
 
     async def _execute() -> tuple[int, Any]:
         source = await uploaded_sources_service.upload_source(

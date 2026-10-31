@@ -6259,6 +6259,14 @@
           "excluded": {
             "type": "integer",
             "title": "Excluded"
+          },
+          "omitted": {
+            "type": "integer",
+            "title": "Omitted"
+          },
+          "no_evidence": {
+            "type": "integer",
+            "title": "No Evidence"
           }
         },
         "type": "object",
@@ -6267,7 +6275,9 @@
           "concise",
           "insufficient",
           "missing",
-          "excluded"
+          "excluded",
+          "omitted",
+          "no_evidence"
         ],
         "title": "CoverageCountsResponse"
       },
@@ -8619,6 +8629,14 @@
             "type": "boolean",
             "title": "Concise Coverage"
           },
+          "min_topic_ms": {
+            "type": "integer",
+            "title": "Min Topic Ms"
+          },
+          "below_minimum_count": {
+            "type": "integer",
+            "title": "Below Minimum Count"
+          },
           "coverage_repairs": {
             "items": {
               "$ref": "#/components/schemas/CoverageRepairResponse"
@@ -8663,6 +8681,8 @@
           "output_duration_ms",
           "grouped_sections",
           "concise_coverage",
+          "min_topic_ms",
+          "below_minimum_count",
           "coverage_repairs",
           "inventory_source",
           "topics",
@@ -9364,7 +9384,9 @@
               "concise",
               "insufficient",
               "missing",
-              "excluded"
+              "excluded",
+              "omitted",
+              "no_evidence"
             ],
             "title": "Coverage"
           },
@@ -9416,6 +9438,10 @@
             },
             "type": "array",
             "title": "Off Topic Segment Indexes"
+          },
+          "below_minimum": {
+            "type": "boolean",
+            "title": "Below Minimum"
           }
         },
         "type": "object",
@@ -9434,7 +9460,8 @@
           "scene_count",
           "rendered",
           "reasons",
-          "off_topic_segment_indexes"
+          "off_topic_segment_indexes",
+          "below_minimum"
         ],
         "title": "TopicCoverageResponse",
         "description": "One inventoried topic and what the lesson did with it (``domain.topic_coverage``)."

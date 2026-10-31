@@ -80,7 +80,7 @@ owner scoped, and a resource the caller doesn't own is a 404, never a 403.
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -99,7 +99,13 @@ from edutoon.core.errors import (
 )
 from edutoon.core.pagination import DEFAULT_PAGE_SIZE, Page
 from edutoon.domain import general_knowledge as general_knowledge_domain
-from edutoon.domain.claim_dedupe import ClaimRef, TopicClaims, dedupe_claims_across_topics
+from edutoon.domain.claim_dedupe import (
+    ClaimRef,
+    TopicClaims,
+    dedupe_claims_across_topics,
+    same_fact,
+)
+from edutoon.domain.claim_dedupe import content_words as fact_words
 from edutoon.domain.evidence_sufficiency import (
     EvidenceAssessment,
     assess_evidence,
@@ -116,7 +122,13 @@ from edutoon.domain.narration_support import (
     without_unnamed_examples,
 )
 from edutoon.domain.script import ScriptDraft, ScriptSegmentDraft
-from edutoon.domain.script_ceiling import PassageCost, trim_to_ceiling
+from edutoon.domain.script_ceiling import (
+    PassageCost,
+    pace_percent,
+    spoken_ms_lower_bound,
+    spoken_ms_upper_bound,
+    trim_to_ceiling,
+)
 from edutoon.domain.script_closing import closing_text, has_closing
 from edutoon.domain.script_duration import (
     decide_length_correction,
@@ -139,7 +151,10 @@ from edutoon.domain.section_plan import SectionPlan, plan_sections, round_robin_
 from edutoon.domain.storyboard_provenance import content_words, unsupported_tokens
 from edutoon.domain.topic_alignment import AlignmentSegment, off_topic_segments, topic_names
 from edutoon.domain.topic_coverage import MEANINGFUL_MIN_MS, is_definition
+from edutoon.domain.topic_floor import FloorClaim, plan_top_ups
+from edutoon.domain.topic_selection import TopicCandidate, select_topics
 from edutoon.domain.topic_tree import accepted_topics
+from edutoon.domain.tts_voice import select_voice, voice_pace_percent
 from edutoon.providers.llm import (
     LLM,
     Claim,
@@ -324,6 +339,17 @@ async def enqueue_script_generation(
         supported_counts.append(len(supported))
         if not supported:
             missing_evidence.append(topic.title)
+    # With topic selection on, an accepted topic nothing verified supports is left out of the
+    # lesson and reported as having no evidence (coverage class ``no_evidence``) - never taught from
+    # nothing, never silently dropped. The script is refused only when no topic has evidence.
+    no_evidence_ids: list[UUID] = []
+    if missing_evidence and settings.TOPIC_SELECTION_ENABLED and any(supported_counts):
+        no_evidence_ids = [
+            topic.id for topic, count in zip(eligible, supported_counts, strict=True) if not count
+        ]
+        eligible = [topic for topic, count in zip(eligible, supported_counts, strict=True) if count]
+        supported_counts = [count for count in supported_counts if count]
+        missing_evidence = []
     if missing_evidence:
         names = ", ".join(f"'{title}'" for title in missing_evidence)
         raise ValidationError(
@@ -381,6 +407,7 @@ async def enqueue_script_generation(
             "script_id": str(script.id),
             "project_id": str(project_id),
             "topic_ids": [str(topic.id) for topic in eligible],
+            "no_evidence_topic_ids": [str(topic_id) for topic_id in no_evidence_ids],
         },
         idempotency_key=idempotency_key,
     )
@@ -424,6 +451,10 @@ TOPIC_FLOOR_MARGIN_PERCENT = 15
 keeps every topic's *estimated* narration: measured on 2026-10-29, the real narration of a fitted
 two-minute lesson was 7% shorter than its estimate (106.8 s for 115.1 s), so a topic estimated at
 exactly 5 s would be heard for less."""
+
+SELECTION_OVERHEAD_MS = 10_000
+"""Time kept aside from the target for the lesson's opening and fixed closing when deciding how
+many topics fit (twice that with the spoken general-knowledge notice)."""
 
 TOPIC_FLOOR_MS = MEANINGFUL_MIN_MS * (100 + TOPIC_FLOOR_MARGIN_PERCENT) // 100
 """The estimated narration every topic is planned for (``domain.section_plan``: a shared section
@@ -632,6 +663,19 @@ class _SectionUnit:
         return f"{', '.join(titles[:-1])} and {titles[-1]}"
 
 
+def _parse_uuid_list(value: object) -> list[UUID]:
+    """UUIDs from a job payload list; anything unreadable is skipped (an older job has none)."""
+    if not isinstance(value, list):
+        return []
+    parsed: list[UUID] = []
+    for item in value:
+        try:
+            parsed.append(UUID(str(item)))
+        except ValueError:
+            continue
+    return parsed
+
+
 def _parse_topic_ids(payload: dict[str, Any]) -> list[UUID]:
     raw = payload.get("topic_ids")
     if not isinstance(raw, list) or not raw:
@@ -748,6 +792,130 @@ def _repair_segment(
         connective=False,
         topic_id=member.id,
     )
+
+
+def _narrating_voice_pace(language: str, settings: Settings) -> int:
+    """How much slower than the calibration voice the voice that narrates ``language`` speaks."""
+    selection = select_voice(
+        language,  # type: ignore[arg-type]  # validated to Language by ck_projects_language
+        en_gb_voice_model=settings.PIPER_VOICE_EN_GB,
+        en_in_voice_model=settings.PIPER_VOICE_EN_IN,
+        en_in_is_temporary_substitute=settings.PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE,
+    )
+    return voice_pace_percent(selection.voice_model)
+
+
+def _topped_up_to_floor(
+    segments: list[ScriptSegmentDraft],
+    units: Sequence[_SectionUnit],
+    settings: Settings,
+    extracted: Mapping[UUID, Sequence[Claim]] | None = None,
+) -> tuple[list[ScriptSegmentDraft], list[dict[str, object]]]:
+    """``segments`` with every single-topic section under ``MIN_TOPIC_EXPLANATION_MS`` given its own
+    unnarrated verified claims, each read out as it stands right after the topic's last passage, up
+    to the minimum (``domain.topic_floor``); and what was done for each topic under it. Time is the
+    quick estimate (``domain.script_ceiling.spoken_ms_lower_bound``), so a topic counted as having
+    its minimum really has it once narrated - measured on 2026-10-30, four topics counted at the
+    cautious ceiling estimate as reaching 23 s narrated in 19.9-22.2 s. Shared sections keep their
+    own rule (``_uncovered_members``).
+
+    ``extracted`` is every topic's own claims as they were extracted and verified for it, before
+    ``domain.claim_dedupe`` placed each fact under the topic it fits best. A topic's own claim that
+    was placed elsewhere and is narrated nowhere is still the topic's evidence, and is read out
+    after the claims it was given - unless it repeats a fact the script already narrates.
+    Regression (2026-10-30, "law buddy" v4): "Development Environment Setup" was given 3 of its 8
+    verified claims, narrated all 3 in 17.1 s, and was reported short while its Postman, Docker
+    and Vercel claims were narrated nowhere."""
+
+    def spoken(segment: ScriptSegmentDraft) -> int:
+        return spoken_ms_lower_bound(
+            segment.narration_text,
+            sentence_pause_ms=settings.PIPER_SENTENCE_PAUSE_MS,
+            end_pause_ms=settings.PIPER_SEGMENT_END_PAUSE_MS,
+        )
+
+    topics: dict[UUID, ProjectTopicRecord] = {}
+    claims_of: dict[UUID, dict[str, Claim]] = {}
+    for unit in units:
+        if unit.grouped:
+            continue
+        topics.setdefault(unit.topic.id, unit.topic)
+        for claim in unit.claims:
+            claims_of.setdefault(unit.topic.id, {}).setdefault(str(claim.id), claim)
+    narrated = {str(claim_id) for segment in segments for claim_id in segment.claim_ids}
+    text_of = {
+        str(claim.id): claim.text
+        for claims in [*(unit.claims for unit in units), *(extracted or {}).values()]
+        for claim in claims
+    }
+    spoken_ms: dict[UUID, int] = {}
+    last_index: dict[UUID, int] = {}
+    for index, segment in enumerate(segments):
+        if segment.topic_id in topics:
+            spoken_ms[segment.topic_id] = spoken_ms.get(segment.topic_id, 0) + spoken(segment)
+            last_index[segment.topic_id] = index
+    # A claim is offered to one topic only: the topic it was given keeps it while that topic is
+    # itself short; otherwise it may go back to the topic it was extracted for.
+    floor_ms = settings.MIN_TOPIC_EXPLANATION_MS
+    given_to = {claim_id: topic_id for topic_id, claims in claims_of.items() for claim_id in claims}
+    narrated_words = [fact_words(text_of[c]) for c in narrated if c in text_of]
+    for topic_id in topics:
+        for claim in (extracted or {}).get(topic_id, ()):
+            claim_id = str(claim.id)
+            holder = given_to.get(claim_id)
+            if holder == topic_id or claim_id in narrated:
+                continue
+            if holder is not None and spoken_ms.get(holder, 0) < floor_ms:
+                continue
+            words = fact_words(claim.text)
+            if any(same_fact(words, other) for other in narrated_words):
+                continue
+            if holder is not None:
+                del claims_of[holder][claim_id]
+            given_to[claim_id] = topic_id
+            claims_of.setdefault(topic_id, {})[claim_id] = claim
+    passages: dict[str, ScriptSegmentDraft] = {}
+    unused: dict[UUID, list[FloorClaim]] = {}
+    for topic_id, claims in claims_of.items():
+        for claim_id, claim in claims.items():
+            if claim_id in narrated:
+                continue
+            passages[claim_id] = _repair_segment(topics[topic_id], claim, settings)
+            unused.setdefault(topic_id, []).append(
+                FloorClaim(claim_id, spoken(passages[claim_id]), defines=is_definition(claim.text))
+            )
+    # Only a topic that has a passage of its own can be added to in place.
+    order = [topic_id for topic_id in topics if topic_id in last_index]
+    plans = plan_top_ups(order, spoken_ms, unused, floor_ms=settings.MIN_TOPIC_EXPLANATION_MS)
+
+    added_after: dict[int, list[ScriptSegmentDraft]] = {}
+    report: list[dict[str, object]] = []
+    for plan in plans:
+        topic_id = UUID(str(plan.topic_id))
+        added_after[last_index[topic_id]] = [passages[c] for c in plan.claim_ids]
+        report.append(
+            {
+                "topic": topics[topic_id].title,
+                "before_ms": plan.before_ms,
+                "after_ms": plan.after_ms,
+                "claims_added": len(plan.claim_ids),
+                "definition_added": any(
+                    is_definition(passages[c].narration_text) for c in plan.claim_ids
+                ),
+                "met": plan.met,
+            }
+        )
+        log.info(
+            "scripts.topic_topped_up_to_floor",
+            topic=topics[topic_id].title,
+            added=len(plan.claim_ids),
+            met=plan.met,
+        )
+    topped: list[ScriptSegmentDraft] = []
+    for index, segment in enumerate(segments):
+        topped.append(segment)
+        topped.extend(added_after.get(index, ()))
+    return topped, report
 
 
 def _next_topic_title(units: Sequence[_SectionUnit], index: int) -> str | None:
@@ -1527,6 +1695,65 @@ async def _generate_and_attach(
             )
         claims_by_topic[topic.id] = supported
 
+    # Every topic in the lesson gets enough narration for a real explanation; when the accepted
+    # topics cannot all have it within the target, the lesson explains those that fit and reports
+    # the rest as omitted - never squeezed in, never dropped silently (domain.topic_selection).
+    no_evidence_ids = [
+        topic_id
+        for topic_id in _parse_uuid_list(payload.get("no_evidence_topic_ids"))
+        if topic_id in topics_by_id
+    ]
+    accepted_count = len(topics) + len(no_evidence_ids)
+    ceiling_ms = settings.MAX_RENDER_DURATION_MS * (100 - SCRIPT_CEILING_HEADROOM_PERCENT) // 100
+    selection = None
+    pace = 100
+    if settings.TOPIC_SELECTION_ENABLED:
+        overhead_ms = SELECTION_OVERHEAD_MS * (2 if general_knowledge else 1)
+        # Technical wording is spoken more slowly than its word count suggests; the claims predict
+        # by how much, so the topics kept also fit the ceiling at the cautious pace it is checked.
+        pace = pace_percent(
+            [claim.claim_text for claims in claims_by_topic.values() for claim in claims],
+            words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
+            voice_pace_percent=_narrating_voice_pace(project.language, settings),
+        )
+        selection = select_topics(
+            [
+                TopicCandidate(
+                    topic_id=topic.id,
+                    title=topic.title,
+                    user_typed=topic.origin == "user",
+                    claim_count=len(claims_by_topic[topic.id]),
+                    depth=topic.depth,
+                    # A topic whose claims take less than the minimum to say is not given time
+                    # nothing could fill (domain.topic_selection).
+                    evidence_ms=sum(
+                        round(
+                            len(claim.claim_text.split())
+                            / settings.SCRIPT_WORDS_PER_MINUTE
+                            * 60_000
+                        )
+                        for claim in claims_by_topic[topic.id]
+                    ),
+                )
+                for topic in topics
+            ],
+            target_ms=project.target_duration_ms,
+            min_topic_ms=settings.MIN_TOPIC_EXPLANATION_MS,
+            overhead_ms=overhead_ms,
+            max_topics=settings.MAX_SCRIPT_SECTIONS,
+            ceiling_ms=ceiling_ms,
+            pace_percent=pace,
+        )
+        kept = set(selection.selected)
+        topics = [topic for topic in topics if topic.id in kept]
+        claims_by_topic = {t: c for t, c in claims_by_topic.items() if t in kept}
+        if selection.omitted:
+            log.info(
+                "scripts.topics_selected",
+                selected=len(selection.selected),
+                omitted=len(selection.omitted),
+            )
+
     # Neighbouring topics often hold the same fact (their claims come from the same passages): say
     # each once, under the topic it fits best, or the lesson repeats itself (domain.claim_dedupe).
     deduped = dedupe_claims_across_topics(
@@ -1548,6 +1775,7 @@ async def _generate_and_attach(
         claim.id: claim for claims in claims_by_topic.values() for claim in claims
     }
     claims_before = sum(len(claims) for claims in claims_by_topic.values())
+    extracted_by_topic = {topic_id: list(claims) for topic_id, claims in claims_by_topic.items()}
     for topic in topics:
         claims_by_topic[topic.id] = [record_by_id[claim.id] for claim in deduped[topic.id]]
     claims_deduplicated = claims_before - sum(len(claims) for claims in claims_by_topic.values())
@@ -1726,6 +1954,17 @@ async def _generate_and_attach(
     segments, openers_removed = drop_repeated_openers(
         segments, words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE
     )
+    # Every selected topic was planned at MIN_TOPIC_EXPLANATION_MS; the support check may since have
+    # taken it under that. It is given back its own unnarrated verified claims, read out as they
+    # stand, up to the minimum - never padded (domain.topic_floor).
+    floor_top_ups: list[dict[str, object]] = []
+    if settings.TOPIC_SELECTION_ENABLED and settings.SCRIPT_TOP_UP_TO_FLOOR:
+        segments, floor_top_ups = _topped_up_to_floor(
+            segments,
+            units,
+            settings,
+            {topic_id: _as_claims(claims) for topic_id, claims in extracted_by_topic.items()},
+        )
     estimated_total = sum(segment.estimated_duration_ms for segment in segments)
 
     await _report_progress(
@@ -1751,7 +1990,6 @@ async def _generate_and_attach(
     # same way, a script well over its *target* is brought back to it: the writer does not count
     # words, and a section is longer than the planned floor (2026-10-28: 172 s for a 2-minute,
     # 15-topic lesson). Depth is left out, never a topic.
-    ceiling_ms = settings.MAX_RENDER_DURATION_MS * (100 - SCRIPT_CEILING_HEADROOM_PERCENT) // 100
     topic_of_claim = {
         str(claim.id): topic_id for topic_id, claims in claims_by_topic.items() for claim in claims
     }
@@ -1773,6 +2011,32 @@ async def _generate_and_attach(
             counts[owner] = counts.get(owner, 0) + 1
         return tuple((owner, count / len(owners)) for owner, count in counts.items())
 
+    # The voice that will narrate this script: a slower one than the calibration voice gets a
+    # proportionally longer estimate (domain.tts_voice.voice_pace_percent).
+    voice_pace = _narrating_voice_pace(project.language, settings)
+
+    def _cautious_ms(segment: ScriptSegmentDraft) -> int:
+        """The longer of the words-per-minute estimate and the character-based one: each runs
+        short for some text (technical names; very short words)."""
+        return max(
+            segment.estimated_duration_ms,
+            spoken_ms_upper_bound(
+                segment.narration_text,
+                sentence_pause_ms=settings.PIPER_SENTENCE_PAUSE_MS,
+                end_pause_ms=settings.PIPER_SEGMENT_END_PAUSE_MS,
+                voice_pace_percent=voice_pace,
+            ),
+        )
+
+    def _quick_ms(segment: ScriptSegmentDraft) -> int:
+        """What a passage counts towards its topic's minimum: the quick estimate, so a topic kept
+        at the minimum really has it once narrated."""
+        return spoken_ms_lower_bound(
+            segment.narration_text,
+            sentence_pause_ms=settings.PIPER_SENTENCE_PAUSE_MS,
+            end_pause_ms=settings.PIPER_SEGMENT_END_PAUSE_MS,
+        )
+
     def _trimmed(
         current: list[ScriptSegmentDraft],
         limit_ms: int,
@@ -1780,6 +2044,7 @@ async def _generate_and_attach(
         *,
         topic_floor_ms: int = 0,
         relax_above_ms: int | None = None,
+        cautious: bool = False,
     ) -> tuple[list[ScriptSegmentDraft], list[dict[str, object]], bool]:
         trim = trim_to_ceiling(
             [
@@ -1789,7 +2054,9 @@ async def _generate_and_attach(
                         if segment.topic_id in section_of_topic
                         else segment.topic_id
                     ),
-                    duration_ms=segment.estimated_duration_ms,
+                    duration_ms=_cautious_ms(segment)
+                    if cautious
+                    else segment.estimated_duration_ms,
                     explains=frozenset(
                         topic_of_claim[claim_id]
                         for claim_id in segment.claim_ids
@@ -1803,6 +2070,7 @@ async def _generate_and_attach(
                     # The spoken general-knowledge notice is never cut.
                     removable=not (general_knowledge and position == 0),
                     time_shares=_time_shares(segment),
+                    floor_duration_ms=_quick_ms(segment) if cautious else None,
                 )
                 for position, segment in enumerate(current)
             ],
@@ -1830,16 +2098,34 @@ async def _generate_and_attach(
 
     ceiling_trims: list[dict[str, object]] = []
     estimated_total = sum(segment.estimated_duration_ms for segment in segments)
-    if estimated_total > ceiling_ms:
-        segments, ceiling_trims, _ = _trimmed(segments, ceiling_ms, "scripts.trimmed_to_ceiling")
+    # The ceiling is checked against a cautious, character-based estimate of the narration with its
+    # pauses (domain.script_ceiling.spoken_ms_upper_bound): a words-per-minute estimate runs short
+    # for technical text, and a script over the ceiling is only discovered at render otherwise.
+    # With topic selection, every kept topic keeps MIN_TOPIC_EXPLANATION_MS of that cautious time
+    # for as long as the ceiling allows (the selection made room for it).
+    cautious_total = sum(_cautious_ms(segment) for segment in segments)
+    ceiling_floor_relaxed = False
+    if cautious_total > ceiling_ms:
+        segments, ceiling_trims, ceiling_floor_relaxed = _trimmed(
+            segments,
+            ceiling_ms,
+            "scripts.trimmed_to_ceiling",
+            topic_floor_ms=settings.MIN_TOPIC_EXPLANATION_MS
+            if settings.TOPIC_SELECTION_ENABLED
+            else 0,
+            cautious=True,
+        )
         estimated_total = sum(segment.estimated_duration_ms for segment in segments)
+        cautious_total = sum(_cautious_ms(segment) for segment in segments)
 
     target_ms = project.target_duration_ms
     fit_limit_ms = round(target_ms * (1 + settings.SCRIPT_DURATION_TOLERANCE))
     before_fit_ms = estimated_total
     target_trims: list[dict[str, object]] = []
     fitted_within = estimated_total <= fit_limit_ms
-    topic_floor_ms = TOPIC_FLOOR_MS
+    topic_floor_ms = (
+        settings.MIN_TOPIC_EXPLANATION_MS if settings.TOPIC_SELECTION_ENABLED else TOPIC_FLOOR_MS
+    )
     floor_relaxed = False
     if settings.SCRIPT_FIT_TO_TARGET and not fitted_within:
         # Trimmed towards the target itself, whole passages only, keeping every topic's share at
@@ -1938,6 +2224,8 @@ async def _generate_and_attach(
         # whole passages taken out to stay within it (domain.script_ceiling).
         "ceiling_ms": ceiling_ms,
         "ceiling_trims": ceiling_trims,
+        # True when keeping within the ceiling took a topic below MIN_TOPIC_EXPLANATION_MS.
+        "ceiling_floor_relaxed": ceiling_floor_relaxed,
         # Passages left out to bring a script well over its target back to it (whole passages,
         # never a topic's last explanation or its definition), and whether that was enough: when
         # every topic is down to its last explanation the script stays longer than asked.
@@ -1955,7 +2243,10 @@ async def _generate_and_attach(
         },
         # False only when even one explanation per topic is longer than the ceiling: the renderer
         # will then refuse the video and say so - nothing is dropped to hide it.
-        "within_ceiling": validated.estimated_duration_ms <= ceiling_ms,
+        "within_ceiling": validated.estimated_duration_ms <= ceiling_ms
+        and cautious_total <= ceiling_ms,
+        # The cautious, character-based estimate the ceiling was checked against.
+        "cautious_duration_ms": cautious_total,
         # Claims left out because another topic holds the same fact (said once, where it fits).
         "claims_deduplicated": claims_deduplicated,
         # Supported claims not used because the passages they cite do not hold their wording and no
@@ -1963,6 +2254,9 @@ async def _generate_and_attach(
         "claims_left_out_unbacked": claims_left_out_unbacked,
         # Announcements ("Today, we will learn ...") taken out after the first one.
         "repeated_openers_removed": openers_removed,
+        # Topics the checks left under MIN_TOPIC_EXPLANATION_MS (cautious estimate), what each was
+        # given back from its own unnarrated verified claims, and whether that reached the minimum.
+        "floor_top_ups": floor_top_ups,
         # Whether the script was given its fixed closing because it did not end in one.
         "closing_added": closing_added,
         # Whether this script covers more topics than its target has standard-depth time for:
@@ -1979,6 +2273,26 @@ async def _generate_and_attach(
         # Whether every planned section has at least TOPIC_FLOOR_MS for each topic it covers (false
         # only when even that much per topic cannot fit the target).
         "planned_topic_floor_met": plan.topic_floor_met,
+        # Which accepted topics the lesson explains and which were omitted because they could not
+        # each have MIN_TOPIC_EXPLANATION_MS within the target - reported, never silent.
+        "topic_selection": (
+            {
+                "accepted": accepted_count,
+                "selected": len(selection.selected),
+                "omitted_topic_ids": [str(t) for t in selection.omitted],
+                "omitted": [topics_by_id[t].title for t in selection.omitted],
+                # Accepted, but nothing verified supports them: not taught (enqueue left them out).
+                "no_evidence_topic_ids": [str(t) for t in no_evidence_ids],
+                "no_evidence": [topics_by_id[t].title for t in no_evidence_ids],
+                "min_topic_ms": settings.MIN_TOPIC_EXPLANATION_MS,
+                "capacity": selection.capacity,
+                # How much slower than its words the claims' wording is expected to be spoken.
+                "pace_percent": pace,
+                "needed_for_all_ms": selection.needed_for_all_ms,
+            }
+            if selection is not None
+            else None
+        ),
         # The topics of every section that covers more than one, first topic first (its passages
         # are filed under it): what the coverage report checks a shared section's passages against.
         "sections": [

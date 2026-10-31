@@ -828,6 +828,59 @@ tolerance (`target_fit.floor_relaxed`). Planning gives a section shared by sever
 topic: the planner uses the largest number of sections whose minimums (`max(absolute floor, topics x floor)`) fit
 the target, and records `planned_topic_floor_met` (false only when even that cannot fit).
 
+**The minimum per topic after the checks (2026-10-30).** With topic selection every lesson topic is planned
+at `MIN_TOPIC_EXPLANATION_MS` (23 s), but the support check then removes every sentence no verified claim
+supports, which can leave a topic shorter. Regression: the 46-page "law buddy" report at 600 s (v2) - 31
+sentences removed, 8 of 18 topics measured 10.3-21.5 s, and the report still called two of them `full`.
+Two changes: (1) after the checks, a single-topic section under the minimum (judged at the *quick* estimate,
+below) is given its own **unnarrated verified claims, read out as they stand**, right after its last
+passage, only until the minimum is reached (`domain.topic_floor`, `SCRIPT_TOP_UP_TO_FLOOR`, on by default);
+the job records `floor_top_ups` (`before_ms`, `after_ms`, `claims_added`, `met`). A topic with no unused claim
+stays short - never padded. (2) the coverage report reads the script's own minimum (`topic_selection.min_topic_ms`)
+and a lesson topic narrated for less is never `full`, carries `below_minimum: true` and a reason ("all of its
+verified statements are narrated and the source says no more" or "its other statements could not be said in
+supported words"); `below_minimum_count` is on the report and the Script Studio card names it.
+
+**A topic's own claims placed elsewhere (2026-10-30, "law buddy" v4).** `domain.claim_dedupe` places each fact
+under the topic it fits best, so a topic can be written with only part of the claims extracted and verified for
+it. v4: "Development Environment Setup" was given 3 of its 8, narrated them in 17.1 s, and its Postman, Docker
+and Vercel claims were narrated nowhere - the top-up saw only the 3, found nothing and reported the topic short.
+The top-up (`_topped_up_to_floor`) now also offers a topic its own extracted claims that are narrated nowhere,
+after the claims it was given, unless one repeats a fact the script already says (`claim_dedupe.same_fact`).
+Each claim is offered to one topic only: the topic it was given keeps it while that topic is itself short.
+Nothing from another topic's own evidence is used; every added passage is the claim word for word.
+
+**How long narration takes, calibrated (2026-10-30; `domain.script_ceiling`).** The ceiling check used a flat 12
+characters a second, which came out 1.15-1.32 times the real narration of every script - a 600 s target held about
+100 s of its 10 minutes back ("law buddy" v3: 567 s estimated, 492 s narrated) - while a topic counted at it as
+reaching 23 s narrated in 19.9-22.2 s. Text is now counted in *speech units* (a quarter-letter each: a letter 4, a
+letter of an all-capital abbreviation 13 - "NLP" is spelled out - a digit 19, a space or punctuation mark 1),
+fitted to 479 passages of 14 scripts the production voice really narrated
+(`tests/data/measured_narration_2026-10-30.json`), plus the real pauses. Two rates: the **cautious** one (20.5 ms
+a unit) for the ceiling and for selection's pace - 1.04-1.14 times every measured script, never under it; the
+**quick** one (16.8 ms a unit) for a topic's minimum (the top-up, and the floor kept while trimming) - never
+over any measured topic of 15 s or more. Both hold only for the narration settings they were measured with (a
+test pins them); re-measure when the voice, its length scale or its pauses change. The 5 % ceiling headroom and
+the check of the probed MP4 against 600 s are unchanged.
+
+**Topics whose evidence is shorter than the minimum (2026-10-30).** Selection reserved 23 s for every topic even
+when its verified claims take 10 s to say, so a 423-word mutual-funds source at 180 s omitted 3 of 10 topics
+"to fit the length" and came out at 103.6 s. Each candidate now carries `evidence_ms` (its claims' words at
+`SCRIPT_WORDS_PER_MINUTE`) and costs `min(MIN_TOPIC_EXPLANATION_MS, evidence_ms)` against the target and, at the
+cautious pace, the ceiling; topics are taken in the same order of preference while they fit, and one that does
+not fit does not stop a later, cheaper one (`domain.topic_selection`). A thinly evidenced topic is then taught
+with all it has and reported below the minimum, rather than omitted while time is unused.
+
+**Topic selection (owner's rule, 2026-10-29; `TOPIC_SELECTION_ENABLED`, on by default).** Every topic in a lesson
+gets a real explanation - at least `MIN_TOPIC_EXPLANATION_MS` (23 s: the coverage report's 20 s "full" threshold
+plus 15 %) - within the chosen target, which is kept. When the accepted topics cannot all have it
+(`domain.topic_selection`), the lesson explains as many as fit: the user's own keyword topics first, then the
+topics with the most verified evidence, in reading order. The others are **omitted and reported**: the job's
+`topic_selection` (`selected`, `omitted`, `needed_for_all_ms`), coverage class `omitted`, and the script page
+("This lesson explains 4 of your 15 accepted topics ... to explain all of them, choose at least 6:05"). The fit
+then keeps every kept topic at that floor. `TOPIC_SELECTION_ENABLED=false` restores the earlier rule (every
+accepted topic, concisely or in shared sections).
+
 ## PowerPoint decks
 
 A project can be built from a `.pptx` deck (`source_type: "pptx"`). It runs the same stages as a PDF project
@@ -913,9 +966,34 @@ the narration's fingerprint (`providers.tts.engine_version`), so existing audio 
 `SCRIPT_WORDS_PER_MINUTE` is 135 to match, so a script sized for a target fills about that target once
 spoken. The WAVs measured are in `var/samples/` for a person to listen to - nobody has yet.
 
-**Indian English.** Still not genuine: Piper's catalogue has no `en_IN` voice, so `en-IN` narrates with
-`en_GB-cori-medium`, labelled a temporary substitute everywhere (`PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE`). The
-candidates and why none is adopted yet are in `docs/requirements-checklist-2026-10-27.md` (R7).
+**Indian English.** By default still not genuine: Piper's own catalogue has no `en_IN` voice, so `en-IN`
+narrates with `en_GB-cori-medium`, labelled a temporary substitute everywhere
+(`PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE`).
+
+**A genuine Indian-English option (2026-10-30, not the default).** `en_IN-navgurukul_spicor-medium` is
+`navgurukul-ai-labs/text-to-speech-en-IN-piper` on Hugging Face: public, ungated, a Piper 1.3.0 voice
+fine-tuned from LJSpeech on an Indian-English corpus, one speaker, 22,050 Hz, espeak `en-us` phonemes,
+63,516,050 bytes. It is pinned in `domain.tts_voice.KNOWN_VOICES` (accent, licence, source, SHA-256), and
+`scripts/download_piper_voices.py --voice en_IN-navgurukul_spicor-medium` refuses any other file. To use it,
+set `PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium` and `PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false`.
+Start-up refuses a label that disagrees with the voice, whether British labelled genuine or the Indian voice
+labelled a stand-in (`en_in_label_problem`). A missing voice file fails the narration with a clear error;
+nothing falls back to another voice. **Licence: AGPL-3.0**, not accepted by anyone yet (see
+`docs/master-checklist.md`), so it is not the default.
+
+Measured with the production length scale and pauses (`scripts/compare_voices.py`,
+`scripts/narrate_script_with_voice.py`):
+- It narrates whole scripts with no failed or empty passages, for example the 66-passage "law buddy"
+  script in 515.7 s, synthesised in 69 s.
+- Against `en_GB-cori-medium` it takes 1.032-1.106 times as long on five real scripts (plain wording is
+  slowed more). The 600 s estimate therefore scales by the narrating voice's
+  `KnownVoice.pace_percent` (111), via `services.scripts._narrating_voice_pace`; the bound then covers its
+  real narration by 1.08-1.12.
+- Whisper `base.en` transcribed a plain heart passage with 1.2 % word errors (British voice 0 %) and a
+  technical one with 15.9 % (British voice 9.8 %). Misheard: "AI", "NLP", "Tesseract.js" and "rupees".
+  Both voices say "50/30/20" as "fifty slash thirty slash twenty".
+- Whisper is trained mostly on US and UK speech, so this measures intelligibility, not accent. Only a
+  listener can confirm the accent; the A/B samples are in `var/samples/voice-ab-2026-10-30/`.
 
 
 Phase 8 turns an approved script into narrated audio with
@@ -1730,6 +1808,19 @@ chunks, and is not queued for indexing; a source's `failure_reason` (derived, no
 could not be read, was too long, or had no text. The whole file is still held in memory while it is
 stored and parsed (up to 50 MB): streaming it is future work.
 
+**50 pages, strictly (owner's decision, 2026-10-30).** `MAX_PDF_PAGES` is 50 and cannot be configured
+higher (a larger value is refused at start-up). The page count is read from the PDF's own page tree
+(`providers.pdf.count_pages`, no text extracted) *before the file is stored*; a PDF over the limit is a
+**422** with `details = {"reason": "too_many_pages", "page_count": N, "max_pages": 50}` and nothing is
+written - it is never truncated to its first 50 pages. The two limits are independent: a 51-page PDF of
+22 KB is refused for its pages, a 2-page PDF of 50 MB + 1 byte for its size (413). A file whose page tree
+cannot be read (corrupted, truncated, encrypted) is still stored and recorded as `failed` with "could
+not be read ... damaged or password-protected". The web app reads the page count from the chosen file's
+page tree as an early warning (`components/wizard/wizard-model.ts`, `pdfPageCount`) and says "up to 50
+pages and 50 MB"; the API decides. `scripts/check_page_limit.py` checks every case against a running QA
+API (verified 2026-10-30: 1, 10, 20, 49, 50 pages accepted; 51 refused and not stored; 50 MB + 1 byte
+refused; corrupted and encrypted recorded as failed; the 46-page "law buddy" report accepted).
+
 ### Keywords -> video (general knowledge) - reinstated 2026-10-27
 
 One of the three offered modes again (`KEYWORD_ONLY_PROJECTS_ENABLED`, on by default; it had been removed on
@@ -1814,6 +1905,11 @@ prompt, response check, id filter and domain rule runs unchanged:
   shows it). A wider one is an error. No migration.
 - Failures are `LocalModelError` (a kind and a status, never the server's text) with fixed messages;
   unreachable, timed-out and 5xx are retried by the one existing policy, a missing model is not.
+- **The embedding model runs on the CPU** (`OLLAMA_EMBED_ON_CPU`, default true: `num_gpu: 0`).
+  Measured 2026-10-29 on a 4 GB GPU: claim verification alternates one embedding and one judge call per
+  claim, and with both models on the GPU each evicted the other - 39 reloads of the 7B in a 39-judge-call
+  job, about 13 s of every 34 s claim (the log's `evicting` lines). Script and storyboard jobs make no
+  embedding calls and were unaffected. Only where the model runs changes, not its vectors.
 
 **Set up** (nothing here is automatic - install Ollama yourself):
 

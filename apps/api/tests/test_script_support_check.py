@@ -466,12 +466,19 @@ async def test_a_short_script_the_checks_left_alone_is_still_corrected(db_sessio
     assert job.result["support_check"]["removed_sentences"] == []
 
 
+@pytest.mark.parametrize(
+    ("top_up", "shortfall"), [(False, "writer_short"), (True, "evidence_limited")]
+)
 async def test_a_short_script_that_ignores_most_of_its_claims_is_still_corrected(
-    db_session, monkeypatch
+    db_session, monkeypatch, top_up: bool, shortfall: str
 ):
     """The evidence limit is real only when the script already draws on most of its claims. Here
-    the writer cited one of four, so a second pass (asking it to cover more) is still worth it."""
+    the writer cited one of four, so a second pass (asking it to cover more) is still worth it.
+
+    With the floor top-up (2026-10-30, ``domain.topic_floor``) the three claims the writer left out
+    are then read out as they stand, so what is still short is short for want of evidence."""
     monkeypatch.setenv("MAX_SCRIPT_CORRECTION_ATTEMPTS", "1")
+    monkeypatch.setenv("SCRIPT_TOP_UP_TO_FLOOR", str(top_up))
     get_settings.cache_clear()
     owner, project, [topic], claims_by_topic = await _project_with_topics(
         db_session,
@@ -500,9 +507,10 @@ async def test_a_short_script_that_ignores_most_of_its_claims_is_still_corrected
     assert job.status == "succeeded"
     assert section.await_count > 3  # a correction pass ran after the first pass's three calls
     assert job.result["correction_applied"] is True
-    # still short after the second pass, and three of the four claims were never used: not the
-    # evidence's doing, so the page can say a new version may be longer
-    assert job.result["shortfall_reason"] == "writer_short"
+    # Without the top-up: still short after the second pass, and three of the four claims never
+    # used - not the evidence's doing, so the page can say a new version may be longer.
+    assert job.result["shortfall_reason"] == shortfall
+    assert bool(job.result["floor_top_ups"]) is top_up
 
 
 async def test_a_rejection_only_for_leaving_something_out_gets_the_explicit_check(

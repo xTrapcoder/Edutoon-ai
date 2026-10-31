@@ -476,6 +476,31 @@ by whole passages (never a topic's last explanation or definition). Presenter pi
 not applied. Still blocked/unverified: Indian-English voice (gated model, 17 GB disk free), real Clerk browser
 checks, human listening/watching.
 
+**Final execution session (2026-10-29 evening; versioned checklist `docs/master-checklist.md`, uncommitted).**
+An accepted topic with no verified evidence no longer refuses the whole script: with
+`TOPIC_SELECTION_ENABLED` it is left out at enqueue (`payload.no_evidence_topic_ids`), named in the
+job's `topic_selection.no_evidence` and reported with the new coverage class `no_evidence`; the script
+is refused only when no topic has evidence. A project target over `MAX_RENDER_DURATION_MS` (10:00) is
+now refused on create and update (400, `details.reason = target_too_long`); older longer projects stay
+readable and editable. Local-model speed: claim verification swapped bge-m3 and the 7B on the 4 GB GPU
+every claim (≈ 13 of ≈ 34 s per claim); `OLLAMA_EMBED_ON_CPU` (default true) sends `num_gpu: 0` for
+embeddings. Claim extraction now commits each finished topic in the worker (`checkpoint`), so a
+stopped worker keeps them and a rerun skips them. After-fix timing still to be measured.
+
+**Owner's final decisions (2026-10-30; evidence in `docs/master-checklist.md`, uncommitted).** Exactly three
+selectable modes (PDF, keywords, PDF + keywords; OCR automatic, instructions optional in the PDF modes; pasted
+text and PowerPoint are not selectable). **One video per PDF, at most 600 s, never split.** A PDF is limited to
+**50 pages** (`MAX_PDF_PAGES`, capped at 50 in `core.config`; counted from the page tree *before storing* -
+422 `details.reason = too_many_pages`, never truncated) and **50 MB**, independently; the web app reads the page
+count as an early warning. The 23 s minimum per topic is now kept after the sentence check: a topic left short
+gets its own unnarrated verified claims read out as they stand, a defining claim first, never another topic's
+(`domain.topic_floor`, `SCRIPT_TOP_UP_TO_FLOOR`; job result `floor_top_ups`); one with nothing left stays short
+and the coverage report marks it `below_minimum` with the reason (never `full`). Topic selection charges a topic
+`min(23 s, evidence_ms)` so thinly evidenced topics are taught, not omitted while time is unused
+(`domain.topic_selection`). A genuine Indian-English voice is still **blocked** (no local en-IN voice installed;
+the only free local candidate found, AI4Bharat Indic-TTS `en`, needs ~3-4 GB with PyTorch and the disk has
+3.2 GB free); British English is never labelled Indian.
+
 **Phase 12 has not started and needs the owner's explicit approval.**
 
 ## Commands

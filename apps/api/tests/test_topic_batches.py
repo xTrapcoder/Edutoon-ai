@@ -238,3 +238,16 @@ def test_the_pieces_of_a_split_chunk_put_back_together_are_the_chunk():
         [SourcePassage(chunk_id="c0", text=text)], [], budget_chars=500, max_seeds_per_window=25
     )
     assert "".join(p.text for w in plan.windows for p in w.passages) == text
+
+
+def test_a_headings_own_acronym_does_not_make_it_a_different_topic():
+    """Regression (2026-10-29, fresh mutual-funds PDF + keywords): the user's keyword "Systematic
+    investment plan" and the document's heading "Systematic investment plan (SIP)" became two
+    topics, so the subject could be taught twice."""
+    from edutoon.domain.topic_batches import title_key
+
+    assert title_key("Systematic investment plan (SIP)") == title_key("Systematic investment plan")
+    assert title_key("Net asset value (NAV)") == title_key("Net Asset Value")
+    # Bracketed text that is not the heading's own acronym still tells topics apart.
+    assert title_key("Types of funds (equity)") != title_key("Types of funds")
+    assert title_key("Risk (SIP)") != title_key("Risk")

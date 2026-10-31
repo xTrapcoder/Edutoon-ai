@@ -11,17 +11,23 @@ before relying on that.
 
 ## What you can make
 
-Exactly **three modes** are offered (the owner's decision, 2026-10-27; the wizard shows one card for each):
+Exactly **three modes** are offered (the owner's decision, 2026-10-27, confirmed 2026-10-30; the wizard shows one card for each, and no other mode is selectable):
 
 | Mode | How | Notes |
 | --- | --- | --- |
-| **1. PDF -> video** | Upload a PDF (up to 50 MB) | Every claim is checked against the PDF. A scanned or photographed PDF works too: pages with no text layer are read on this machine by local OCR. Optional instructions (audience, tone, pages or chapter, focus; up to 2,000 characters) steer what is read and how it is taught - they never add a fact. |
+| **1. PDF -> video** | Upload a PDF (up to **50 pages and 50 MB**, each limit on its own) | Every claim is checked against the PDF. A scanned or photographed PDF works too: pages with no text layer are read on this machine by local OCR. Optional instructions (audience, tone, pages or chapter, focus; up to 2,000 characters) steer what is read and how it is taught - they never add a fact. |
 | **2. Keywords -> video** | Type the topics (up to 200) | There is no document to check against, so the lesson is the AI model's **general knowledge**: its statements are recorded as exactly that (never "supported"), the video says so in its first sentence, and every page labels it. The script may still only say what those statements say, and every sentence is still judged against them. |
-| **3. PDF + keywords -> video** | Upload a PDF and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword the PDF never mentions is reported as *not in your document* and left out, never taught as if the PDF said it. |
+| **3. PDF + keywords -> video** | Upload a PDF (same limits) and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword the PDF never mentions is reported as *not in your document* and left out, never taught as if the PDF said it. |
 
 Pasted text, the separate "PDF + instructions" and "scanned PDF" cards are no longer offered as modes of their
-own (OCR and instructions live inside the PDF modes). The API still accepts pasted-text projects, so ones made
-before 2026-10-27 keep working. A PowerPoint-deck project is dormant (`PPTX_PROJECTS_ENABLED=false`).
+own: OCR runs automatically on scanned pages and instructions are an optional field in both PDF modes. The API
+keeps accepting pasted-text projects (`source_type: text`) only so that ones made before 2026-10-27 keep working;
+the wizard never offers it. PowerPoint is not a selectable mode (`PPTX_PROJECTS_ENABLED=false`, dormant).
+
+**One video per PDF.** Each project makes exactly one video of at most 600 s; a PDF is never split into several
+videos. A PDF over 50 pages is refused at upload (never truncated). When the important topics cannot all be
+explained within 600 s, the lesson keeps those that fit and the coverage report names every topic left out and
+why - it never claims complete coverage it does not have.
 
 **Any number of topics.** The whole document is read for topics, part by part (no sampling), and a lesson may
 cover any number of accepted topics: up to `MAX_SCRIPT_SECTIONS` (60) each get their own section; beyond that,
@@ -71,8 +77,8 @@ set to *something* but a local backend never uses them. Useful switches:
 | `SCRIPT_FIXED_CLOSING` | `true` | A script that does not end in a closing gets a fixed one naming the topics it covered. |
 | `SCRIPT_FALLBACK_TO_CLAIMS` | `true` | A topic whose wording cannot be supported is read out as its verified claims instead of failing the script. |
 | `STORYBOARD_FALLBACK_TO_TEXT` | `true` | A segment whose scene text cannot be grounded gets one bullet scene made of its own narration instead of failing. |
-| `PPTX_PROJECTS_ENABLED` | `false` | PowerPoint-deck projects (dormant, not one of the five modes). |
-| `INSTRUCTIONS_ENABLED` | `true` | Free-text instructions (mode 4). Set `false` to refuse them. |
+| `PPTX_PROJECTS_ENABLED` | `false` | PowerPoint-deck projects (dormant, not one of the three modes). |
+| `INSTRUCTIONS_ENABLED` | `true` | Optional free-text instructions in the two PDF modes. Set `false` to refuse them. |
 
 Sign-in uses Clerk (`apps/web/.env.local`). **The normal app is three processes, and a video is only made if
 all three run** (`make dev` starts them together; `GET /health` shows `"worker": "offline"` when the worker is
@@ -123,7 +129,7 @@ Be exact about this when you demo it:
    can still miss an error or remove a fair sentence.
 4. **Nothing here is a human review.** Narration quality has not been listened to by a person.
 
-## Instructions (mode 4)
+## Instructions (in the PDF modes)
 
 Free text, up to 2,000 characters, kept on the project. Audience, tone, a page range or chapter and
 focus terms are understood by fixed rules and applied in code; definitions and simple examples are passed

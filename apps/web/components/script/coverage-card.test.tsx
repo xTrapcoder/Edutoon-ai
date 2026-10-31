@@ -26,6 +26,7 @@ function topic(overrides: Partial<TopicCoverage> = {}): TopicCoverage {
     rendered: true,
     reasons: [],
     off_topic_segment_indexes: [],
+    below_minimum: false,
     ...overrides,
   };
 }
@@ -36,12 +37,22 @@ function coverage(overrides: Partial<ScriptCoverage> = {}): ScriptCoverage {
     complete: false,
     inventory_count: 3,
     lesson_topic_count: 2,
-    counts: { full: 1, concise: 0, insufficient: 1, missing: 0, excluded: 1 },
+    counts: {
+      full: 1,
+      concise: 0,
+      insufficient: 1,
+      missing: 0,
+      excluded: 1,
+      omitted: 0,
+      no_evidence: 0,
+    },
     narration_ms: 30_000,
     rendered_output: true,
     output_duration_ms: 30_500,
     grouped_sections: true,
     concise_coverage: true,
+    min_topic_ms: 0,
+    below_minimum_count: 0,
     coverage_repairs: [{ topic: 'Return', claim: 'Return is gain over time.' }],
     inventory_source: {
       windows: 4,
@@ -107,7 +118,15 @@ describe('Topic coverage', () => {
   it('flags a heading whose passage explains another topic, and a concept named with the wrong claim', async () => {
     // Regression: "Taxation in PMS" narrated investors' goals under its heading (NISM workbook).
     const report = coverage({
-      counts: { full: 1, concise: 0, insufficient: 0, missing: 0, excluded: 1 },
+      counts: {
+        full: 1,
+        concise: 0,
+        insufficient: 0,
+        missing: 0,
+        excluded: 1,
+        omitted: 0,
+        no_evidence: 0,
+      },
       off_topic: [
         {
           segment_index: 42,
@@ -144,5 +163,78 @@ describe('Topic coverage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/Passage 40 names integration testing/)).toBeInTheDocument();
+  });
+
+  it('never calls a lesson with omitted topics fully covered', () => {
+    // Owner's rule (2026-10-29): topics left out to fit the length are reported, not hidden.
+    expect(
+      coverageHeadline(
+        coverage({
+          complete: true,
+          counts: {
+            full: 3,
+            concise: 1,
+            insufficient: 0,
+            missing: 0,
+            excluded: 0,
+            omitted: 9,
+            no_evidence: 0,
+          },
+        }),
+      ),
+    ).toEqual({
+      tone: 'warning',
+      title:
+        'Every topic in the lesson is explained; 9 accepted topics were left out to fit the length',
+    });
+  });
+
+  it('says when accepted topics have no verified evidence and are not taught', () => {
+    expect(
+      coverageHeadline(
+        coverage({
+          complete: true,
+          counts: {
+            full: 2,
+            concise: 0,
+            insufficient: 0,
+            missing: 0,
+            excluded: 0,
+            omitted: 0,
+            no_evidence: 1,
+          },
+        }),
+      ),
+    ).toEqual({
+      tone: 'warning',
+      title:
+        'Every topic in the lesson is explained; 1 accepted topic has no verified evidence and is not taught',
+    });
+  });
+});
+
+describe('a topic under the minimum per topic', () => {
+  it('is named in the headline and on its line, never passed off as fully explained', () => {
+    const report = coverage({
+      complete: true,
+      counts: {
+        full: 1,
+        concise: 1,
+        insufficient: 0,
+        missing: 0,
+        excluded: 0,
+        omitted: 22,
+        no_evidence: 0,
+      },
+      min_topic_ms: 23_000,
+      below_minimum_count: 1,
+    });
+    const headline = coverageHeadline(report);
+    expect(headline.tone).toBe('warning');
+    expect(headline.title).toContain('22 accepted topics were left out to fit the length');
+    expect(headline.title).toContain('1 topic has less than the 23 s minimum');
+    expect(
+      topicLine(topic({ coverage: 'concise', narration_ms: 10_302, below_minimum: true })),
+    ).toContain('under the minimum per topic');
   });
 });

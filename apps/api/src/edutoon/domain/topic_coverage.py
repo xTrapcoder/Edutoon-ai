@@ -9,6 +9,10 @@ extraction found, how much of the lesson actually explains it, and says so in pl
 - ``concise``: at least one of its claims is narrated over at least :data:`MEANINGFUL_MIN_MS`;
 - ``insufficient``: it is in the script but none of its claims is narrated, or only for moments;
 - ``missing``: it was accepted for the lesson and nothing in the script is about it;
+- ``omitted``: accepted, but left out so that every topic in the lesson gets a real explanation
+  within the target (``domain.topic_selection``) - reported, never counted as covered;
+- ``no_evidence``: accepted, but no statement about it could be verified against the source, so the
+  lesson does not teach it - reported, never taught from nothing;
 - ``excluded``: the owner did not accept it (rejected, or never reviewed) - not in the lesson by
   the owner's choice, and listed so the inventory stays complete.
 
@@ -47,7 +51,9 @@ from edutoon.domain.topic_alignment import (
     unnamed_concepts,
 )
 
-CoverageClass = Literal["full", "concise", "insufficient", "missing", "excluded"]
+CoverageClass = Literal[
+    "full", "concise", "insufficient", "missing", "excluded", "omitted", "no_evidence"
+]
 
 FULL_MIN_CLAIMS = 3
 FULL_MIN_MS = 20_000
@@ -133,6 +139,9 @@ class TopicCoverage:
     rendered: bool
     reasons: tuple[str, ...] = field(default_factory=tuple)
     off_topic_segment_indexes: tuple[int, ...] = ()
+    below_minimum: bool = False
+    """In the lesson and explained, but with less narration than the lesson's own minimum per topic
+    (``min_topic_ms``) - reported, never passed off as a full explanation."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +158,10 @@ class CoverageReport:
     names a concept its claims do not state."""
     off_topic: tuple[OffTopicPassage, ...] = ()
     concept_mismatches: tuple[ConceptMismatch, ...] = ()
+    min_topic_ms: int = 0
+    """The lesson's minimum narration per topic (``0``: none was set)."""
+    below_minimum_count: int = 0
+    """How many lesson topics are explained with less than ``min_topic_ms`` of narration."""
 
 
 def _share(segment: CoverageSegment, topic_of_claim: Mapping[UUID, UUID]) -> dict[UUID, float]:
@@ -173,6 +186,9 @@ def assess_coverage(
     rendered_output: bool,
     claim_extracted_for: Mapping[UUID, UUID | None] | None = None,
     lesson_title: str = "",
+    omitted_topic_ids: Sequence[UUID] = (),
+    no_evidence_topic_ids: Sequence[UUID] = (),
+    min_topic_ms: int = 0,
 ) -> CoverageReport:
     """The coverage of every inventoried topic.
 
@@ -184,7 +200,17 @@ def assess_coverage(
     With ``claim_extracted_for`` (each claim's extraction topic), a claim counts only for a topic
     it belongs to (module docstring), and off-topic passages and concept mismatches are reported.
     Without it every given claim counts for the topic it was given to.
+
+    With ``min_topic_ms`` (the lesson's minimum per topic, ``MIN_TOPIC_EXPLANATION_MS`` when topics
+    were selected to fit it), a topic explained with less narration than that is never ``full`` and
+    is marked ``below_minimum`` with the time it got: the plan reserved the minimum, but the checks
+    that remove unsupported sentences can leave a topic shorter, and that must be said.
     """
+    omitted_set = set(omitted_topic_ids)
+    no_evidence_set = set(no_evidence_topic_ids) - omitted_set
+    lesson_topic_ids = [
+        t for t in lesson_topic_ids if t not in omitted_set and t not in no_evidence_set
+    ]
     lesson = set(lesson_topic_ids)
     titles = {topic.id: topic.title for topic in inventory}
     summaries = {topic.id: topic.summary for topic in inventory}
@@ -284,7 +310,19 @@ def assess_coverage(
         definition_narrated = any(c in said for c in definitions)
         reasons: list[str] = []
         coverage: CoverageClass
-        if topic.id not in lesson:
+        if topic.id in no_evidence_set:
+            coverage = "no_evidence"
+            reasons.append(
+                "Accepted, but no statement about it could be verified against your material, so "
+                "the lesson does not teach it."
+            )
+        elif topic.id in omitted_set:
+            coverage = "omitted"
+            reasons.append(
+                "Left out so that every topic in the lesson gets a real explanation within the "
+                "target length."
+            )
+        elif topic.id not in lesson:
             if topic.status != "accepted":
                 coverage = "excluded"
                 reasons.append(
@@ -310,7 +348,7 @@ def assess_coverage(
             reasons.append(f"Only {ms / 1000:.1f} s of narration explains it.")
         else:
             wanted = min(FULL_MIN_CLAIMS, len(given)) if given else FULL_MIN_CLAIMS
-            full = len(said) >= wanted and ms >= FULL_MIN_MS
+            full = len(said) >= wanted and ms >= max(FULL_MIN_MS, min_topic_ms)
             if definitions and not definition_narrated:
                 full = False
                 reasons.append("Its definition is not narrated.")
@@ -322,6 +360,23 @@ def assess_coverage(
                     reasons.append(f"{len(said)} of its {len(given)} verified statements narrated.")
                 if ms < FULL_MIN_MS:
                     reasons.append(f"{ms / 1000:.0f} s of narration.")
+        below_minimum = (
+            topic.id in lesson
+            and coverage in ("full", "concise")
+            and min_topic_ms > 0
+            and ms < min_topic_ms
+        )
+        if below_minimum:
+            why = (
+                f"all {len(given)} of its verified statements are narrated and the source says no "
+                "more about it"
+                if given and len(said) >= len(given)
+                else "its other statements could not be said in supported words"
+            )
+            reasons.append(
+                f"Below the lesson's minimum of {min_topic_ms / 1000:.0f} s per topic: "
+                f"{ms / 1000:.1f} s of narration, because {why}."
+            )
         if off_topic_of.get(topic.id):
             shown = ", ".join(str(index + 1) for index in off_topic_of[topic.id])
             reasons.append(f"Passage {shown} under its heading explains another topic.")
@@ -346,11 +401,14 @@ def assess_coverage(
                 rendered=rendered_output and topic_scenes > 0 and topic.id not in unrendered,
                 reasons=tuple(reasons),
                 off_topic_segment_indexes=tuple(off_topic_of.get(topic.id, [])),
+                below_minimum=below_minimum,
             )
         )
 
     counts: dict[str, int] = {"full": 0, "concise": 0, "insufficient": 0, "missing": 0}
     counts["excluded"] = 0
+    counts["omitted"] = 0
+    counts["no_evidence"] = 0
     for result in results:
         counts[result.coverage] += 1
     in_lesson_results = [r for r in results if r.topic_id in lesson]
@@ -371,4 +429,6 @@ def assess_coverage(
         complete=complete,
         off_topic=tuple(off_topic),
         concept_mismatches=tuple(concept_mismatches),
+        min_topic_ms=min_topic_ms,
+        below_minimum_count=sum(1 for r in in_lesson_results if r.below_minimum),
     )

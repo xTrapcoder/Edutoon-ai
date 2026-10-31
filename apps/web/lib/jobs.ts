@@ -397,6 +397,18 @@ export interface ScriptChecks {
    * it (never a topic's last explanation or its definition); `null` when nothing was left out.
    */
   targetFit: TargetFit | null;
+  /** The accepted topics left out so every topic in the lesson gets a real explanation. */
+  topicSelection: TopicSelection | null;
+}
+
+export interface TopicSelection {
+  accepted: number;
+  selected: number;
+  omitted: string[];
+  /** Accepted topics nothing verified supports: left out of the lesson, never taught. */
+  noEvidence: string[];
+  /** The target that would let every accepted topic be explained properly. */
+  neededForAllMs: number;
 }
 
 export interface TargetFit {
@@ -501,6 +513,25 @@ export function readScriptChecks(
       };
     }
   }
+  const rawSelection: unknown = job.result.topic_selection;
+  let topicSelection: TopicSelection | null = null;
+  if (isRecord(rawSelection) && Array.isArray(rawSelection.omitted)) {
+    const omitted = rawSelection.omitted.filter((t): t is string => typeof t === 'string');
+    const noEvidence = Array.isArray(rawSelection.no_evidence)
+      ? rawSelection.no_evidence.filter((t): t is string => typeof t === 'string')
+      : [];
+    const accepted = asCount(rawSelection.accepted);
+    const selected = asCount(rawSelection.selected);
+    const neededForAllMs = asCount(rawSelection.needed_for_all_ms);
+    if (
+      omitted.length + noEvidence.length > 0 &&
+      accepted !== null &&
+      selected !== null &&
+      neededForAllMs !== null
+    ) {
+      topicSelection = { accepted, selected, omitted, noEvidence, neededForAllMs };
+    }
+  }
   return {
     generalKnowledge,
     support,
@@ -509,6 +540,7 @@ export function readScriptChecks(
     sectionFloorMs,
     groupedSections,
     targetFit,
+    topicSelection,
   };
 }
 

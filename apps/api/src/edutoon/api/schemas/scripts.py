@@ -103,7 +103,9 @@ class ScriptDetailResponse(ScriptResponse):
         )
 
 
-CoverageClass = Literal["full", "concise", "insufficient", "missing", "excluded"]
+CoverageClass = Literal[
+    "full", "concise", "insufficient", "missing", "excluded", "omitted", "no_evidence"
+]
 
 
 class TopicCoverageResponse(BaseModel):
@@ -124,6 +126,7 @@ class TopicCoverageResponse(BaseModel):
     rendered: bool
     reasons: list[str]
     off_topic_segment_indexes: list[int]
+    below_minimum: bool
 
 
 class OffTopicPassageResponse(BaseModel):
@@ -152,6 +155,8 @@ class CoverageCountsResponse(BaseModel):
     insufficient: int
     missing: int
     excluded: int
+    omitted: int
+    no_evidence: int
 
 
 class InventorySourceResponse(BaseModel):
@@ -187,6 +192,10 @@ class ScriptCoverageResponse(BaseModel):
     output_duration_ms: int | None
     grouped_sections: bool
     concise_coverage: bool
+    min_topic_ms: int
+    """The lesson's minimum narration per topic (0 when the script set none)."""
+    below_minimum_count: int
+    """Lesson topics explained with less than ``min_topic_ms`` of narration."""
     coverage_repairs: list[CoverageRepairResponse]
     inventory_source: InventorySourceResponse
     topics: list[TopicCoverageResponse]
@@ -208,6 +217,8 @@ class ScriptCoverageResponse(BaseModel):
             output_duration_ms=coverage.output_duration_ms,
             grouped_sections=coverage.grouped_sections,
             concise_coverage=coverage.concise_coverage,
+            min_topic_ms=report.min_topic_ms,
+            below_minimum_count=report.below_minimum_count,
             coverage_repairs=[
                 CoverageRepairResponse(topic=str(r.get("topic", "")), claim=str(r.get("claim", "")))
                 for r in coverage.coverage_repairs
@@ -236,6 +247,7 @@ class ScriptCoverageResponse(BaseModel):
                     rendered=t.rendered,
                     reasons=list(t.reasons),
                     off_topic_segment_indexes=list(t.off_topic_segment_indexes),
+                    below_minimum=t.below_minimum,
                 )
                 for t in report.topics
             ],

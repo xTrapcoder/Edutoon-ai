@@ -1,13 +1,15 @@
 'use client';
 
 import { ClipboardPaste, FileUp, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FileDropzone } from '@/components/wizard/file-dropzone';
 import { KeywordInput } from '@/components/wizard/keyword-input';
 import {
   fileProblem,
   mergeKeywords,
+  pageProblem,
+  readPdfPageCount,
   textProblem,
   type FileKind,
 } from '@/components/wizard/wizard-model';
@@ -27,10 +29,20 @@ export function AddSourceForm({ projectId, kind = 'pdf' }: { projectId: string; 
   const [problem, setProblem] = useState<string | null>(null);
   const upload = useUploadSource(projectId);
 
+  const chosen = useRef<File | null>(null);
+
   const choose = (next: File | null) => {
+    chosen.current = next;
     setFile(next);
-    setProblem(next ? fileProblem(next, kind) : null);
+    const problem = next ? fileProblem(next, kind) : null;
+    setProblem(problem);
     upload.reset();
+    if (next && !problem && kind === 'pdf') {
+      void readPdfPageCount(next).then((pages) => {
+        // Only for the file still chosen: a later choice replaces this count.
+        if (chosen.current === next) setProblem(pageProblem(pages));
+      });
+    }
   };
 
   const submit = () => {

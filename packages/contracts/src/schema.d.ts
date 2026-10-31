@@ -1371,6 +1371,10 @@ export interface components {
             missing: number;
             /** Excluded */
             excluded: number;
+            /** Omitted */
+            omitted: number;
+            /** No Evidence */
+            no_evidence: number;
         };
         /** CoverageRepairResponse */
         CoverageRepairResponse: {
@@ -2357,6 +2361,10 @@ export interface components {
             grouped_sections: boolean;
             /** Concise Coverage */
             concise_coverage: boolean;
+            /** Min Topic Ms */
+            min_topic_ms: number;
+            /** Below Minimum Count */
+            below_minimum_count: number;
             /** Coverage Repairs */
             coverage_repairs: components["schemas"]["CoverageRepairResponse"][];
             inventory_source: components["schemas"]["InventorySourceResponse"];
@@ -2646,7 +2654,7 @@ export interface components {
              * Coverage
              * @enum {string}
              */
-            coverage: "full" | "concise" | "insufficient" | "missing" | "excluded";
+            coverage: "full" | "concise" | "insufficient" | "missing" | "excluded" | "omitted" | "no_evidence";
             /** Claims Given */
             claims_given: number;
             /** Claims Narrated */
@@ -2667,6 +2675,8 @@ export interface components {
             reasons: string[];
             /** Off Topic Segment Indexes */
             off_topic_segment_indexes: number[];
+            /** Below Minimum */
+            below_minimum: boolean;
         };
         /**
          * TopicEvidenceResponse

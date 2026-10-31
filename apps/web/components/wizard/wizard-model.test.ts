@@ -7,10 +7,14 @@ import {
   MODE_UNAVAILABLE_MESSAGE,
   MAX_INSTRUCTIONS_CHARS,
   MAX_KEYWORDS,
+  MAX_PDF_PAGES,
   MAX_TEXT_CHARS,
   MAX_UPLOAD_BYTES,
   MAX_UPLOAD_MB,
   mergeKeywords,
+  pageProblem,
+  pdfPageCount,
+  readPdfPageCount,
   MIN_TEXT_CHARS,
   projectSourceType,
   settingsErrors,
@@ -265,5 +269,49 @@ describe('the 50 MB upload limit', () => {
     expect(fileProblem(pdf('big.pdf', MAX_UPLOAD_BYTES + 1))).toBe(
       'That file is over 50 MB. Choose a smaller PDF.',
     );
+  });
+});
+
+/** A minimal PDF whose page tree declares `pages` pages, with an outline that also has a /Count. */
+const pdfWithPages = (pages: number, outlineCount = 99): string =>
+  [
+    '%PDF-1.4',
+    '1 0 obj << /Type /Catalog /Pages 2 0 R /Outlines 9 0 R >> endobj',
+    `2 0 obj << /Kids [3 0 R] /Count ${pages} /Type /Pages >> endobj`,
+    '3 0 obj << /Type /Pages /Parent 2 0 R /Kids [] /Count 1 >> endobj',
+    `9 0 obj << /Type /Outlines /Count ${outlineCount} >> endobj`,
+    '%%EOF',
+  ].join(' ');
+
+describe('the 50-page limit', () => {
+  it('is exactly 50 pages, independent of the size limit', () => {
+    expect(MAX_PDF_PAGES).toBe(50);
+    for (const pages of [1, 10, 20, 49, 50]) expect(pageProblem(pages)).toBeNull();
+    expect(pageProblem(51)).toBe(
+      'That PDF has 51 pages; the most one upload can have is 50. Split it and upload the part you need.',
+    );
+    // Unknown here: the API counts the pages itself and decides.
+    expect(pageProblem(null)).toBeNull();
+    expect(pageProblem(undefined)).toBeNull();
+  });
+
+  it('reads the page tree root, not an outline or a child node', () => {
+    expect(pdfPageCount(pdfWithPages(51))).toBe(51);
+    expect(pdfPageCount(pdfWithPages(50, 400))).toBe(50);
+    expect(pdfPageCount('%PDF-1.5 compressed object streams only')).toBeNull();
+  });
+
+  it('reads the count from a chosen file', async () => {
+    const file = new File([pdfWithPages(51)], 'long.pdf', { type: 'application/pdf' });
+    await expect(readPdfPageCount(file)).resolves.toBe(51);
+  });
+
+  it('refuses a small file with 51 pages and accepts one with 50', () => {
+    const small = pdf('long.pdf', 4_000);
+    expect(sourceErrors(values({ file: small, filePages: 51 })).file).toContain('51 pages');
+    expect(sourceErrors(values({ file: small, filePages: 50 })).file).toBeUndefined();
+    // A size problem is reported first; the two limits never hide each other's absence.
+    const big = pdf('big.pdf', MAX_UPLOAD_BYTES + 1);
+    expect(sourceErrors(values({ file: big, filePages: 10 })).file).toContain('over 50 MB');
   });
 });

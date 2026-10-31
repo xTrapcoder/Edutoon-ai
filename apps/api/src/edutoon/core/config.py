@@ -15,6 +15,7 @@ from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from edutoon.domain.render_animation import DEFAULT_FADE_IN_MS, DEFAULT_FADE_OUT_MS, MAX_FADE_MS
+from edutoon.domain.tts_voice import en_in_label_problem
 
 
 class Settings(BaseSettings):
@@ -84,7 +85,10 @@ class Settings(BaseSettings):
     # Free-text instructions on a PDF project (``domain.instructions``): an optional field of the
     # PDF modes. Set false to refuse them.
     INSTRUCTIONS_ENABLED: bool = True
-    MAX_PDF_PAGES: int = 300
+    # The most pages one uploaded PDF may have (owner's decision, 2026-10-30: strictly 50). A PDF
+    # over it is refused at upload, before it is stored, and never truncated. Independent of
+    # MAX_UPLOAD_BYTES. The cap is part of the rule, so a larger value is refused at start-up.
+    MAX_PDF_PAGES: int = Field(default=50, ge=1, le=50)
     # Local text recognition (OCR) for scanned or image-only PDF pages (``providers.ocr``): nothing
     # leaves this machine. A page whose own text layer has next to nothing is read by OCR, but only
     # when the PDF has at most OCR_MAX_PAGES such pages - recognition costs seconds a page, and
@@ -138,6 +142,12 @@ class Settings(BaseSettings):
     OLLAMA_TIMEOUT_SECONDS: float = Field(default=900.0, ge=10)
     OLLAMA_DISABLE_THINKING: bool = False
     EMBEDDING_MAX_INPUT_TOKENS: int = Field(default=8192, ge=4, le=8192)
+    # OLLAMA_EMBED_ON_CPU runs the (small) local embedding model on the CPU. Measured 2026-10-29 on
+    # a 4 GB GPU: with both models on the GPU, every claim's embedding evicted the language model
+    # and the next judge call reloaded it (4.4 GB, ~5-7 s, prompt cache lost) - 203 loads in one
+    # day's log. On the CPU the embedding model never competes for GPU memory. Vectors are the same
+    # model's; only where it runs changes.
+    OLLAMA_EMBED_ON_CPU: bool = True
     #
     # The in-process spend guard (``services.spend_guard``; the application has no billing, so
     # the provider consoles' own spend limits are the real ceiling - set them before any real
@@ -327,6 +337,18 @@ class Settings(BaseSettings):
     # a topic's last explanation or its definition (``domain.script_ceiling``). When every topic is
     # down to its last explanation the script stays longer than asked and its result says so.
     SCRIPT_FIT_TO_TARGET: bool = True
+    # A selected topic the support check left under MIN_TOPIC_EXPLANATION_MS is given back its own
+    # unnarrated verified claims, read out as they stand, up to the minimum (domain.topic_floor);
+    # one with none left stays short and is reported. False leaves it short (still reported).
+    SCRIPT_TOP_UP_TO_FLOOR: bool = True
+    # Topic selection (owner's rule, 2026-10-29): every topic in a lesson gets at least
+    # MIN_TOPIC_EXPLANATION_MS of estimated narration - a real explanation (20 s, the coverage
+    # report's "full" threshold, plus 15 %: real narration runs a little under its estimate). When
+    # the accepted topics cannot all have it within the target, the lesson explains those that fit
+    # (the user's own keyword topics first, then the best evidenced) and reports the others.
+    # False restores the earlier rule: every accepted topic, concisely or in shared sections.
+    TOPIC_SELECTION_ENABLED: bool = True
+    MIN_TOPIC_EXPLANATION_MS: int = Field(default=23_000, ge=1_000)
 
     # The evidence-per-minute guard (``domain.evidence_sufficiency``): the most narration one
     # *supported* claim is allowed to carry, in seconds. A script is refused, before any paid call,
@@ -371,6 +393,12 @@ class Settings(BaseSettings):
     # substitution it is, never silently presented as Indian English.
     PIPER_VOICES_DIR: str = "var/piper-voices"
     PIPER_VOICE_EN_GB: str = "en_GB-cori-medium"
+    #
+    # A genuine Indian-English option exists since 2026-10-30 (domain.tts_voice.KNOWN_VOICES:
+    # en_IN-navgurukul_spicor-medium, AGPL-3.0, `scripts/download_piper_voices.py --voice ...`):
+    # PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium, PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false.
+    # It is not the default until the owner has listened to it and accepted its licence. Start-up
+    # refuses a label that disagrees with the voice (domain.tts_voice.en_in_label_problem).
     PIPER_VOICE_EN_IN: str = "en_GB-cori-medium"
     PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = True
 
@@ -511,6 +539,15 @@ class Settings(BaseSettings):
     # STALE_AFTER_SECONDS is measured from the job's last sign of life (its start, or the last
     # progress it reported), so a job that keeps reporting is never reclaimed however long it runs.
     INDEXING_STALE_AFTER_SECONDS: int = Field(default=3600, ge=60)
+
+    @model_validator(mode="after")
+    def _en_in_voice_is_labelled_for_what_it_is(self) -> Settings:
+        problem = en_in_label_problem(
+            self.PIPER_VOICE_EN_IN, is_temporary_substitute=self.PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE
+        )
+        if problem is not None:
+            raise ValueError(problem)
+        return self
 
     @model_validator(mode="after")
     def _section_duration_bounds_are_consistent(self) -> Settings:

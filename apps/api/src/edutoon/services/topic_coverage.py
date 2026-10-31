@@ -80,6 +80,10 @@ def _uuids(raw: object) -> list[UUID]:
     return found
 
 
+def _non_negative_int(raw: object) -> int:
+    return raw if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else 0
+
+
 async def _script_job(session: AsyncSession, project_id: UUID, script_id: UUID) -> JobRecord | None:
     jobs = await jobs_repo.list_recent_by_project_kind(
         session, project_id=project_id, kind=GENERATE_SCRIPT_JOB_KIND, limit=_SCRIPT_JOB_LOOKBACK
@@ -253,6 +257,8 @@ async def get_script_coverage(
             )
         )
 
+    raw_selection = result.get("topic_selection")
+    selection: dict[str, object] = raw_selection if isinstance(raw_selection, dict) else {}
     report = assess_coverage(
         inventory=inventory,
         lesson_topic_ids=lesson_ids,
@@ -262,6 +268,10 @@ async def get_script_coverage(
         rendered_output=latest is not None,
         claim_extracted_for=extracted_for,
         lesson_title=project.title,
+        omitted_topic_ids=_uuids(selection.get("omitted_topic_ids")),
+        no_evidence_topic_ids=_uuids(selection.get("no_evidence_topic_ids")),
+        # The minimum the script's own selection reserved for each topic (absent before 2026-10-29).
+        min_topic_ms=_non_negative_int(selection.get("min_topic_ms")),
     )
     extraction = await jobs_repo.get_latest_by_project_kind(
         session, project_id=project_id, kind=EXTRACT_TOPICS_JOB_KIND

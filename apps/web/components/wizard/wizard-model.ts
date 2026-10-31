@@ -10,6 +10,8 @@ import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
 
 export const MAX_UPLOAD_MB = 50;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+/** Mirrors `MAX_PDF_PAGES` in the API: strictly 50 pages, independent of the size limit. */
+export const MAX_PDF_PAGES = 50;
 /** Mirrors `MAX_USER_KEYWORDS` in the API: a resource ceiling, not a topic cap - topics are read in batches. */
 export const MAX_KEYWORDS = 200;
 export const MAX_KEYWORD_CHARS = 120;
@@ -52,6 +54,8 @@ export interface WizardValues {
   /** The target length in milliseconds - any whole number of seconds in range. */
   durationMs: number;
   language: Language;
+  /** The chosen PDF's page count when it could be read here; null or absent when unknown. */
+  filePages?: number | null;
 }
 
 export const usesPdf = (mode: SourceMode): boolean =>
@@ -109,6 +113,43 @@ export function fileProblem(file: File, kind: FileKind = 'pdf'): string | null {
   if (file.size > MAX_UPLOAD_BYTES)
     return `That file is over ${MAX_UPLOAD_MB} MB. Choose a smaller ${word}.`;
   return null;
+}
+
+/** A readable problem with a PDF's page count, or null if it is within the limit or unknown. */
+export function pageProblem(pages: number | null | undefined): string | null {
+  if (pages == null || pages <= MAX_PDF_PAGES) return null;
+  return `That PDF has ${pages} pages; the most one upload can have is ${MAX_PDF_PAGES}. Split it and upload the part you need.`;
+}
+
+/**
+ * The page count a PDF's own page tree declares, read from its raw bytes, or null when it cannot be
+ * found here (the page tree can sit in a compressed object stream). A best-effort early warning
+ * only: the API counts the pages itself and refuses a PDF over the limit whatever this says.
+ */
+export function pdfPageCount(raw: string): number | null {
+  let largest: number | null = null;
+  for (const match of raw.matchAll(/\/Count\s+(\d+)/g)) {
+    const at = match.index ?? 0;
+    const start = raw.lastIndexOf('<<', at);
+    const end = raw.indexOf('>>', at);
+    if (start < 0 || end < 0) continue;
+    // The page tree's root counts every page; outline dictionaries also carry /Count, so only a
+    // dictionary of /Type /Pages is read.
+    if (!/\/Type\s*\/Pages\b/.test(raw.slice(start, end))) continue;
+    const count = Number(match[1]);
+    if (largest === null || count > largest) largest = count;
+  }
+  return largest;
+}
+
+/** Read a chosen PDF's page count in the browser (see {@link pdfPageCount}); null when unknown. */
+export async function readPdfPageCount(file: Blob): Promise<number | null> {
+  try {
+    const buffer = await file.arrayBuffer();
+    return pdfPageCount(new TextDecoder('latin1').decode(buffer));
+  } catch {
+    return null;
+  }
 }
 
 /** Split typed or pasted text into keywords: commas, semicolons and new lines separate them. */
@@ -202,7 +243,8 @@ export function sourceErrors(values: WizardValues): SourceErrors {
       errors.file =
         kind === 'pptx' ? 'Choose a PowerPoint deck to upload.' : 'Choose a PDF to upload.';
     else {
-      const problem = fileProblem(values.file, kind);
+      const problem =
+        fileProblem(values.file, kind) ?? (kind === 'pdf' ? pageProblem(values.filePages) : null);
       if (problem) errors.file = problem;
     }
   }

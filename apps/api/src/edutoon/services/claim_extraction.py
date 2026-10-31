@@ -259,7 +259,12 @@ async def _recover_stale_extractions(session: AsyncSession, *, project_id: UUID)
 
 
 async def run_extract_claims_job(
-    session: AsyncSession, embeddings: Embeddings, llm: LLM, *, job_id: UUID
+    session: AsyncSession,
+    embeddings: Embeddings,
+    llm: LLM,
+    *,
+    job_id: UUID,
+    checkpoint: bool = False,
 ) -> JobRecord:
     """Process one queued ``extract_claims`` job end to end.
 
@@ -282,6 +287,8 @@ async def run_extract_claims_job(
         attempts=job.attempts + 1,
     )
     assert running is not None  # just fetched by this id
+    if checkpoint:
+        await session.commit()
 
     report = new_usage_report()
     try:
@@ -294,6 +301,7 @@ async def run_extract_claims_job(
             replace=replace,
             job_id=running.id,
             report=report,
+            checkpoint=checkpoint,
         )
     except Exception as exc:  # noqa: BLE001 - any failure fails the job, never raises
         error = describe_job_failure(exc, job_id=running.id, kind=EXTRACT_CLAIMS_JOB_KIND)
@@ -339,6 +347,7 @@ async def _run(
     replace: bool,
     job_id: UUID,
     report: UsageReport,
+    checkpoint: bool = False,
 ) -> dict[str, object]:
     settings = get_settings()
     limits = claim_limits_from_settings(settings)
@@ -434,6 +443,12 @@ async def _run(
                 verified_statuses=statuses,
             )
         )
+        if checkpoint:
+            # Each finished topic is kept the moment it is done (measured 2026-10-29: a 40-topic
+            # document runs for hours on a local model, all in one transaction until now, so a
+            # stopped worker lost every verified claim). A rerun skips a topic that already has
+            # claims, so nothing is verified or recorded twice.
+            await session.commit()
 
     if eligible and not processed and not skipped and failures:
         raise JobError(

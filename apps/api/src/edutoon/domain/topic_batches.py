@@ -215,6 +215,26 @@ _LEADING_NUMBERING = re.compile(
 )
 
 
+_BRACKETED = re.compile(r"\s*\(([^()]*)\)")
+
+
+def _without_own_acronyms(text: str) -> str:
+    """``text`` without a bracketed acronym that is just the initials of the words before it:
+    "systematic investment plan (sip)" is "systematic investment plan" (regression, 2026-10-29: the
+    user's keyword and the document's own heading became two topics). Other bracketed text stays."""
+
+    def replace(match: re.Match[str]) -> str:
+        acronym = re.sub(r"[^\w]", "", match.group(1))
+        before = re.findall(r"[^\W_]+", text[: match.start()])
+        if 2 <= len(acronym) <= len(before) and acronym.isalpha():
+            initials = "".join(word[0] for word in before[-len(acronym) :])
+            if initials == acronym:
+                return ""
+        return match.group(0)
+
+    return _BRACKETED.sub(replace, text)
+
+
 def title_key(title: str) -> str:
     """The key two titles for the same topic share: case, punctuation, leading numbering
     ("Chapter 3:", "2.1"), a few function words and a plural ``s`` do not count.
@@ -223,6 +243,7 @@ def title_key(title: str) -> str:
     worse than one topic listed twice."""
     text = unicodedata.normalize("NFKC", title).casefold().strip()
     text = _LEADING_NUMBERING.sub("", text)
+    text = _without_own_acronyms(text)
     words = re.findall(r"[^\W_]+", text)
     kept = []
     for word in words:

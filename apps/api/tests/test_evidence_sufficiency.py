@@ -296,6 +296,41 @@ async def test_the_guard_does_not_change_the_no_evidence_message(db_session, rea
     assert refusal.value.details == {"reason": "no_verified_evidence", "topics": ["Empty"]}
 
 
+async def test_a_topic_without_evidence_is_left_out_and_named_not_a_refusal(
+    db_session, real_default
+):
+    """Requirement (2026-10-29): a topic nothing verified supports is reported as having no
+    evidence, not taught and not a reason to refuse the lesson for the topics that have some."""
+    owner, project, topics, _claims = await _project_with_topics(
+        db_session,
+        [("Backed", [f"fact {i}" for i in range(4)]), ("Empty", [])],
+    )
+    project = await _retarget(db_session, project, 120_000)
+
+    result = await _enqueue(db_session, project, owner)
+
+    backed, empty = topics
+    assert result.job.payload["topic_ids"] == [str(backed.id)]
+    assert result.job.payload["no_evidence_topic_ids"] == [str(empty.id)]
+
+
+async def test_without_topic_selection_a_topic_without_evidence_still_refuses(
+    db_session, real_default, monkeypatch
+):
+    monkeypatch.setenv("TOPIC_SELECTION_ENABLED", "false")
+    get_settings.cache_clear()
+    owner, project, _topics, _claims = await _project_with_topics(
+        db_session,
+        [("Backed", [f"fact {i}" for i in range(4)]), ("Empty", [])],
+    )
+    project = await _retarget(db_session, project, 120_000)
+
+    with pytest.raises(ValidationError) as refusal:
+        await _enqueue(db_session, project, owner)
+
+    assert refusal.value.details == {"reason": "no_verified_evidence", "topics": ["Empty"]}
+
+
 # --- the longest supported length ---------------------------------------------------------------
 
 

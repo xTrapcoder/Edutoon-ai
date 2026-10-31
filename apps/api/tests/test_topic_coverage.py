@@ -93,6 +93,8 @@ def test_every_class_is_decided_from_what_was_narrated_never_from_a_title():
         "insufficient": 1,
         "missing": 1,
         "excluded": 1,
+        "omitted": 0,
+        "no_evidence": 0,
     }
     assert report.complete is False
 
@@ -272,3 +274,93 @@ def test_a_concept_named_with_another_concepts_claim_makes_the_report_incomplete
         (0, ("integration testing",))
     ]
     assert not report.complete
+
+
+def test_a_topic_left_out_to_fit_the_length_is_omitted_never_missing_or_covered():
+    """Owner's rule (2026-10-29): when accepted topics cannot all have a real explanation in the
+    target, those left out are reported as omitted; the lesson is complete when every topic it
+    does explain is explained."""
+    kept, left_out = _topic("Kept"), _topic("Left out")
+    claims = [uuid4() for _ in range(3)]
+    report = assess_coverage(
+        inventory=[kept, left_out],
+        lesson_topic_ids=[kept.id, left_out.id],
+        topic_claims={kept.id: claims},
+        claim_texts={c: f"Kept fact {i} is stated." for i, c in enumerate(claims)},
+        segments=[_segment(0, kept.id, tuple(claims), 25_000)],
+        rendered_output=False,
+        omitted_topic_ids=[left_out.id],
+    )
+
+    by_title = {t.title: t for t in report.topics}
+    assert by_title["Left out"].coverage == "omitted"
+    assert by_title["Kept"].coverage == "full"
+    assert report.counts["omitted"] == 1
+    assert report.lesson_topic_count == 1
+    assert report.complete is True
+
+
+def test_a_topic_without_verified_evidence_is_reported_as_such_never_covered_or_missing():
+    """Requirement (2026-10-29): topics whose source evidence is insufficient are distinguished
+    from omitted, missing and covered ones; they do not stop the lesson being complete."""
+    kept, empty, left_out = _topic("Kept"), _topic("No evidence"), _topic("Left out")
+    claims = [uuid4() for _ in range(3)]
+    report = assess_coverage(
+        inventory=[kept, empty, left_out],
+        lesson_topic_ids=[kept.id, left_out.id],
+        topic_claims={kept.id: claims},
+        claim_texts={c: f"Kept fact {i} is stated." for i, c in enumerate(claims)},
+        segments=[_segment(0, kept.id, tuple(claims), 25_000)],
+        rendered_output=False,
+        omitted_topic_ids=[left_out.id],
+        no_evidence_topic_ids=[empty.id],
+    )
+
+    by_title = {t.title: t for t in report.topics}
+    assert by_title["No evidence"].coverage == "no_evidence"
+    assert "could be verified" in by_title["No evidence"].reasons[0]
+    assert by_title["Left out"].coverage == "omitted"
+    assert report.counts["no_evidence"] == 1 and report.counts["omitted"] == 1
+    assert report.lesson_topic_count == 1
+    assert report.complete is True
+
+
+def test_a_topic_under_the_lessons_minimum_is_reported_never_called_full():
+    """Regression (2026-10-30, "law buddy" v2): "Backend Layer" narrated 3 of 5 claims, its
+    definition included, in 21.5 s and "Data Flow Diagram" 20.6 s against the selection's 23 s
+    minimum - both were reported "full" with no reason given."""
+    backend, dfd, ok = _topic("Backend Layer"), _topic("Data Flow Diagram"), _topic("Technology")
+    claims = {t.id: [uuid4() for _ in range(3)] for t in (backend, dfd, ok)}
+    texts = {
+        c: f"Statement {i} about it holds." for cs in claims.values() for i, c in enumerate(cs)
+    }
+    measured = {backend.id: 21_456, dfd.id: 20_561, ok.id: 29_927}
+    report = assess_coverage(
+        inventory=[backend, dfd, ok],
+        lesson_topic_ids=[backend.id, dfd.id, ok.id],
+        topic_claims=claims,
+        claim_texts=texts,
+        segments=[
+            _segment(i, t.id, tuple(claims[t.id]), measured[t.id])
+            for i, t in enumerate((backend, dfd, ok))
+        ],
+        rendered_output=False,
+        min_topic_ms=23_000,
+    )
+
+    by_title = {t.title: t for t in report.topics}
+    for title, seconds in (("Backend Layer", "21.5"), ("Data Flow Diagram", "20.6")):
+        assert by_title[title].coverage == "concise" and by_title[title].below_minimum
+        assert any(f"minimum of 23 s per topic: {seconds} s" in r for r in by_title[title].reasons)
+    assert by_title["Technology"].coverage == "full" and not by_title["Technology"].below_minimum
+    assert (report.min_topic_ms, report.below_minimum_count) == (23_000, 2)
+    # Without a minimum (a script from before topic selection) the old classes stand.
+    old = assess_coverage(
+        inventory=[backend],
+        lesson_topic_ids=[backend.id],
+        topic_claims={backend.id: claims[backend.id]},
+        claim_texts=texts,
+        segments=[_segment(0, backend.id, tuple(claims[backend.id]), 21_456)],
+        rendered_output=False,
+    )
+    assert old.topics[0].coverage == "full" and old.below_minimum_count == 0

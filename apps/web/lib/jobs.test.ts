@@ -202,6 +202,7 @@ describe('readScriptChecks', () => {
       sectionFloorMs: null,
       groupedSections: false,
       targetFit: null,
+      topicSelection: null,
     });
   });
 
@@ -253,6 +254,7 @@ describe('readScriptChecks', () => {
       sectionFloorMs: null,
       groupedSections: false,
       targetFit: null,
+      topicSelection: null,
     });
     expect(readScriptChecks([scriptJob({})], 'other-script')).toBeNull();
     expect(readScriptChecks(undefined, 's1')).toBeNull();

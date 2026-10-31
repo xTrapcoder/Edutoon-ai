@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.core.config import get_settings
-from edutoon.core.errors import ConflictError, NotFoundError, ValidationError
+from edutoon.core.errors import ConflictError, NotFoundError, UnprocessableError, ValidationError
 from edutoon.core.pagination import Page
 from edutoon.domain import pasted_text, pdf_pages
 from edutoon.domain.deck import has_content, slide_text, slide_to_json
@@ -36,6 +36,26 @@ def detect_kind(content: bytes) -> str | None:
     if pptx.looks_like_pptx(content):
         return "pptx"
     return None
+
+
+def ensure_within_page_limit(content: bytes, *, max_pages: int) -> None:
+    """Refuse a PDF with more than ``max_pages`` pages before anything is stored or read.
+
+    The page count comes from the PDF's own page tree, never from the client. A PDF over the
+    limit is refused outright (422, ``details.reason = "too_many_pages"``) - never stored, never
+    cut down to its first ``max_pages`` pages. A file whose page tree cannot be read at all is
+    let through: :func:`upload_source` records it as failed with its own clear reason, as before.
+    """
+    try:
+        page_count = pdf.count_pages(content)
+    except pdf.PdfParseError:
+        return
+    if page_count > max_pages:
+        raise UnprocessableError(
+            f"This PDF has {page_count} pages; the most one upload can have is {max_pages}. "
+            "Split it and upload the part you need.",
+            details={"reason": "too_many_pages", "page_count": page_count, "max_pages": max_pages},
+        )
 
 
 async def upload_source(

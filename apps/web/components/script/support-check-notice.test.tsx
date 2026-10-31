@@ -17,6 +17,7 @@ const checks = (over: Partial<ScriptChecks> = {}): ScriptChecks => ({
   },
   shortfall: null,
   targetFit: null,
+  topicSelection: null,
   ...over,
 });
 
@@ -219,5 +220,49 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
       />,
     );
     expect(screen.getByText(/some topics are now explained only briefly/)).toBeInTheDocument();
+  });
+
+  it('lists the topics left out to give every topic a real explanation, and the length for all', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({
+          topicSelection: {
+            accepted: 15,
+            selected: 4,
+            omitted: ['Aorta', 'Pacemaker'],
+            noEvidence: [],
+            neededForAllMs: 355_000,
+          },
+        })}
+      />,
+    );
+    expect(
+      screen.getByText('This lesson explains 4 of your 15 accepted topics'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/left out: Aorta, Pacemaker/)).toBeInTheDocument();
+    expect(screen.getByText(/at least 5:55/)).toBeInTheDocument();
+  });
+
+  it('names the accepted topics nothing in the material supports, as not taught', () => {
+    render(
+      <SupportCheckNotice
+        checks={checks({
+          topicSelection: {
+            accepted: 3,
+            selected: 2,
+            omitted: [],
+            noEvidence: ['Quantum tunnelling'],
+            neededForAllMs: 79_000,
+          },
+        })}
+      />,
+    );
+    expect(
+      screen.getByText('This lesson explains 2 of your 3 accepted topics'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/could be verified for Quantum tunnelling, so it is not taught/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/left out:/)).not.toBeInTheDocument();
   });
 });

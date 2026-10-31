@@ -18,6 +18,50 @@ unpushed (`origin/feat/pasted-text-source..HEAD` lists exactly those three). Thi
 they do not alter an existing video. A video fixed by this round exists only where a row says it was
 regenerated.
 
+## New-video correctness (owner's priority, 2026-10-29) — fresh inputs, current pipeline
+
+The owner set aside the old demo videos: what matters is that every **new** video from an arbitrary
+valid PDF is correct, complete for its declared scope, understandable and professionally rendered.
+Owner's decision on scope: **keep the chosen target and select topics** — every topic in a lesson gets
+a real explanation (≥ `MIN_TOPIC_EXPLANATION_MS`, 23 s planned); the rest are omitted and reported.
+
+**Changes for this:** `domain/topic_selection.py` (selection: user keywords first, then topics with ≥ 2
+claims, main sections before subtopics, then evidence, then reading order; `TOPIC_SELECTION_ENABLED`,
+`MIN_TOPIC_EXPLANATION_MS`); the fit keeps every kept topic at that floor; coverage class `omitted` and a
+headline that never calls a lesson with omissions fully covered; script-page notice listing omitted
+topics and the target that would cover them all; `title_key` ignores a heading's own acronym so "SIP" and
+"Systematic investment plan (SIP)" are one topic. Tests: `test_topic_selection.py` (8),
+`test_topic_coverage.py` (omitted), `test_topic_batches.py` (acronym), web card/notice tests; three older
+tests updated to the new rule (the grouping test now runs with `TOPIC_SELECTION_ENABLED=false`). A flaky
+Piper duration test was given a relative tolerance (failed once at 546 ms vs 500 ms; 3/3 after).
+
+**Fresh end-to-end runs** (real local stack: QA API + worker, Ollama `qwen2.5:7b-instruct`, Piper; inputs
+from `scripts/make_fresh_inputs.py`, never used before; outputs in `apps/api/var/review/fresh-2026-10-29/`):
+
+| Run | Mode | Input | Target | Topics: accepted → explained / omitted | Coverage (full / concise / insufficient) | MP4 | A/V gap | Logo, footer, black, decode | Stage seconds (topics / claims / script / voice / storyboard / render) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | PDF | `budgeting_basics.pdf` (2 pages, 4 headed sections) | 120 s | 6 → 4 / 2 (the two subtopics overlapping their parents) | 3 / 1 / 0 | **117.5 s** | 11 ms | pass | 71 / 972 / final: 364 (48 calls) / 7 / 259 / 11 |
+| 2 | PDF + keywords | `mutual_funds_guide.pdf` (6 pages: numbered sections, bullets, table) + "Expense ratio; Systematic investment plan" | 180 s | 9 → 7 / 2 | 3 / **4** / 0 | **116.6 s** (`evidence_limited`) | 6 ms | pass | 102 / 1,047 / 390 / 9 / 316 / 12 |
+| 3 | Keywords | "Inflation; Compound interest; Credit score" | 120 s | 3 → 3 / 0 | 2 / 1 / 0 (all ≥ 20.2 s) | **105.7 s** | 9 ms | pass | 51 / 34 / 351 / 6 / 229 / 9 |
+
+All three: whole document read (`chars_read == chars_total`, one window), 0 off-topic passages, 0
+concept mismatches, 0 sentences removed by the support check, 0 claims-fallback sections; run 3 opens with
+the spoken general-knowledge notice. Run 1 was first generated before the ranking fix (it then omitted
+the section "Types of Expenses" and kept two overlapping subtopics); its script was regenerated on the
+final code (same claims) and re-rendered: now every one of the document's four sections is explained.
+
+| # | Criterion | Status | Evidence | Gap / next action |
+| --- | --- | --- | --- | --- |
+| C1 | Topics extracted without silent truncation | Implemented and Verified (short and medium fresh PDFs); long fresh PDF **Unverified** this round | runs 1–2: 1,324/1,324 and 2,353/2,353 characters read; NISM 184 pages on 2026-10-28: 346,153/346,153 in 9 windows. A window over 40 topics drops its extras and records `dropped_over_limit` in the job result (not shown in the UI) | run a fresh 30–60 page PDF; show `dropped_over_limit` in the UI if ever non-zero |
+| C2 | Claims and explanations aligned with headings and source | Implemented and Verified (automated) | 0 off-topic, 0 concept mismatches in all fresh runs; alignment tests; duplicate-topic (acronym) fix with test | a person reading the scripts: **Unverified** |
+| C3 | Every selected topic gets a real explanation | **Partly met** | run 1: 4/4 kept topics 19–39 s; run 3: all ≥ 20.2 s; run 2: 3 full, **4 concise at 6.7–10.9 s** — a 400-word document whose topics have 1–3 verified claims each after de-duplication; the script was `evidence_limited` and correctly not padded | rerun run 2 to confirm the acronym fix gives "Systematic investment plan" its claims; consider omitting a topic whose evidence cannot carry the floor instead of keeping it thin (owner's call) |
+| C4 | Transparent selection; never claim full coverage | Implemented and Verified (data + unit tests) | runs 1–2 omitted 2 topics each, recorded in `topic_selection`, coverage class `omitted`, card headline "…N accepted topics were left out to fit the length", script-page notice with the length for all (tests) | seeing the notice in the browser: **Unverified** |
+| C5 | Source meaning preserved, no unsupported claims | Implemented and Verified (automated) | run 2: 12 unsupported + 3 partly supported claims excluded before writing; 0 sentences removed afterwards; provenance and concept rules | a person checking the facts: **Unverified** |
+| C6 | MP4 ≤ 600 s, A/V sync, intelligibility, logo/footer, decoding, playback | Verified except intelligibility and in-browser playback | all three: ≤ 117.5 s, 6–11 ms A/V gap, logo and footer match at 5 times, 0 black spans, full decode clean, HTTP Range 206 (driver) | intelligibility: **Unverified** (no listening, no speech-recognition check); browser player: **Unverified** |
+| C7 | Multiple fresh PDFs, different structures and lengths | Partly done | 2 fresh PDFs (2 and 6 pages) + keywords; results above | a fresh long PDF (30–60 pages) at 600 s: **Unverified** |
+| C8 | Three modes working | Implemented and Verified | runs 1 (PDF), 2 (PDF + keywords), 3 (keywords) all produced valid MP4s through the real stack today | none |
+| C9 | Checklist with evidence | This section | — | — |
+
 ## Designed fixes kept as designed-but-not-applied (earlier session, per the owner)
 
 | Fix | What it is | Status | Evidence |
@@ -129,6 +173,7 @@ Network "Offline", refresh a project page — "couldn't reach EduToon, try again
 | API, after the topic floor (final tree) | `uv run pytest -q -p no:cacheprovider` | **5,962 passed, 25 skipped, 0 failed** (13 min 08 s); log `apps/api/var/pytest-2026-10-29-floor.log` |
 | Web, after the topic floor (final tree) | `pnpm exec vitest run` | **342 passed, 0 failed** (35 files, 40.4 s); log `apps/api/var/web-vitest-2026-10-29-floor.log`; `tsc` and `eslint` exit 0 |
 | API + web, after the planning floor (final tree) | `uv run pytest -q -p no:cacheprovider`; `pnpm exec vitest run` | **5,967 passed, 25 skipped, 0 failed** (13 min 19 s; `apps/api/var/pytest-2026-10-29-planfloor.log`); web **342 passed** (35 files); `mypy src` no issues |
+| API + web, after topic selection (final tree) | `uv run pytest -q -p no:cacheprovider`; `pnpm exec vitest run` | **5,985 passed, 25 skipped, 0 failed** (14 min 07 s; `apps/api/var/pytest-2026-10-29-fresh.log`); web **344 passed**; `tsc`, `eslint`, `ruff`, `mypy` clean; contract up to date |
 | Lint / types (API) | `uv run ruff check src tests scripts`; `ruff format --check`; `uv run mypy src` | clean; clean; no issues (172 files) |
 | Web (idle machine) | `pnpm exec vitest run` (Node 22.23.2, pnpm 11.24.0) | **341 passed, 0 failed** (35 files, 42.4 s); log `apps/api/var/web-vitest-2026-10-29.log` |
 | Web, earlier run while the local model was generating | same | 336 passed, 5 failed — all five "Test timed out in 5000ms"; the three files re-run with `--testTimeout=20000`: 24 passed |

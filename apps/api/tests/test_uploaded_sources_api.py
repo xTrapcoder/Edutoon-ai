@@ -708,7 +708,11 @@ async def test_unparseable_pdf_is_marked_failed_not_rejected(client_factory, aut
     assert chunks_resp.json()["items"] == []
 
 
-async def test_pdf_exceeding_max_pages_is_marked_failed(client_factory, auth_headers, monkeypatch):
+async def test_a_pdf_over_the_page_limit_is_refused_before_anything_is_stored(
+    client_factory, auth_headers, monkeypatch
+):
+    """Owner's rule (2026-10-30): more pages than ``MAX_PDF_PAGES`` is a 422 at upload - the
+    file is never stored, no source row is written, and nothing is truncated to fit."""
     headers = auth_headers()
     monkeypatch.setenv("MAX_PDF_PAGES", "1")
     get_settings.cache_clear()
@@ -717,24 +721,61 @@ async def test_pdf_exceeding_max_pages_is_marked_failed(client_factory, auth_hea
     try:
         async with client_factory() as client:
             project_id = await _create_project(client, headers)
-
             upload_resp = await client.post(
                 f"/v1/projects/{project_id}/sources",
                 files=_pdf_file(pdf),
                 headers={**headers, **IDEMPOTENCY_HEADERS},
             )
-            source_id = upload_resp.json()["id"]
-
-            chunks_resp = await client.get(
-                f"/v1/projects/{project_id}/sources/{source_id}/chunks", headers=headers
-            )
+            listing = await client.get(f"/v1/projects/{project_id}/sources", headers=headers)
     finally:
         get_settings.cache_clear()
 
-    assert upload_resp.status_code == 201
-    assert upload_resp.json()["status"] == "failed"
-    assert upload_resp.json()["page_count"] == 2  # recorded even though it's over the limit
-    assert chunks_resp.json()["items"] == []
+    assert upload_resp.status_code == 422
+    error = upload_resp.json()["error"]
+    assert error["details"] == {"reason": "too_many_pages", "page_count": 2, "max_pages": 1}
+    assert "has 2 pages; the most one upload can have is 1" in error["message"]
+    assert listing.json()["items"] == []
+
+
+@pytest.mark.parametrize(
+    ("pages", "accepted"), [(1, True), (10, True), (20, True), (49, True), (50, True), (51, False)]
+)
+async def test_the_fifty_page_limit_is_counted_from_the_pdf_itself(
+    client_factory, auth_headers, pages: int, accepted: bool
+):
+    """The default limit is exactly 50: 1, 10, 20, 49 and 50 pages are read; 51 is refused."""
+    headers = auth_headers()
+    get_settings.cache_clear()
+    assert get_settings().MAX_PDF_PAGES == 50
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _upload(
+            client, headers, project_id, _make_pdf([f"Page {n} text." for n in range(pages)])
+        )
+
+    if accepted:
+        assert response.status_code == 201
+        assert response.json()["status"] == "parsed"
+        assert response.json()["page_count"] == pages
+    else:
+        assert response.status_code == 422
+        assert response.json()["error"]["details"]["reason"] == "too_many_pages"
+        assert response.json()["error"]["details"]["page_count"] == 51
+
+
+async def test_a_small_file_with_too_many_pages_is_refused_by_pages_not_size(
+    client_factory, auth_headers
+):
+    """The two limits are independent: a 51-page PDF of a few kilobytes is refused for its pages."""
+    headers = auth_headers()
+    content = _make_pdf(["x"] * 51)
+    assert len(content) < 1024 * 1024
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _upload(client, headers, project_id, content)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"]["reason"] == "too_many_pages"
 
 
 # --- chunks endpoint ownership (rule 9: not-owned -> 404, never 403) ----------------
@@ -1211,18 +1252,15 @@ async def test_every_reason_a_source_can_fail_is_told_to_its_owner_accurately(
         async with client_factory() as client:
             project_id = await _create_project(client, headers)
             unreadable = await _upload(client, headers, project_id, b"%PDF-1.4\n" + b"\x00garbage")
-            too_long = await _upload(client, headers, project_id, _make_pdf(["a", "b", "c"]))
             listing = await client.get(f"/v1/projects/{project_id}/sources", headers=headers)
     finally:
         get_settings.cache_clear()
 
     assert "could not be read" in unreadable.json()["failure_reason"]
     assert unreadable.json()["page_count"] is None
-    assert "has 3 pages; the limit is 2" in too_long.json()["failure_reason"]
     # The reason is the same on every read, not just at upload.
     reasons = {item["id"]: item["failure_reason"] for item in listing.json()["items"]}
     assert reasons[unreadable.json()["id"]] == unreadable.json()["failure_reason"]
-    assert reasons[too_long.json()["id"]] == too_long.json()["failure_reason"]
 
 
 async def test_a_source_that_did_not_fail_has_no_failure_reason(
