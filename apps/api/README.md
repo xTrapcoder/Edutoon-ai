@@ -1402,6 +1402,24 @@ quality, duration, content and renderer version are in the fingerprint as before
 versions are deliberately not in it** (a documented gap, unchanged from Phase 10): a library upgrade that changes
 glyph rasterisation would not, by itself, invalidate cached chunks; bump `RENDERER_VERSION` when upgrading them.
 
+### Diagrams derived from the narration (2026-10-31)
+
+The model rarely proposed a diagram (6 of 793 scenes of a real 48-page lesson carried one), so most
+scenes were plain bullets. `domain/visual_derivation.py` now finds the structure the segment's own
+narration spells out and states it as a visual: sentences that open with "first / then / next /
+finally / step n" become a `process_flow` (a `cycle` when the narration speaks of a cycle or loop);
+"X includes A, B and C", "X consists of ...", "there are N types of X: ..." become
+`labelled_components` (a stack for "layers" and "tiers") or, for "types", a `hierarchy`. Every word is
+cut from the narration, so the scene passes the usual provenance check, no number is created, and a
+narration with no such structure is left alone (the scene stays as the model wrote it).
+`services.storyboard` replaces the **first** plain bullet scene of a segment with the derived
+`labelled_diagram` - only when no scene of that segment already carries a visual - and records
+`derived_visuals` (count by kind) on the job result. Horizontal flows now wrap into fewer columns
+when four do not fit (previously such a scene silently fell back to a text card).
+Not built: charts and graphs (a bar needs a number, and the rule that numbers come from the narration
+needs its own visual kind), icons, and a comparison derived from prose. Not verified with a real
+model: how often the model's own diagrams appear.
+
 ### Transitions and pacing (Phase 11)
 
 Phase 10 faded every scene in over 450 ms and out over 300 ms, so a long video spent a noticeable share of its frames

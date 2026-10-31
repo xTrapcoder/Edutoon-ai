@@ -77,6 +77,7 @@ from edutoon.domain.storyboard_provenance import (
     has_lexical_overlap,
     resolve_provenance,
     safe_text_only_content,
+    ungrounded_visual_words,
     without_unnamed_scene_text,
 )
 from edutoon.domain.storyboard_template import StoryboardContentError, validate_scene_content
@@ -88,7 +89,8 @@ from edutoon.domain.storyboard_timing import (
     segment_absolute_starts,
     timeline_positions,
 )
-from edutoon.domain.visual import visual_problem, without_invalid_visual
+from edutoon.domain.visual import visual_problem, with_visual_dropped, without_invalid_visual
+from edutoon.domain.visual_derivation import visual_key, with_derived_visual
 from edutoon.providers.llm import (
     StoryboardSceneSetDraft,
     StoryboardSegmentBrief,
@@ -419,6 +421,19 @@ def _prepare_scenes(
         else:
             # Already rebuilt without the unsupported part, with our own mark on it.
             content = resolution.content
+        illustration = content.get("illustration")
+        if isinstance(illustration, dict) and "visual" in illustration:
+            ungrounded = ungrounded_visual_words(illustration["visual"], narration_text)
+            if ungrounded:
+                # A diagram may only use words the narration says (domain.storyboard_provenance).
+                content = with_visual_dropped(content) or content
+                fallbacks["visual_dropped"] += 1
+                log.warning(
+                    "storyboard.visual_words_not_narrated",
+                    job_id=str(job_id),
+                    script_segment_id=str(script_segment_id),
+                    words=ungrounded[:8],
+                )
         template = resolution.template
         if trim_unnamed_text and resolution.fallback is None:
             # A slide must not say what the narration does not (domain.storyboard_provenance).
@@ -580,6 +595,8 @@ async def _generate_storyboard(
     failed_segment_ids: list[str] = []
     provider_calls = 0
     dropped_visuals = 0
+    derived_visuals: dict[str, int] = {}
+    used_visuals: set[str] = set()  # one lesson never shows the same derived diagram twice
     provenance_fallbacks: dict[str, int] = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0}
 
     for index, segment in enumerate(segments):
@@ -603,6 +620,10 @@ async def _generate_storyboard(
         existing = await scenes_repo.list_by_segment_id(session, segment.id)
         if _is_fresh(existing, expected_count=expected_count, content_hash=audio.content_hash):
             ready_count += 1
+            for kept in existing:
+                kept_illustration = kept.content.get("illustration")
+                if isinstance(kept_illustration, dict) and "visual" in kept_illustration:
+                    used_visuals.add(visual_key(kept_illustration["visual"]))
             continue  # already valid: skip (resumability)
 
         try:
@@ -687,6 +708,14 @@ async def _generate_storyboard(
                 for kind_of_fallback, count in attempt_fallbacks.items():
                     provenance_fallbacks[kind_of_fallback] += count
 
+                # A diagram of the structure the narration itself spells out (steps, parts, types)
+                # replaces one plain bullet scene; nothing is added the narration does not say.
+                prepared, derived_kind = with_derived_visual(
+                    prepared, segment.narration_text, already_used=used_visuals
+                )
+                if derived_kind is not None:
+                    derived_visuals[derived_kind] = derived_visuals.get(derived_kind, 0) + 1
+
                 durations = allocate_scene_durations(audio.measured_duration_ms or 0, len(prepared))
                 timings = scene_timings(segment_starts[index], durations)
                 new_scenes = [
@@ -729,6 +758,7 @@ async def _generate_storyboard(
         "outcome": outcome,
         "provider_calls": provider_calls,
         "dropped_visual_count": dropped_visuals,
+        "derived_visuals": derived_visuals,
         "provenance_visual_fallback_count": provenance_fallbacks["visual_dropped"],
         "provenance_text_fallback_count": provenance_fallbacks["text_only"],
         # Bullets and subtitles removed because the narration never says them.

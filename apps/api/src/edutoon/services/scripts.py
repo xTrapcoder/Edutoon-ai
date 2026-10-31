@@ -152,7 +152,7 @@ from edutoon.domain.storyboard_provenance import content_words, unsupported_toke
 from edutoon.domain.topic_alignment import AlignmentSegment, off_topic_segments, topic_names
 from edutoon.domain.topic_coverage import MEANINGFUL_MIN_MS, is_definition
 from edutoon.domain.topic_floor import FloorClaim, plan_top_ups
-from edutoon.domain.topic_selection import TopicCandidate, select_topics
+from edutoon.domain.topic_selection import TopicCandidate, select_topics, selection_budget_ms
 from edutoon.domain.topic_tree import accepted_topics
 from edutoon.domain.tts_voice import select_voice, voice_pace_percent
 from edutoon.providers.llm import (
@@ -1737,7 +1737,11 @@ async def _generate_and_attach(
                 )
                 for topic in topics
             ],
-            target_ms=project.target_duration_ms,
+            # The same budget the fitting below accepts (target plus tolerance), so selection
+            # never omits a topic that fitting would have kept.
+            target_ms=selection_budget_ms(
+                project.target_duration_ms, settings.SCRIPT_DURATION_TOLERANCE
+            ),
             min_topic_ms=settings.MIN_TOPIC_EXPLANATION_MS,
             overhead_ms=overhead_ms,
             max_topics=settings.MAX_SCRIPT_SECTIONS,
@@ -2285,6 +2289,10 @@ async def _generate_and_attach(
                 "no_evidence_topic_ids": [str(t) for t in no_evidence_ids],
                 "no_evidence": [topics_by_id[t].title for t in no_evidence_ids],
                 "min_topic_ms": settings.MIN_TOPIC_EXPLANATION_MS,
+                # The length selection planned against (target plus fitting tolerance).
+                "budget_ms": selection_budget_ms(
+                    project.target_duration_ms, settings.SCRIPT_DURATION_TOLERANCE
+                ),
                 "capacity": selection.capacity,
                 # How much slower than its words the claims' wording is expected to be spoken.
                 "pace_percent": pace,

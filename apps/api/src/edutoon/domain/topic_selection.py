@@ -71,6 +71,19 @@ class TopicSelection:
     """The target that would let every accepted topic have ``min_topic_ms``."""
 
 
+def selection_budget_ms(target_ms: int, tolerance: float) -> int:
+    """The length topic selection plans against: the target plus the tolerance the script fitting
+    already accepts (``services.scripts``, ``fit_limit_ms``).
+
+    Selection and fitting must use one budget. Regression, 2026-10-31: nine topics estimated at
+    181.8 s against a 180 s target lost "Diversification" to selection, although fitting accepts up
+    to 207 s and the finished video was 133.65 s. The maximum video length stays a separate bound
+    (``ceiling_ms``), so this never lets a lesson past it."""
+    if tolerance < 0:
+        raise ValueError("tolerance must not be negative.")
+    return round(target_ms * (1 + tolerance))
+
+
 def capacity(target_ms: int, *, min_topic_ms: int, overhead_ms: int) -> int:
     """How many topics can each have ``min_topic_ms`` within ``target_ms`` (at least 1)."""
     if min_topic_ms < 1:

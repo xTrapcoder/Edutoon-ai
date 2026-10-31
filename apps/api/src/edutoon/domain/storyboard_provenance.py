@@ -645,3 +645,34 @@ def without_unnamed_scene_text(
                 return None, removed
             result["bullets"] = kept
     return result, removed
+
+
+_VISUAL_STRUCTURE_KEYS: Final[frozenset[str]] = frozenset({"type", "relation", "form"})
+
+
+def _visual_texts(node: object, key: str | None = None) -> list[str]:
+    if isinstance(node, str):
+        return [] if key in _VISUAL_STRUCTURE_KEYS else [node]
+    if isinstance(node, Mapping):
+        return [text for k, v in node.items() for text in _visual_texts(v, str(k))]
+    if isinstance(node, list | tuple):
+        return [text for item in node for text in _visual_texts(item, key)]
+    return []
+
+
+def ungrounded_visual_words(visual: object, narration_text: str) -> list[str]:
+    """The meaningful words of a visual's text that the narration never says.
+
+    The provenance check above reads numbers, dates, units and proper nouns; a diagram can still
+    state a plain-word claim the narration does not make (measured 2026-10-31: a model-written
+    comparison of home and personal loans listed "fixed interest rates" and "short-term financing"
+    though neither the source nor the narration says either). Every meaningful word on a diagram
+    must be one the narration says; a visual with any other is not drawn (the scene falls back to
+    its text form). Words are compared as :func:`content_words` folds them."""
+    spoken = content_words(narration_text)
+    missing: list[str] = []
+    for text in _visual_texts(visual):
+        for word in sorted(content_words(text) - spoken):
+            if word not in missing:
+                missing.append(word)
+    return missing

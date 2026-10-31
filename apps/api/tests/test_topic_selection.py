@@ -11,7 +11,12 @@ from uuid import uuid4
 
 import pytest
 
-from edutoon.domain.topic_selection import TopicCandidate, capacity, select_topics
+from edutoon.domain.topic_selection import (
+    TopicCandidate,
+    capacity,
+    select_topics,
+    selection_budget_ms,
+)
 
 MIN = 23_000
 OVERHEAD = 10_000
@@ -221,3 +226,75 @@ def test_the_ceiling_is_kept_at_the_cautious_pace_with_evidence_too():
     )
     cautious = -(-23_000 * 133 // 100)
     assert len(selection.selected) == (570_000 - -(-8_000 * 133 // 100)) // cautious
+
+
+def test_selection_budget_adds_the_fitting_tolerance():
+    assert selection_budget_ms(180_000, 0.15) == 207_000
+    assert selection_budget_ms(180_000, 0) == 180_000
+    with pytest.raises(ValueError):
+        selection_budget_ms(180_000, -0.1)
+
+
+def _diversification_case() -> list[TopicCandidate]:
+    """Nine topics whose evidence plus the 10 s overhead is 181.8 s (the 2026-10-31 PDF + keywords
+    run); "Diversification" has the fewest claims, so it is the last one preferred."""
+    topics = [_evidenced(f"Topic {n}", 4, 19_088) for n in range(8)]
+    topics.append(_evidenced("Diversification", 2, 19_096))
+    assert 10_000 + sum(t.evidence_ms or 0 for t in topics) == 181_800
+    return topics
+
+
+def test_diversification_is_omitted_against_the_bare_target():
+    """Documents the old behaviour: 181.8 s of need does not fit 180 s."""
+    topics = _diversification_case()
+    selection = select_topics(
+        topics, target_ms=180_000, min_topic_ms=23_000, overhead_ms=10_000, max_topics=60
+    )
+    assert topics[-1].topic_id in selection.omitted
+
+
+def test_diversification_is_kept_against_the_budget_fitting_accepts():
+    """Regression (2026-10-31): selection and fitting must share one budget. 181.8 s is within the
+    207 s (180 s plus 15 %) that fitting accepts, so the topic must not be discarded for exceeding
+    the bare target alone."""
+    topics = _diversification_case()
+    selection = select_topics(
+        topics,
+        target_ms=selection_budget_ms(180_000, 0.15),
+        min_topic_ms=23_000,
+        overhead_ms=10_000,
+        max_topics=60,
+    )
+    assert selection.omitted == ()
+    assert selection.selected == tuple(t.topic_id for t in topics)
+
+
+def test_the_tolerance_never_lifts_a_lesson_past_the_ceiling():
+    """At the 600 s cap the budget (690 s) is larger than the cap, but the ceiling still bounds."""
+    topics = [_evidenced(f"Topic {n}", 5, 23_000) for n in range(40)]
+    selection = select_topics(
+        topics,
+        target_ms=selection_budget_ms(600_000, 0.15),
+        min_topic_ms=23_000,
+        overhead_ms=8_000,
+        max_topics=60,
+        ceiling_ms=570_000,
+        pace_percent=100,
+    )
+    assert 8_000 + 23_000 * len(selection.selected) <= 570_000
+    assert len(selection.omitted) > 0
+
+
+def test_the_tolerance_does_not_add_topics_that_were_already_all_kept():
+    topics = [_evidenced(f"Topic {n}", 3, 14_000) for n in range(10)]
+    plain = select_topics(
+        topics, target_ms=180_000, min_topic_ms=23_000, overhead_ms=8_000, max_topics=60
+    )
+    budgeted = select_topics(
+        topics,
+        target_ms=selection_budget_ms(180_000, 0.15),
+        min_topic_ms=23_000,
+        overhead_ms=8_000,
+        max_topics=60,
+    )
+    assert plain.selected == budgeted.selected
