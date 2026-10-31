@@ -64,7 +64,7 @@ from edutoon.domain.script_audio import (
     compute_content_hash,
     segment_audio_storage_key,
 )
-from edutoon.domain.tts_voice import VoiceSelection, select_voice
+from edutoon.domain.tts_voice import VoiceSelection, narration_voice_problem, select_voice
 from edutoon.providers import tts as tts_provider
 from edutoon.providers.storage import ObjectData, ObjectNotFoundError, Storage
 from edutoon.repositories import jobs as jobs_repo
@@ -124,6 +124,16 @@ def voice_selection_from_settings(settings: Settings, language: str) -> VoiceSel
     )
 
 
+def require_narration_voice(settings: Settings, language: str) -> VoiceSelection:
+    """The voice for ``language``, or :class:`ConflictError` when that language has no genuine
+    voice (an English (India) project with only the British stand-in configured)."""
+    selection = voice_selection_from_settings(settings, language)
+    problem = narration_voice_problem(language, selection)  # type: ignore[arg-type]
+    if problem is not None:
+        raise ConflictError(problem)
+    return selection
+
+
 def audio_matches_current_narration(
     audio: ScriptSegmentAudioRecord | None, segment: ScriptSegmentRecord, *, language: str
 ) -> bool:
@@ -175,7 +185,7 @@ async def enqueue_synthesis(
     with the same ``idempotency_key`` returns the original job with
     ``replayed=True``.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -207,6 +217,7 @@ async def enqueue_synthesis(
         )
 
     settings = get_settings()
+    require_narration_voice(settings, project.language)
     segments = await scripts_repo.list_segments(session, project_id=project_id, script_id=script_id)
     if not segments:
         raise ValidationError("This script has no segments to synthesise.")
@@ -377,7 +388,10 @@ async def _synthesise_script(
     if not segments:
         raise JobError("This script has no segments to synthesise.")
 
-    voice_selection = voice_selection_from_settings(settings, project.language)
+    try:
+        voice_selection = require_narration_voice(settings, project.language)
+    except ConflictError as exc:
+        raise JobError(str(exc)) from exc
 
     await _report_progress(
         sessionmaker,

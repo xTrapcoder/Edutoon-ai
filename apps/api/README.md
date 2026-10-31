@@ -966,16 +966,19 @@ the narration's fingerprint (`providers.tts.engine_version`), so existing audio 
 `SCRIPT_WORDS_PER_MINUTE` is 135 to match, so a script sized for a target fills about that target once
 spoken. The WAVs measured are in `var/samples/` for a person to listen to - nobody has yet.
 
-**Indian English.** By default still not genuine: Piper's own catalogue has no `en_IN` voice, so `en-IN`
-narrates with `en_GB-cori-medium`, labelled a temporary substitute everywhere
-(`PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE`).
+**Indian English (default since 2026-10-31).** `en-IN` narrates with `en_IN-navgurukul_spicor-medium`, a
+genuine Indian-English voice the owner listened to against the British one and accepted (AGPL-3.0). An `en-IN`
+project is **never** narrated by a British voice: with a stand-in configured, enqueueing narration is refused
+with a clear message, and the worker re-checks before synthesis (`domain.tts_voice.narration_voice_problem`,
+`services.script_audio.require_narration_voice`). The voice is a Piper voice, so Piper's own catalogue
+(`en_IN` has none) is not where it comes from - see below.
 
-**A genuine Indian-English option (2026-10-30, not the default).** `en_IN-navgurukul_spicor-medium` is
+**The voice and its pin (2026-10-30; the default since 2026-10-31).** `en_IN-navgurukul_spicor-medium` is
 `navgurukul-ai-labs/text-to-speech-en-IN-piper` on Hugging Face: public, ungated, a Piper 1.3.0 voice
 fine-tuned from LJSpeech on an Indian-English corpus, one speaker, 22,050 Hz, espeak `en-us` phonemes,
 63,516,050 bytes. It is pinned in `domain.tts_voice.KNOWN_VOICES` (accent, licence, source, SHA-256), and
 `scripts/download_piper_voices.py --voice en_IN-navgurukul_spicor-medium` refuses any other file. To use it,
-set `PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium` and `PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false`.
+these are now the defaults (`PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium`, `PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false`).
 Start-up refuses a label that disagrees with the voice, whether British labelled genuine or the Indian voice
 labelled a stand-in (`en_in_label_problem`). A missing voice file fails the narration with a clear error;
 nothing falls back to another voice. **Licence: AGPL-3.0**, not accepted by anyone yet (see

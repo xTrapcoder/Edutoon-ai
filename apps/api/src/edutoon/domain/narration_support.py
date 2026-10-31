@@ -209,6 +209,38 @@ def needs_second_opinion(sentence: str) -> bool:
     return _RISK_CUES.search(sentence) is not None
 
 
+MIN_NEW_WORD_SHARE: Final = 0.6
+"""A sentence with an explanatory cue is held to its claims when at least this share of its content
+words is in none of them (measured on 962 sentences of real scripts: 5 % add this much)."""
+
+MIN_NEW_WORDS: Final = 3
+_PREFIX: Final = 5
+
+
+def unstated_additions(sentence: str, claim_texts: Sequence[str]) -> tuple[str, ...]:
+    """The content words of ``sentence`` that no claim in ``claim_texts`` contains, when that is
+    most of the sentence and the sentence carries a cue for a cause, reason, purpose or effect
+    (:func:`needs_second_opinion`); otherwise empty.
+
+    The sentence judge is a small local model and was measured to wave through exactly this kind
+    of sentence: in Mode C "This method allows investors to start investing immediately with a
+    full amount" was read out after a claim that said only "An investor can make a lump sum
+    investment by putting in a single amount at once" - ``start``, ``immediately`` and ``full`` are
+    the writer's, and nothing the source says. Such a sentence is not narrated as a verified
+    statement; the segment is rewritten once and then falls back to the claims themselves."""
+    if not needs_second_opinion(sentence):
+        return ()
+    words = content_words(sentence)
+    if not words:
+        return ()
+    reference = content_words(" ".join(claim_texts))
+    known = set(reference) | {word[:_PREFIX] for word in reference}
+    new = sorted(word for word in words if word not in known and word[:_PREFIX] not in known)
+    if len(new) >= MIN_NEW_WORDS and len(new) / len(words) >= MIN_NEW_WORD_SHARE:
+        return tuple(new)
+    return ()
+
+
 def without_sentences(sentences: Sequence[str], positions: Sequence[int]) -> str | None:
     """``sentences`` with those at ``positions`` (0-based) taken out, joined by single spaces, or
     ``None`` if what is left is too short to read out (:data:`MIN_WORDS_TO_KEEP_A_SEGMENT`)."""

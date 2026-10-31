@@ -580,7 +580,7 @@ async def test_process_one_job_runs_the_synthesise_voice_handler(db_session, wor
     """
     owner = await users_repo.create(db_session, email=f"{uuid4()}@example.com")
     project = await projects_repo.create(
-        db_session, owner_id=owner.id, title="P", source_type="pdf"
+        db_session, owner_id=owner.id, title="P", source_type="pdf", language="en-GB"
     )
     script = await scripts_repo.create(db_session, project_id=project.id, llm_model=LLM_MODEL)
     await scripts_repo.add_segments(

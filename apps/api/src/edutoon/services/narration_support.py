@@ -127,6 +127,18 @@ async def judge_sentence(
         support.omission_rechecks += 1
         if second is not None and second.verdict == "supported":
             result = second
+    if result is not None and result.verdict == "supported":
+        # The judge is a small local model. A sentence that explains (allows, means, helps ...) and
+        # is mostly words no claim contains is not read out as a verified statement whatever it
+        # said (``domain.narration_support.unstated_additions``).
+        added = ns.unstated_additions(sentence, [claim.text for claim in claims])
+        if added:
+            result = ns.SentenceJudgement(
+                verdict="unsupported",
+                reason="The sentence adds "
+                + ", ".join(f"'{word}'" for word in added[:6])
+                + ", which none of the verified statements says.",
+            )
     if result is None:
         support.unchecked_sentences += 1
     else:

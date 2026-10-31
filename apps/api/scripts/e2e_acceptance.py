@@ -109,7 +109,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     body: dict[str, Any] = {
         "title": args.title or f"QA-ACC {args.mode} {path.stem}",
         "source_type": "text" if text_mode else ("topic" if keywords_only else "pdf"),
-        "language": "en-GB",
+        "language": args.language,
         "target_duration_ms": args.target_seconds * 1000,
     }
     if args.mode == "instructions":
@@ -330,6 +330,12 @@ def main() -> None:
     p.add_argument("--accept-first", type=int, default=0)
     p.add_argument("--title")
     p.add_argument("--label")
+    p.add_argument(
+        "--language",
+        default="en-IN",
+        choices=["en-IN", "en-GB"],
+        help="the project language; en-IN (the default) is narrated by the Indian-English voice",
+    )
     p.add_argument("--project", help="resume a project whose claims are already extracted")
     p.add_argument("--keywords", default="")
     p.add_argument("--instructions", default="")

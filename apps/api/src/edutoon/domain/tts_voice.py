@@ -96,6 +96,27 @@ KNOWN_VOICES: dict[str, KnownVoice] = {
 catalogue, British English) is not listed: it is never claimed to be anything but British."""
 
 
+def narration_voice_problem(language: Language, selection: VoiceSelection) -> str | None:
+    """Why ``selection`` may not narrate a ``language`` project, or ``None`` when it may.
+
+    An ``en-IN`` project is narrated only by a voice that really speaks Indian English. A
+    stand-in (the British voice, however it is labelled) is refused: the narration stops and says
+    why, rather than quietly producing British English for a project that asks for Indian."""
+    if language != LANGUAGE_EN_IN:
+        return None
+    known = KNOWN_VOICES.get(selection.voice_model)
+    genuine = known is not None and known.accent == LANGUAGE_EN_IN
+    if genuine and not selection.is_temporary_substitute:
+        return None
+    return (
+        f"This project is set to English (India), but its configured narration voice "
+        f"'{selection.voice_model}' is not an Indian-English voice. Narration was not started, "
+        "and no other voice was substituted. Install an Indian-English voice and set "
+        "PIPER_VOICE_EN_IN to it (see docs/indian-voice-approval-pack-2026-10-31.md), or change "
+        "the project's language to English (UK)."
+    )
+
+
 def en_in_label_problem(en_in_voice_model: str, *, is_temporary_substitute: bool) -> str | None:
     """Why the configured ``en-IN`` voice and its label disagree, or ``None`` when they agree.
 

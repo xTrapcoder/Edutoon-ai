@@ -394,13 +394,14 @@ class Settings(BaseSettings):
     PIPER_VOICES_DIR: str = "var/piper-voices"
     PIPER_VOICE_EN_GB: str = "en_GB-cori-medium"
     #
-    # A genuine Indian-English option exists since 2026-10-30 (domain.tts_voice.KNOWN_VOICES:
-    # en_IN-navgurukul_spicor-medium, AGPL-3.0, `scripts/download_piper_voices.py --voice ...`):
-    # PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium, PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false.
-    # It is not the default until the owner has listened to it and accepted its licence. Start-up
-    # refuses a label that disagrees with the voice (domain.tts_voice.en_in_label_problem).
-    PIPER_VOICE_EN_IN: str = "en_GB-cori-medium"
-    PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = True
+    # The English (India) voice is the genuine Indian-English en_IN-navgurukul_spicor-medium
+    # (domain.tts_voice.KNOWN_VOICES; AGPL-3.0; `scripts/download_piper_voices.py`). The owner
+    # listened to it against the British voice and accepted its licence on 2026-10-31, so it is
+    # the default. An English (India) project is never narrated by a British voice: with a
+    # stand-in configured, narration is refused (domain.tts_voice.narration_voice_problem), and
+    # start-up refuses a label that disagrees with the voice (en_in_label_problem).
+    PIPER_VOICE_EN_IN: str = "en_IN-navgurukul_spicor-medium"
+    PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = False
 
     # How Piper speaks. Trained, ``en_GB-cori-medium`` speaks about 160 words a minute with
     # 240-460 ms between sentences - reported as too fast to follow (2026-10-27). Since 2026-10-28

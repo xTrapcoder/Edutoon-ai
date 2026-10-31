@@ -19,6 +19,7 @@ from edutoon.domain.tts_voice import (
     EN_IN_NAVGURUKUL_VOICE,
     KNOWN_VOICES,
     en_in_label_problem,
+    narration_voice_problem,
     select_voice,
     voice_pace_percent,
 )
@@ -58,12 +59,14 @@ def test_an_unknown_voice_cannot_be_declared_indian():
 # --- configuration --------------------------------------------------------------------------------
 
 
-def test_the_default_stays_the_british_stand_in_until_the_owner_approves(monkeypatch):
+def test_the_default_en_in_voice_is_the_approved_indian_one(monkeypatch):
+    """Approved by the owner after listening (2026-10-31); an en-IN project's default narrator is
+    a genuine Indian-English voice, not labelled a stand-in."""
     monkeypatch.delenv("PIPER_VOICE_EN_IN", raising=False)
     monkeypatch.delenv("PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE", raising=False)
     defaults = Settings.model_fields
-    assert defaults["PIPER_VOICE_EN_IN"].default == EN_GB
-    assert defaults["PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE"].default is True
+    assert defaults["PIPER_VOICE_EN_IN"].default == EN_IN_NAVGURUKUL_VOICE
+    assert defaults["PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE"].default is False
     assert defaults["PIPER_VOICE_EN_GB"].default == EN_GB
 
 
@@ -190,3 +193,38 @@ async def test_the_indian_voice_narrates_a_real_passage(tmp_path):
         assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (22_050, 1, 2)
         assert wav.getnframes() > 22_050 * 2  # more than two seconds of speech and pauses
     assert result.duration_ms > 2_000
+
+
+# --- an English (India) project is never narrated by the British voice (2026-10-31) ---------------
+# A reviewer found a video for an English (India) project narrated in British English: the default
+# en-IN voice is the British stand-in, which was only labelled, not refused.
+
+
+def _selection(language, voice, substitute):
+    return select_voice(
+        language,
+        en_gb_voice_model=EN_GB,
+        en_in_voice_model=voice,
+        en_in_is_temporary_substitute=substitute,
+    )
+
+
+def test_an_en_in_project_is_refused_the_british_stand_in_with_a_clear_reason():
+    problem = narration_voice_problem("en-IN", _selection("en-IN", EN_GB, True))
+    assert problem is not None
+    assert EN_GB in problem and "English (India)" in problem and "PIPER_VOICE_EN_IN" in problem
+    assert "no other voice was substituted" in problem
+
+
+def test_a_genuine_indian_voice_may_narrate_an_en_in_project():
+    selection = _selection("en-IN", EN_IN_NAVGURUKUL_VOICE, False)
+    assert narration_voice_problem("en-IN", selection) is None
+
+
+def test_a_voice_that_is_not_known_to_be_indian_is_refused_even_if_labelled_genuine():
+    # (start-up refuses this label too; the guard does not rely on that.)
+    assert narration_voice_problem("en-IN", _selection("en-IN", "en_US-lessac-medium", False))
+
+
+def test_en_gb_projects_keep_the_british_voice_without_complaint():
+    assert narration_voice_problem("en-GB", _selection("en-GB", EN_GB, True)) is None

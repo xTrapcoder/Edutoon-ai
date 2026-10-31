@@ -206,7 +206,38 @@ def _derive_sequence(sentences: Sequence[str], narration: str) -> DerivedVisual 
 def _split_items(rest: str) -> list[str]:
     rest = rest.strip().rstrip(".!? ")
     parts = [p.strip() for p in re.split(r",\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+|;\s*", rest)]
-    return [p for p in parts if p]
+    return _without_acronym_aliases([p for p in parts if p])
+
+
+def _without_acronym_aliases(items: list[str]) -> list[str]:
+    """``items`` without an acronym that only restates the item before it: "lump sum and
+    systematic investment plans, or SIPs" lists two things, not three."""
+    kept: list[str] = []
+    for item in items:
+        bare = item.strip()
+        letters = bare[:-1] if bare.endswith("s") and bare[:-1].isupper() else bare
+        initials = "".join(word[0] for word in _words(kept[-1])).upper() if kept else ""
+        if len(letters) >= 2 and letters.isalpha() and letters.isupper() and letters == initials:
+            continue
+        kept.append(item)
+    return kept
+
+
+def _subject_label(lead: str) -> str | None:
+    """The name a list is about, taken from the lead of its sentence: the whole lead when it fits
+    a subject; else what comes before its first "in" / "for" / "on" ("main ways to invest in
+    mutual funds" -> "Main ways to invest"); else the thing after its last "of" ("different types
+    of securities" -> "Securities"). ``None`` when none is a clean name - a lead is never cut off
+    mid-phrase."""
+    before = re.split(r"\s+(?:in|for|on)\s+", lead, maxsplit=1)[0]
+    after = lead.rsplit(" of ", 1)[-1] if " of " in lead else ""
+    # "different types of securities": what the kinds are *of* names the list, not what precedes.
+    order = (lead, after, before) if _TREE_LEAD.search(lead) else (lead, before, after)
+    for candidate in order:
+        label = _label(candidate, max_chars=10_000) if candidate else None
+        if label is not None and len(label) <= vis.SUBJECT_MAX_CHARS:
+            return label
+    return None
 
 
 _THERE_IS: Final = re.compile(
@@ -278,9 +309,7 @@ def _derive_enumeration(sentences: Sequence[str]) -> DerivedVisual | None:
         if len(nodes) != len(items) or not _distinct(nodes):
             continue
         # The subject names a thing; a clause ("Interest is compounded") is not a name.
-        subject = (
-            None if _FINITE_VERB.search(lead) else _label(lead, max_chars=vis.SUBJECT_MAX_CHARS)
-        )
+        subject = None if _FINITE_VERB.search(lead) else _subject_label(lead)
         if subject is None:
             continue
         if _TREE_LEAD.search(kind) and len(nodes) + 1 <= vis.HIERARCHY_MAX_NODES:

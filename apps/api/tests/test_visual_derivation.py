@@ -13,7 +13,11 @@ import pytest
 from edutoon.domain import visual as vis
 from edutoon.domain.storyboard_provenance import check_provenance
 from edutoon.domain.storyboard_template import validate_scene_content
-from edutoon.domain.visual_derivation import derive_visual, with_derived_visual
+from edutoon.domain.visual_derivation import (
+    _without_acronym_aliases,
+    derive_visual,
+    with_derived_visual,
+)
 from edutoon.providers.renderer import branding
 from edutoon.providers.renderer.compositor import SceneCompositor
 
@@ -285,3 +289,61 @@ def test_a_recap_sentence_titles_the_diagram_with_what_was_covered():
 def test_a_clause_is_not_used_as_the_subject_of_a_diagram():
     """The keywords run drew "Interest is compounded" as a hub of "Monthly" and "Annually"."""
     assert derive_visual("Interest is compounded monthly or annually.") is None
+
+
+# --- found in a rendered lesson (2026-10-31): a restated acronym, a cut-off subject ------------
+
+
+def test_an_acronym_that_restates_the_item_before_it_is_not_a_third_part() -> None:
+    narration = (
+        "There are two main ways to invest in mutual funds: lump sum and systematic investment "
+        "plans, or SIPs."
+    )
+
+    derived = derive_visual(narration)
+
+    assert derived is not None
+    assert [part["label"] for part in derived.spec["parts"]] == [  # type: ignore[index]
+        "Lump sum",
+        "Systematic investment plans",
+    ]
+    assert derived.spec["subject"] == "Main ways to invest"
+
+
+def test_only_an_acronym_that_is_the_initials_of_the_item_before_it_is_dropped() -> None:
+    assert _without_acronym_aliases(["Lump sum", "Systematic investment plans", "SIPs"]) == [
+        "Lump sum",
+        "Systematic investment plans",
+    ]
+    assert _without_acronym_aliases(["Systematic investment plan", "SIP"]) == [
+        "Systematic investment plan"
+    ]
+    assert _without_acronym_aliases(["Gateway", "API"]) == ["Gateway", "API"]  # not its initials
+    assert _without_acronym_aliases(["SIP", "Lump sum"]) == ["SIP", "Lump sum"]  # nothing before
+
+
+def test_a_subject_is_a_name_never_a_lead_cut_off_mid_phrase() -> None:
+    narration = (
+        "Diversification involves spreading money across various investments. This means "
+        "investing in different types of securities, such as stocks and bonds."
+    )
+
+    derived = derive_visual(narration)
+
+    assert derived is not None
+    assert [node["label"] for node in derived.spec["nodes"]] == [  # type: ignore[index]
+        "Securities",
+        "Stocks",
+        "Bonds",
+    ]
+
+
+def test_no_diagram_is_better_than_a_subject_that_does_not_fit_cleanly() -> None:
+    narration = (
+        "The extraordinarily comprehensive regulatory compliance framework includes audits, "
+        "reviews and reports."
+    )
+
+    derived = derive_visual(narration)
+
+    assert derived is None or len(str(derived.spec.get("subject", "x"))) <= 28

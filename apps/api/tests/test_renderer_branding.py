@@ -158,3 +158,44 @@ def test_the_badge_sits_top_left_clear_of_the_logo_and_the_content(orientation, 
     assert xs.size > 0
     assert xs.max() < logo_x  # never under the logo
     assert ys.max() < plain.box.y + round(plain.box.height * 0.1)  # in the band above the content
+
+
+# --- No black band at the bottom of a frame (2026-10-31) ---------------------------------------
+# A reviewer saw "a large black area at the bottom" of a played video. Decoding the file showed
+# none: the footer's left end is the brand's deep navy (0, 33, 96), and the browser's player
+# controls draw a dark gradient over exactly that strip. These tests pin what the renderer itself
+# produces - every row of a frame carries brand or content colour, nothing is letterboxed - so a
+# real black band (a mis-sized plate, a footer drawn on black) is caught here, not by eye.
+
+NEAR_BLACK = 18  # every channel at or below this is "black" to a viewer
+
+
+def black_rows(frame: np.ndarray) -> list[int]:
+    """Rows in which every pixel is near-black: a letterbox bar or an undrawn strip."""
+    return [int(y) for y in np.nonzero((frame.max(axis=2) <= NEAR_BLACK).all(axis=1))[0]]
+
+
+@pytest.mark.parametrize(("orientation", "quality"), sorted(SIZES))
+@pytest.mark.parametrize("template", sorted(TEMPLATES))
+def test_a_rendered_frame_has_no_black_band_at_any_moment(template, orientation, quality):
+    width, height = SIZES[(orientation, quality)]
+    compositor = _compositor(template, orientation, (width, height))
+    for t in (0, 120, DURATION_MS / 2, DURATION_MS - 100, DURATION_MS):
+        frame = np.asarray(compositor.frame(float(t)))
+        assert frame.shape == (height, width, 3)
+        assert black_rows(frame) == [], (template, t)
+        # The bottom row is the footer's own colour, never an undrawn (black or transparent) edge.
+        assert frame[-1].max(axis=1).min() > NEAR_BLACK, (template, t)
+
+
+@pytest.mark.parametrize(("orientation", "quality"), sorted(SIZES))
+def test_the_dark_footer_is_only_the_brand_navy_and_never_taller_than_the_footer(
+    orientation, quality
+):
+    width, height = SIZES[(orientation, quality)]
+    frame = np.asarray(background(width, height)).astype(int)
+    footer_top = height - branding.footer_height(width, height)
+    dark = frame.max(axis=2) < 140  # the navy ribbon is the only dark thing the footer draws
+    assert not dark[:footer_top].any()  # nothing dark above the footer (no band, no letterbox)
+    assert frame.max(axis=2).min() > NEAR_BLACK  # the darkest pixel of the footer is navy
+    assert dark[footer_top:].sum() / dark[footer_top:].size < 0.4  # a ribbon, not a slab

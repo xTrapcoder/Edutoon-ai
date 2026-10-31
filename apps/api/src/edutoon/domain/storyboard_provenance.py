@@ -101,7 +101,12 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Final, Literal
 
-from edutoon.domain.storyboard_template import BULLET_MAX_CHARS, MAX_BULLETS, MIN_BULLETS
+from edutoon.domain.storyboard_template import (
+    BULLET_MAX_CHARS,
+    MAX_BULLETS,
+    MIN_BULLETS,
+    SPLIT_TEXT_MAX_CHARS,
+)
 from edutoon.domain.visual import ENUM_FIELDS, STRUCTURAL_INDEX_FIELDS, with_visual_dropped
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
@@ -466,10 +471,9 @@ def _fit(text: str, limit: int) -> str:
     return " ".join(words)
 
 
-def _split_one_sentence(sentence: str) -> list[str]:
-    """A single sentence as two or three whole-phrase pieces: at its commas and semicolons (a piece
-    under three words joins its neighbour), else at the conjunction nearest its middle, else in
-    half. Never at every "and": "After animals and plants die" is one phrase."""
+def _clause_pieces(sentence: str) -> list[str]:
+    """``sentence`` cut at its commas and semicolons into whole phrases; a piece under three words
+    joins its neighbour, so "Now, let's talk about X" stays one piece."""
     parts = [p for p in re.split(r"[;:]\s+|,\s+", sentence.strip()) if p.strip()]
     pieces: list[str] = []
     carry = ""
@@ -483,6 +487,14 @@ def _split_one_sentence(sentence: str) -> list[str]:
             pieces[-1] = f"{pieces[-1]}, {carry}"
         else:
             pieces.append(carry)
+    return pieces
+
+
+def _split_one_sentence(sentence: str) -> list[str]:
+    """A single sentence as two or three whole-phrase pieces: at its commas and semicolons (a piece
+    under three words joins its neighbour), else at the conjunction nearest its middle, else in
+    half. Never at every "and": "After animals and plants die" is one phrase."""
+    pieces = _clause_pieces(sentence)
     if len(pieces) >= MIN_BULLETS:
         return pieces
     words = sentence.split()
@@ -514,10 +526,31 @@ def safe_text_only_content(narration_text: str) -> dict[str, object] | None:
         ]
     else:
         pieces = []
-    pieces = [piece for piece in pieces if piece][:MAX_BULLETS]
+    # A piece cut from the middle of a sentence starts a slide line, so it starts with a capital.
+    pieces = [piece[0].upper() + piece[1:] for piece in pieces if piece][:MAX_BULLETS]
     if len(pieces) < MIN_BULLETS:
         return None
     return {"bullets": pieces, FALLBACK_MARKER: True}
+
+
+def safe_text_only_scene(narration_text: str) -> tuple[str, dict[str, object]] | None:
+    """The plain-text replacement for a scene that cannot be kept: ``(template, content)``.
+
+    One sentence that has no comma or semicolon to break at (or only a conjunction or the middle
+    of it) is shown whole, as a statement card (``split_text_illustration`` with no diagram), rather
+    than cut into two bullets that start or end mid-phrase ("We then build the" / "ANN using a
+    Sequential model"). Everything else is :func:`safe_text_only_content`'s bullets."""
+    sentences = [s for s in _SENTENCE_SPLIT_RE.split(narration_text.strip()) if s.strip()]
+    if len(sentences) == 1:
+        sentence = " ".join(sentences[0].split())
+        if len(_clause_pieces(sentence)) < MIN_BULLETS and len(sentence) <= SPLIT_TEXT_MAX_CHARS:
+            return "split_text_illustration", {
+                "text": sentence,
+                "illustration": {"description": sentence},
+                FALLBACK_MARKER: True,
+            }
+    bullets = safe_text_only_content(narration_text)
+    return None if bullets is None else ("bullet_points", bullets)
 
 
 def resolve_provenance(
@@ -537,9 +570,9 @@ def resolve_provenance(
     if without_visual is not None and not check_provenance(without_visual, narration_text):
         return ProvenanceResolution(template, without_visual, "visual_dropped")
 
-    replacement = safe_text_only_content(narration_text)
-    if replacement is not None and not check_provenance(replacement, narration_text):
-        return ProvenanceResolution("bullet_points", replacement, "text_only")
+    replacement = safe_text_only_scene(narration_text)
+    if replacement is not None and not check_provenance(replacement[1], narration_text):
+        return ProvenanceResolution(replacement[0], replacement[1], "text_only")
     raise FabricatedContentError(violations)
 
 

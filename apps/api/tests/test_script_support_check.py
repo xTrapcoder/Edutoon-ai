@@ -23,7 +23,10 @@ from tests.test_services_scripts import _enqueued, _mock_llm, _project_with_topi
 
 pytestmark = pytest.mark.provider_mocked
 
-CLAIM = "Water availability limits photosynthesis by causing plants to close their stomata."
+CLAIM = (
+    "Water availability limits photosynthesis by causing plants to close their stomata, which "
+    "lets in less carbon dioxide."
+)
 GOOD = "A plant that is short of water closes its stomata."
 BAD = "Plants need water to open their stomata."
 GOOD_TWO = "Closed stomata let in less carbon dioxide."
@@ -566,3 +569,26 @@ async def test_a_rejection_that_names_an_addition_is_never_reconsidered(db_sessi
     assert BAD not in " ".join(await _texts(db_session, enq))
     assert job.result["support_check"]["omission_rechecks"] == 0
     assert not [c for c in judge.await_args_list if c.kwargs.get("second_opinion")]
+
+
+async def test_an_explaining_sentence_of_words_no_claim_has_is_removed_though_the_judge_passes_it(
+    db_session, monkeypatch
+):
+    """Regression - Blocker B. The judge (a small local model) said "supported" to a writer-added
+    sentence that explains something no claim says; it must not be read out as a verified fact."""
+    claim_text = "An investor can make a lump sum investment by putting in a single amount at once."
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=claim_text)
+    added = "This method allows investors to start investing immediately with a full amount."
+    stated = "An investor can make a lump sum investment by putting in a single amount at once."
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{stated} {added}", [str(claim.id)])]]},
+    )
+    _judge_with(monkeypatch, llm, lambda sentence, second: ns.SentenceJudgement("supported", "ok"))
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert job.status == "succeeded"
+    assert await _texts(db_session, enq) == [stated]
+    removed = job.result["support_check"]["removed_sentences"]
+    assert any(added in str(entry) for entry in removed)

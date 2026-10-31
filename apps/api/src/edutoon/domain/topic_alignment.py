@@ -71,11 +71,22 @@ class TopicNames:
     terms: Mapping[Hashable, frozenset[str]]
     summary_terms: Mapping[Hashable, frozenset[str]] = field(default_factory=dict)
     """Each topic's summary words, without subject and filler words - for :meth:`describes`."""
+    generic: frozenset[Hashable] = frozenset()
+    """Topics whose title is nothing but the lesson's subject words ("Introduction to mutual funds"
+    in a lesson on mutual funds): their title is in every claim, so naming cannot tell what is
+    about them."""
 
     def names(self, topic_id: Hashable, text: str) -> bool:
         """Whether ``text`` uses a word that names ``topic_id``."""
         terms = self.terms.get(topic_id, frozenset())
         return bool(terms & fit_stems(text))
+
+    def names_all(self, topic_id: Hashable, text: str) -> bool:
+        """Whether ``text`` uses *every* word that names ``topic_id`` ("credit" and "score", not
+        just "credit"): a statement about loan applications that mentions a credit report does not
+        name the topic "Credit Score"."""
+        terms = self.terms.get(topic_id, frozenset())
+        return bool(terms) and terms <= fit_stems(text)
 
     def describes(self, topic_id: Hashable, text: str) -> bool:
         """Whether ``topic_id``'s title and summary share at least
@@ -118,14 +129,17 @@ def topic_names(
     subject |= set(fit_stems(lesson_title)) - _FILLER_TITLE_WORDS
     terms: dict[Hashable, frozenset[str]] = {}
     summary_terms: dict[Hashable, frozenset[str]] = {}
+    generic: set[Hashable] = set()
     for topic_id, title in titles.items():
         own = set(fit_stems(title)) - _FILLER_TITLE_WORDS
+        if own and not own - subject:
+            generic.add(topic_id)
         terms[topic_id] = frozenset(own - subject or own)
         summary = (summaries or {}).get(topic_id, "")
         summary_terms[topic_id] = frozenset(
             set(fit_stems(summary)) - subject - _FILLER_TITLE_WORDS - SUMMARY_FILLER_STEMS
         )
-    return TopicNames(terms=terms, summary_terms=summary_terms)
+    return TopicNames(terms=terms, summary_terms=summary_terms, generic=frozenset(generic))
 
 
 def claim_belongs_to(
@@ -142,6 +156,53 @@ def claim_belongs_to(
         or names.names(topic_id, claim_text)
         or names.describes(topic_id, claim_text)
     )
+
+
+def topics_a_claim_teaches(
+    *,
+    claim_text: str,
+    extracted_for: Hashable | None,
+    candidates: Sequence[Hashable],
+    names: TopicNames,
+) -> tuple[Hashable, ...]:
+    """The topics among ``candidates`` that narrating ``claim_text`` actually teaches: those whose
+    whole title it uses, or that it names in part and whose title and summary describe it. Where
+    the statement is about none of them, the topic it was extracted for (nothing contradicts
+    that), and otherwise no topic.
+
+    This is what *coverage* is measured by. It is stricter than :func:`claim_belongs_to`, which also
+    trusts the extraction: a statement extracted for "Credit Score" that is about loan types is not
+    coverage of "Credit Score" (Blocker A, instance 1), and a statement that defines NAV is coverage
+    of "Net Asset Value" even when it was extracted for, and narrated under, "What is a Mutual Fund"
+    (instance 2)."""
+    aligned = tuple(
+        topic_id
+        for topic_id in candidates
+        if topic_id not in names.generic
+        and (
+            names.names_all(topic_id, claim_text)
+            # The summary only ever *adds* to a title word: "equity" and "invest" in the summary of
+            # an ELSS topic do not make every statement about equity funds a statement about ELSS.
+            or (names.names(topic_id, claim_text) and names.describes(topic_id, claim_text))
+        )
+    )
+    if aligned:
+        return aligned
+    if extracted_for is not None and extracted_for in candidates:
+        # Nothing ties the statement to the topic it was extracted for (none of that title's words
+        # is in it), but a word of another topic's title is: it is that topic's.
+        if not names.names(extracted_for, claim_text):
+            partly = tuple(
+                topic_id
+                for topic_id in candidates
+                if topic_id != extracted_for
+                and topic_id not in names.generic
+                and names.names(topic_id, claim_text)
+            )
+            if partly:
+                return partly
+        return (extracted_for,)
+    return ()
 
 
 @dataclass(frozen=True, slots=True)

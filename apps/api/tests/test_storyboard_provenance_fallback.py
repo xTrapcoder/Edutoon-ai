@@ -17,6 +17,7 @@ from edutoon.domain.storyboard_provenance import (
     check_provenance,
     resolve_provenance,
     safe_text_only_content,
+    safe_text_only_scene,
 )
 from edutoon.domain.storyboard_template import (
     BULLET_MAX_CHARS,
@@ -186,7 +187,7 @@ def test_a_long_sentence_is_cut_at_a_word_not_in_the_middle_of_one() -> None:
     sentence = " ".join(["photosynthesis"] * 12)  # 179 characters
     content = safe_text_only_content(sentence + ". Short one.")
     assert content is not None
-    assert all(word == "photosynthesis" for word in content["bullets"][0].split())
+    assert all(word.lower() == "photosynthesis" for word in content["bullets"][0].split())
 
 
 def test_a_single_sentence_narration_is_split_into_clauses() -> None:
@@ -208,7 +209,7 @@ def test_a_narration_too_short_to_make_two_bullets_gives_no_scene(narration: str
 
 def test_when_no_clean_fallback_exists_the_failure_is_reported_not_hidden() -> None:
     with pytest.raises(FabricatedContentError):
-        resolve_provenance("full_bleed_illustration", diagram("A storm in 1998"), "Water.")
+        resolve_provenance("full_bleed_illustration", diagram("A storm in 1998"), "")
 
 
 def test_the_text_only_scene_always_passes_the_check_it_is_a_fallback_for() -> None:
@@ -250,7 +251,7 @@ def test_a_single_sentence_is_split_into_whole_phrases_not_at_every_and() -> Non
 
     assert safe_text_only_content(narration)["bullets"] == [  # type: ignore[index]
         "After animals and plants die",
-        "decomposers break down the dead material",
+        "Decomposers break down the dead material",
     ]
 
 
@@ -259,7 +260,7 @@ def test_a_sentence_with_no_comma_is_split_at_the_conjunction_nearest_its_middle
 
     assert safe_text_only_content(narration)["bullets"] == [  # type: ignore[index]
         "Dead material would pile up",
-        "nutrients would stay locked in it",
+        "Nutrients would stay locked in it",
     ]
 
 
@@ -280,3 +281,52 @@ def test_a_long_line_is_cut_at_a_clause_and_never_ends_on_a_dangling_word() -> N
         bullets[0]
         == "The Tacoma Narrows Bridge collapsed in 1940 because of wind-induced vibration"
     )
+
+
+def test_a_line_cut_from_the_middle_of_a_sentence_starts_with_a_capital() -> None:
+    # Seen in a rendered video (2026-10-31): "The test loss helps us" over "understand how ...".
+    narration = "The test loss helps us understand how well the autoencoder performs."
+
+    bullets = safe_text_only_content(narration)["bullets"]  # type: ignore[index]
+
+    assert bullets == ["The test loss helps us", "Understand how well the autoencoder performs"]
+
+
+def test_a_one_clause_sentence_is_shown_whole_not_cut_into_two_bullets() -> None:
+    # Seen in a rendered video (2026-10-31): "We then build the" over "ANN using a ...".
+    narration = "We then build the ANN using a Sequential model."  # (no comma to break at)
+
+    template, content = safe_text_only_scene(narration)  # type: ignore[misc]
+
+    assert template == "split_text_illustration"
+    assert content["text"] == narration
+    assert content["illustration"] == {"description": narration}
+    assert content[FALLBACK_MARKER] is True
+    assert not check_provenance(content, narration)
+    validate_scene_content(template, content)
+
+
+def test_a_sentence_with_a_clause_break_still_becomes_bullets() -> None:
+    narration = "After animals and plants die, decomposers break down the dead material."
+
+    template, content = safe_text_only_scene(narration)  # type: ignore[misc]
+
+    assert template == "bullet_points"
+    assert content["bullets"] == [
+        "After animals and plants die",
+        "Decomposers break down the dead material",
+    ]
+
+
+def test_several_sentences_still_become_bullets() -> None:
+    template, _ = safe_text_only_scene("Water evaporates. Clouds form. Rain falls.")  # type: ignore[misc]
+
+    assert template == "bullet_points"
+
+
+def test_a_sentence_too_long_for_a_statement_card_is_split_as_before() -> None:
+    sentence = " ".join(["photosynthesis"] * 14) + " ends."  # over 160 characters
+
+    template, _ = safe_text_only_scene(sentence)  # type: ignore[misc]
+
+    assert template == "bullet_points"

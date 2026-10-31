@@ -234,6 +234,68 @@ async def test_an_incomplete_storyboard_is_refused_before_any_work(db_session, b
     assert renderer.chunks == []
 
 
+async def test_a_storyboard_with_a_text_only_fallback_scene_is_complete_and_renders(
+    db_session, storage, renderer, worker_sessionmaker, built
+):
+    """2026-10-31: a segment whose scene is a text-only fallback (``provenance_fallback``) was
+    judged "stale" by the render gate, so a finished storyboard was refused as incomplete ("12
+    sections still need scenes"). A fallback scene is a complete scene: the gate, the status and
+    the render all accept it, while a scene made for older narration is still refused."""
+    segment = built.segments[1]
+    audio = built.audio[segment.id]
+    await scenes_repo.replace_for_segment(
+        db_session,
+        script_segment_id=segment.id,
+        scenes=[
+            NewScene(
+                0,
+                0,
+                audio.measured_duration_ms,
+                "split_text_illustration",
+                {
+                    "text": "This is narration for section number 1.",
+                    "illustration": {"description": "This is narration for section number 1."},
+                    "provenance_fallback": True,
+                },
+                audio.content_hash,
+            )
+        ],
+    )
+
+    enqueued, job = await _render(db_session, storage, renderer, worker_sessionmaker, built)
+
+    assert enqueued.replayed is False and job.status == "succeeded"
+    status = await _status(db_session, built)
+    assert not status.blockers  # nothing is blocking the render
+    assert renderer.chunks != []
+
+
+async def test_a_fallback_scene_made_for_older_narration_is_still_refused(db_session, built):
+    segment = built.segments[1]
+    audio = built.audio[segment.id]
+    await scenes_repo.replace_for_segment(
+        db_session,
+        script_segment_id=segment.id,
+        scenes=[
+            NewScene(
+                0,
+                0,
+                audio.measured_duration_ms,
+                "split_text_illustration",
+                {
+                    "text": "Old words.",
+                    "illustration": {"description": "Old words."},
+                    "provenance_fallback": True,
+                },
+                "hash-of-older-narration",
+            )
+        ],
+    )
+
+    with pytest.raises(ValidationError, match="storyboard is incomplete"):
+        await _enqueue(db_session, built)
+
+
 async def test_a_storyboard_made_for_older_narration_is_refused(db_session, built):
     audio = built.audio[built.segments[0].id]
     await audio_repo.upsert(

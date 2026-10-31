@@ -55,7 +55,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 from uuid import UUID
 
 import structlog
@@ -76,7 +76,7 @@ from edutoon.domain.storyboard_provenance import (
     check_provenance,
     has_lexical_overlap,
     resolve_provenance,
-    safe_text_only_content,
+    safe_text_only_scene,
     ungrounded_visual_words,
     without_unnamed_scene_text,
 )
@@ -448,10 +448,10 @@ def _prepare_scenes(
                     removed=removed,
                 )
             if trimmed is None:
-                replacement = safe_text_only_content(narration_text)
-                if replacement is None or check_provenance(replacement, narration_text):
+                replacement = safe_text_only_scene(narration_text)
+                if replacement is None or check_provenance(replacement[1], narration_text):
                     raise FabricatedContentError(check_provenance(content, narration_text))
-                template, content = "bullet_points", replacement
+                template, content = replacement
                 fallbacks["text_only"] += 1
             else:
                 content = trimmed
@@ -459,7 +459,43 @@ def _prepare_scenes(
             dropped_here += 1
         validate_scene_content(template, content)
         prepared.append((template, content))
-    return prepared, dropped_here, fallbacks
+    return _with_section_headings(prepared, narration_text), dropped_here, fallbacks
+
+
+def _capitalised_title(content: dict[str, object], narration_text: str) -> dict[str, object]:
+    """``content`` with its title starting with a capital ("splitting data" -> "Splitting data").
+    An identifier ("train_test_split") or a name written on purpose in mixed case ("iPhone") is left
+    alone, as is a title the narration would no longer support."""
+    title = content.get("title")
+    if not isinstance(title, str) or not title[:1].islower():
+        return content
+    first = title.split()[0]
+    if not first.isalpha() or any(ch.isupper() for ch in first):
+        return content
+    changed = {**content, "title": title[0].upper() + title[1:]}
+    return content if check_provenance(changed, narration_text) else changed
+
+
+def _with_section_headings(
+    scenes: list[tuple[str, dict[str, object]]], narration_text: str
+) -> list[tuple[str, dict[str, object]]]:
+    """Give every untitled bullet scene the heading of the section it belongs to: the title of the
+    nearest title card before it in the same segment. That heading is already on screen and in the
+    narration (it passed the provenance check as the card's title), so nothing new is introduced;
+    a bullet slide that carries its own title keeps it."""
+    heading: str | None = None
+    result: list[tuple[str, dict[str, object]]] = []
+    for template, content in scenes:
+        if template == "title_card":
+            content = _capitalised_title(content, narration_text)
+            title = content.get("title")
+            heading = title if isinstance(title, str) and title.strip() else None
+        elif template == "bullet_points" and heading is not None and not content.get("title"):
+            titled = {**content, "title": heading}
+            if not check_provenance(titled, narration_text):
+                content = titled
+        result.append((template, content))
+    return result
 
 
 class SceneComposer(Protocol):
@@ -618,7 +654,12 @@ async def _generate_storyboard(
         )
 
         existing = await scenes_repo.list_by_segment_id(session, segment.id)
-        if _is_fresh(existing, expected_count=expected_count, content_hash=audio.content_hash):
+        if _is_fresh(
+            existing,
+            expected_count=expected_count,
+            content_hash=audio.content_hash,
+            rebuild_old_rules=True,
+        ):
             ready_count += 1
             for kept in existing:
                 kept_illustration = kept.content.get("illustration")
@@ -674,17 +715,17 @@ async def _generate_storyboard(
                             # Nothing unsupported is shown, and the segment is not left without
                             # scenes: one bullet scene made only of the narration's own words, which
                             # passes the provenance check by construction.
-                            safe = safe_text_only_content(segment.narration_text)
+                            safe = safe_text_only_scene(segment.narration_text)
                             if (
                                 not settings.STORYBOARD_FALLBACK_TO_TEXT
                                 or safe is None
-                                or check_provenance(safe, segment.narration_text)
+                                or check_provenance(safe[1], segment.narration_text)
                                 or not isinstance(
                                     exc, FabricatedContentError | StoryboardContentError
                                 )
                             ):
                                 raise
-                            prepared = [("bullet_points", safe)]
+                            prepared = [safe]
                             dropped_here = 0
                             attempt_fallbacks = {
                                 "visual_dropped": 0,
@@ -726,7 +767,7 @@ async def _generate_storyboard(
                         start_ms=timing.start_ms,
                         duration_ms=timing.duration_ms,
                         template=template,
-                        content=content,
+                        content={**content, RULES_VERSION_KEY: STORYBOARD_RULES_VERSION},
                         source_audio_content_hash=audio.content_hash,
                     )
                     for (template, content), timing in zip(prepared, timings, strict=True)
@@ -767,6 +808,15 @@ async def _generate_storyboard(
     }
 
 
+RULES_VERSION_KEY: Final = "rules_version"
+STORYBOARD_RULES_VERSION: Final = 2
+"""The version of the rules that build a segment's scenes (what is derived, how a fallback is drawn,
+which headings and capitals a slide gets), stamped on every stored scene. Raise it when those rules
+change so a storyboard job re-attempts the segments built under an older version - narration and
+audio untouched - instead of skipping them as current. 2: derived diagrams never restate an acronym
+or cut a subject off mid-phrase; titles start with a capital; bullet slides carry their heading."""
+
+
 def _content_visual_was_dropped(content: dict[str, object]) -> bool:
     illustration = content.get("illustration")
     return isinstance(illustration, dict) and illustration.get("visual_dropped") is True
@@ -781,7 +831,11 @@ def _was_provenance_fallback(scene: ScriptSegmentSceneRecord) -> bool:
 
 
 def _is_fresh(
-    existing: list[ScriptSegmentSceneRecord], *, expected_count: int, content_hash: str
+    existing: list[ScriptSegmentSceneRecord],
+    *,
+    expected_count: int,
+    content_hash: str,
+    rebuild_old_rules: bool = False,
 ) -> bool:
     """A segment's current scene set is still valid.
 
@@ -795,12 +849,40 @@ def _is_fresh(
     a (call-free) replacement to clear it. Otherwise freshness means the
     set is non-empty and every scene was generated from the segment's
     *current* ``script_segment_audio.content_hash``.
+
+    ``rebuild_old_rules`` is only for the job deciding what to re-run (never for the read model's
+    completeness verdict, which a text-only scene does not make incomplete): a set the current
+    rules would build differently counts as not fresh (:func:`_predates_current_rules`).
     """
     if expected_count == 0:
         return len(existing) == 0
     if not existing:
         return False
+    if rebuild_old_rules and _predates_current_rules(existing):
+        return False
     return all(scene.source_audio_content_hash == content_hash for scene in existing)
+
+
+def _predates_current_rules(existing: list[ScriptSegmentSceneRecord]) -> bool:
+    """A stored scene set that the current rules would build differently, so a re-run replaces it
+    (its narration and audio are untouched): it holds a text-only fallback (another attempt may
+    now give the segment a real scene, and the fallback itself is drawn better than it was), or a
+    bullet slide with no heading under a title card whose heading it now carries."""
+    heading_available = False
+    for scene in existing:
+        if scene.content.get(RULES_VERSION_KEY) != STORYBOARD_RULES_VERSION:
+            return True
+        if _was_provenance_fallback(scene):
+            return True
+        if scene.template == "title_card" and scene.content.get("title"):
+            heading_available = True
+        elif (
+            scene.template == "bullet_points"
+            and heading_available
+            and not scene.content.get("title")
+        ):
+            return True
+    return False
 
 
 async def _replace_segment_scenes(

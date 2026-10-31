@@ -23,14 +23,23 @@ it is filed under, but no claim of it is "narrated". Time is the segment's measu
 is one, otherwise its estimate. The same topic is then followed into the storyboard (does any scene
 show its passages?) and the rendered video (is every such scene in the current output?).
 
-*Which topic a claim counts for* is not taken on trust from what the script's generation gave each
-topic either: a claim counts for a topic only when it belongs to it - extracted for it, or named by
-its title (``domain.topic_alignment.claim_belongs_to``). A claim a topic was given that is about
-another topic counts for the topic it was extracted for. So a heading with another topic's facts
-under it (regression: "Taxation in PMS" narrating investors' goals) is reported as an
-**off-topic passage**, and its topic as insufficient, never as covered; and a passage that names one
-concept with another's claim ("integration testing" citing a system-testing claim) is reported as a
-**concept mismatch**. Either makes the report incomplete.
+*Which topic a claim counts for* is decided by what the statement is about, never by where it was
+filed or what it was extracted for (``domain.topic_alignment.topics_a_claim_teaches``): a claim
+counts for the topics whose whole title it uses, or whose title and summary describe it, and only
+when it is about none of them for the topic it was extracted for. So
+
+- a heading with another topic's facts under it (regression: "Taxation in PMS" narrating investors'
+  goals; "Credit Score" narrating loan applications and loan types) is an **off-topic passage**, and
+  its topic is insufficient, never covered;
+- a statement about a topic that is narrated under another topic's heading (regression: the
+  definition of NAV under "What is a Mutual Fund"; "Hybrid funds" narrated under three other
+  headings) counts for the topic it is about, and a topic with no section of its own that is
+  taught this way is explained **within another section** (``concise`` at most), never ``omitted``;
+- a passage that names one concept with another's claim ("integration testing" citing a
+  system-testing claim) is a **concept mismatch**.
+
+Either of the first or the last makes the report incomplete. Where the material was narrated is
+kept in each topic's ``segment_indexes`` and its reasons, so nothing is attributed without a trail.
 
 Pure (rule 1): plain data in, plain data out; every threshold is an explicit constant.
 """
@@ -44,10 +53,8 @@ from typing import Literal
 from uuid import UUID
 
 from edutoon.domain.topic_alignment import (
-    AlignmentSegment,
-    claim_belongs_to,
-    off_topic_segments,
     topic_names,
+    topics_a_claim_teaches,
     unnamed_concepts,
 )
 
@@ -164,16 +171,30 @@ class CoverageReport:
     """How many lesson topics are explained with less than ``min_topic_ms`` of narration."""
 
 
-def _share(segment: CoverageSegment, topic_of_claim: Mapping[UUID, UUID]) -> dict[UUID, float]:
-    """How a segment's time divides between topics: by the claims it cites, or wholly to the topic
-    it is filed under when it cites none that belongs to a lesson topic."""
-    owners = [topic_of_claim[c] for c in segment.claim_ids if c in topic_of_claim]
-    if not owners:
+def _share(
+    segment: CoverageSegment, topics_of_claim: Mapping[UUID, tuple[UUID, ...]]
+) -> dict[UUID, float]:
+    """How a segment's time divides between topics: by the claims it cites (a claim about several
+    topics divides its part between them), or wholly to the topic it is filed under when it cites
+    none that is about a lesson topic."""
+    cited = [c for c in segment.claim_ids if topics_of_claim.get(c)]
+    if not cited:
         return {segment.topic_id: 1.0} if segment.topic_id is not None else {}
     shares: dict[UUID, float] = {}
-    for owner in owners:
-        shares[owner] = shares.get(owner, 0.0) + 1 / len(owners)
+    for claim_id in cited:
+        owners = topics_of_claim[claim_id]
+        part = 1 / len(cited)
+        for owner in owners:
+            shares[owner] = shares.get(owner, 0.0) + part / len(owners)
     return shares
+
+
+def _where(places: Mapping[int, str]) -> str:
+    """ "passage 8 (under 'What is a Mutual Fund'), passage 17 (under 'Equity funds')"."""
+    return ", ".join(
+        f"passage {index + 1}" + (f" (under '{title}')" if title else "")
+        for index, title in sorted(places.items())
+    )
 
 
 def assess_coverage(
@@ -214,27 +235,64 @@ def assess_coverage(
     lesson = set(lesson_topic_ids)
     titles = {topic.id: topic.title for topic in inventory}
     summaries = {topic.id: topic.summary for topic in inventory}
+    # Every accepted topic being assessed can be what a statement is about, including one left out
+    # of the lesson's own sections: its material may still be narrated under another heading.
+    candidates: list[UUID] = list(
+        dict.fromkeys([*lesson_topic_ids, *omitted_set, *no_evidence_set])
+    )
     names = topic_names(
-        {topic_id: titles.get(topic_id, "") for topic_id in lesson_topic_ids},
+        {topic_id: titles.get(topic_id, "") for topic_id in candidates},
         list(claim_texts.values()),
         summaries=summaries,
         lesson_title=lesson_title,
     )
     title_text = " ".join([lesson_title, *(titles.get(t, "") for t in lesson_topic_ids)])
-    topic_of_claim: dict[UUID, UUID] = {}
+    # The topics each statement is about (module docstring). Without extraction topics (an older
+    # caller) a statement counts for the topic it was given to.
+    given_to: dict[UUID, list[UUID]] = {}
     for topic_id, claims in topic_claims.items():
         for claim_id in claims:
-            owner: UUID | None = topic_id
-            if claim_extracted_for is not None and not claim_belongs_to(
-                topic_id,
-                claim_text=claim_texts.get(claim_id, ""),
-                extracted_for=claim_extracted_for.get(claim_id),
-                names=names,
-            ):
-                extracted = claim_extracted_for.get(claim_id)
-                owner = extracted if extracted in lesson else None
-            if owner is not None:
-                topic_of_claim.setdefault(claim_id, owner)
+            given_to.setdefault(claim_id, []).append(topic_id)
+    known_claims = list(
+        dict.fromkeys([*given_to, *(c for s in segments for c in s.claim_ids if c in claim_texts)])
+    )
+    topics_of_claim: dict[UUID, tuple[UUID, ...]] = {}
+    for claim_id in known_claims:
+        if claim_extracted_for is None:
+            owners = tuple(t for t in given_to.get(claim_id, ())[:1] if t in lesson)
+        else:
+            owners = tuple(
+                UUID(str(t))
+                for t in topics_a_claim_teaches(
+                    claim_text=claim_texts.get(claim_id, ""),
+                    extracted_for=claim_extracted_for.get(claim_id),
+                    candidates=candidates,
+                    names=names,
+                )
+            )
+        if owners:
+            topics_of_claim[claim_id] = owners
+    # A passage on "Types of mutual funds" that narrates a statement about "Equity funds" is on its
+    # own topic: a statement about a topic also belongs to the sections of that topic's parents. It
+    # is not coverage of the parent (a parent is not "full" because its children are narrated).
+    parent_of = {topic.id: topic.parent_id for topic in inventory}
+    ancestors_of_claim: dict[UUID, tuple[UUID, ...]] = {}
+    for claim_id, owners in topics_of_claim.items():
+        found: list[UUID] = []
+        for owner in owners:
+            node, hops = parent_of.get(owner), 0
+            while node is not None and hops < len(parent_of):
+                if node in candidates and node not in owners and node not in found:
+                    found.append(node)
+                node, hops = parent_of.get(node), hops + 1
+        if found:
+            ancestors_of_claim[claim_id] = tuple(found)
+    credited_to = topics_of_claim
+    claims_of_topic: dict[UUID, list[UUID]] = {}
+    for claim_id, owners in credited_to.items():
+        if claim_id in given_to:
+            for owner in owners:
+                claims_of_topic.setdefault(owner, []).append(claim_id)
     filed = {segment.topic_id for segment in segments if segment.topic_id is not None}
 
     time_of: dict[UUID, float] = {}
@@ -242,51 +300,76 @@ def assess_coverage(
     seg_index: dict[UUID, list[int]] = {}
     scenes: dict[UUID, int] = {}
     unrendered: set[UUID] = set()
+    elsewhere: dict[UUID, dict[int, str]] = {}
+    through_sub_topics: dict[UUID, set[UUID]] = {}
+    section_of: dict[int, set[UUID]] = {}
     for segment in segments:
-        for topic_id, share in _share(segment, topic_of_claim).items():
+        own = set(segment.section_topic_ids) or (
+            {segment.topic_id} if segment.topic_id is not None else set()
+        )
+        section_of[segment.index] = own
+        for topic_id, share in _share(segment, topics_of_claim).items():
             time_of[topic_id] = time_of.get(topic_id, 0.0) + share * segment.duration_ms
             seg_index.setdefault(topic_id, []).append(segment.index)
             scenes[topic_id] = scenes.get(topic_id, 0) + segment.scene_count
             if segment.scene_count and not segment.rendered:
                 unrendered.add(topic_id)
+            if topic_id not in own:
+                filed_title = (
+                    titles.get(segment.topic_id, "") if segment.topic_id is not None else ""
+                )
+                elsewhere.setdefault(topic_id, {})[segment.index] = filed_title
+        cited_about_topics = [c for c in segment.claim_ids if credited_to.get(c)]
         for claim_id in segment.claim_ids:
-            owner = topic_of_claim.get(claim_id)
-            if owner is not None:
+            for owner in credited_to.get(claim_id, ()):
                 narrated.setdefault(owner, set()).add(claim_id)
+            # A section on "Types of mutual funds" explains its topic by narrating what is true of
+            # each type: a statement about a sub-topic, narrated under its parent's own heading,
+            # is how that parent is explained.
+            for ancestor in ancestors_of_claim.get(claim_id, ()):
+                if ancestor not in own:
+                    continue
+                narrated.setdefault(ancestor, set()).add(claim_id)
+                through_sub_topics.setdefault(ancestor, set()).add(claim_id)
+                owners = credited_to[claim_id]
+                time_of[ancestor] = time_of.get(ancestor, 0.0) + segment.duration_ms / len(
+                    cited_about_topics
+                ) / len(owners)
+                if segment.index not in seg_index.setdefault(ancestor, []):
+                    seg_index[ancestor].append(segment.index)
+                    scenes[ancestor] = scenes.get(ancestor, 0) + segment.scene_count
+                    if segment.scene_count and not segment.rendered:
+                        unrendered.add(ancestor)
 
     off_topic: list[OffTopicPassage] = []
     concept_mismatches: list[ConceptMismatch] = []
     off_topic_of: dict[UUID, list[int]] = {}
     if claim_extracted_for is not None:
-        text_of = {segment.index: segment.narration_text for segment in segments}
-        for flagged in off_topic_segments(
-            [
-                AlignmentSegment(
-                    index=segment.index,
-                    topic_id=segment.topic_id,
-                    claim_ids=segment.claim_ids,
-                    section_topic_ids=segment.section_topic_ids,
-                )
-                for segment in segments
-            ],
-            claim_texts=claim_texts,
-            extracted_for=claim_extracted_for,
-            names=names,
-            lesson_topic_ids=list(lesson_topic_ids),
-        ):
-            filed_id = UUID(str(flagged.topic_id))
-            explains = tuple(UUID(str(t)) for t in flagged.cited_topic_ids)
+        # A passage that cites statements and none of them is about any topic of its own section is
+        # off-topic: it is credited, by what it says, to the topics it is actually about.
+        for segment in segments:
+            if segment.topic_id is None:
+                continue
+            known = [c for c in segment.claim_ids if c in claim_texts]
+            if not known:
+                continue
+            own = section_of[segment.index]
+            if any({*credited_to.get(c, ()), *ancestors_of_claim.get(c, ())} & own for c in known):
+                continue
+            about = (t for c in known for t in credited_to.get(c, ()))
+            explains = tuple(dict.fromkeys(t for t in about if t in lesson and t not in own))
+            filed_id = segment.topic_id
             off_topic.append(
                 OffTopicPassage(
-                    segment_index=flagged.index,
+                    segment_index=segment.index,
                     topic_id=filed_id,
                     topic_title=titles.get(filed_id, ""),
-                    narration_text=text_of.get(flagged.index, ""),
+                    narration_text=segment.narration_text,
                     explains_topic_ids=explains,
                     explains_titles=tuple(titles.get(t, "") for t in explains),
                 )
             )
-            off_topic_of.setdefault(filed_id, []).append(flagged.index)
+            off_topic_of.setdefault(filed_id, []).append(segment.index)
         for segment in segments:
             cited = [claim_texts[c] for c in segment.claim_ids if c in claim_texts]
             concepts = unnamed_concepts(segment.narration_text, cited, title_text=title_text)
@@ -303,8 +386,17 @@ def assess_coverage(
 
     results: list[TopicCoverage] = []
     for topic in inventory:
-        given = list(topic_claims.get(topic.id, ()))
         said = narrated.get(topic.id, set())
+        # What it was given, and anything the script narrated about it that it was not given.
+        given = list(
+            dict.fromkeys(
+                [
+                    *claims_of_topic.get(topic.id, ()),
+                    *sorted(through_sub_topics.get(topic.id, ())),
+                    *sorted(said),
+                ]
+            )
+        )
         ms = round(time_of.get(topic.id, 0.0))
         definitions = [c for c in given if is_definition(claim_texts.get(c, ""))]
         definition_narrated = any(c in said for c in definitions)
@@ -316,11 +408,22 @@ def assess_coverage(
                 "Accepted, but no statement about it could be verified against your material, so "
                 "the lesson does not teach it."
             )
-        elif topic.id in omitted_set:
+        elif topic.id in omitted_set and not said:
             coverage = "omitted"
             reasons.append(
                 "Left out so that every topic in the lesson gets a real explanation within the "
                 "target length."
+            )
+        elif topic.id in omitted_set:
+            # No section of its own, but the lesson does say it: what the statements are about
+            # decides, not which heading they sit under. Never more than concise.
+            coverage = "concise" if ms >= MEANINGFUL_MIN_MS else "insufficient"
+            reasons.append(
+                "No section of its own (left out so that every topic in the lesson gets a real "
+                f"explanation within the target length), but {len(said)} of its verified "
+                f"statements {'is' if len(said) == 1 else 'are'} narrated within other sections: "
+                + _where(elsewhere.get(topic.id, {}))
+                + f". {ms / 1000:.0f} s of narration."
             )
         elif topic.id not in lesson:
             if topic.status != "accepted":
@@ -380,6 +483,17 @@ def assess_coverage(
         if off_topic_of.get(topic.id):
             shown = ", ".join(str(index + 1) for index in off_topic_of[topic.id])
             reasons.append(f"Passage {shown} under its heading explains another topic.")
+        if through_sub_topics.get(topic.id):
+            reasons.append(
+                f"Explained through {len(through_sub_topics[topic.id])} statement(s) about its "
+                "sub-topics narrated under its own heading."
+            )
+        if topic.id in lesson and elsewhere.get(topic.id):
+            reasons.append(
+                "Some of its statements are narrated under other headings: "
+                + _where(elsewhere[topic.id])
+                + "."
+            )
         in_lesson = topic.id in lesson
         topic_scenes = scenes.get(topic.id, 0)
         if in_lesson and coverage in ("full", "concise") and topic_scenes == 0:

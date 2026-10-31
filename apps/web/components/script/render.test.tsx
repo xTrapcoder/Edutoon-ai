@@ -123,6 +123,36 @@ describe('Video (Phase 10)', () => {
     expect(await screen.findByRole('button', { name: 'Render preview' })).toBeDisabled();
   });
 
+  it('clears the "storyboard incomplete" warning by itself once the storyboard is complete', async () => {
+    // A storyboard job that finishes while the page is open (it runs outside this panel) must not
+    // leave the page saying the storyboard is incomplete: the blocked status is re-read.
+    let complete = false;
+    serve(renderStatus());
+    server.use(
+      http.get(`${base}/scripts/:id/render`, () =>
+        HttpResponse.json(
+          complete
+            ? renderStatus({ scenes: scenes(['ready', 'ready']) })
+            : renderStatus({
+                blockers: [
+                  'The storyboard is incomplete: 12 sections still need scenes. Generate the storyboard first.',
+                ],
+                scenes: [],
+                needs_render_count: 0,
+                estimate: null,
+              }),
+        ),
+      ),
+    );
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/storyboard is incomplete/i);
+
+    complete = true;
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull(), { timeout: 9_000 });
+    expect(screen.queryByText('Not ready to render yet')).toBeNull();
+  }, 15_000);
+
   it('shows the estimate, asks for a shape and quality, and queues the render with them', async () => {
     let body: unknown;
     let key: string | null = null;

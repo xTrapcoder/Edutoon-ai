@@ -1355,7 +1355,10 @@ async def test_a_rewrite_that_fixes_an_invented_word_is_accepted_and_the_first_d
         "'Basics'" in text and "not in the narration" in text for text in llm.received_corrections
     )
     [scene] = await scenes_repo.list_by_segment_id(db_session, segments[0].id)
-    assert scene.content == {"title": "Photosynthesis", "subtitle": "In the leaf"}
+    assert {k: v for k, v in scene.content.items() if k != "rules_version"} == {
+        "title": "Photosynthesis",
+        "subtitle": "In the leaf",
+    }
 
 
 async def test_scene_text_that_stays_fabricated_falls_back_to_the_narrations_own_words(
@@ -1396,8 +1399,9 @@ async def test_scene_text_that_stays_fabricated_falls_back_to_the_narrations_own
         assert job.result["failed_segment_ids"] == []
         assert job.result["provenance_text_fallback_count"] == 1
         [scene] = await scenes_repo.list_by_segment_id(db_session, segments[0].id)
-        assert scene.template == "bullet_points"
-        assert scene.content["bullets"] == ["Now, let's talk", "about divergent boundaries"]
+        # One short sentence with no real clause break is shown whole, never cut in two.
+        assert scene.template == "split_text_illustration"
+        assert scene.content["text"] == "Now, let's talk about divergent boundaries."
         assert "42" not in str(scene.content)
     finally:
         get_settings.cache_clear()

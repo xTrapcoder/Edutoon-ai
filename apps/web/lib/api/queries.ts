@@ -173,10 +173,16 @@ export function useStoryboardStatus(projectId: string, scriptId: string | undefi
 /** How often a running render's progress is re-read (a single cheap query). */
 export const RENDER_POLL_INTERVAL_MS = 2_000;
 
+/** How often a render status that is blocked is re-read, so a prerequisite finishing elsewhere shows. */
+export const RENDER_BLOCKED_REFRESH_MS = 5_000;
+
 /**
  * A script's render status for one orientation and quality: every scene's state, whether the
  * current video is up to date, and what stands in the way. Read fresh whenever the render job
- * changes state (the panel invalidates it), not polled - the progress query below does the polling.
+ * changes state (the panel invalidates it); the progress query below polls a running render.
+ * While something blocks the render (an incomplete storyboard, say) it is also re-read every few
+ * seconds: the storyboard or narration job that clears the blocker runs outside this panel, and
+ * a page left open must not keep showing "storyboard incomplete" once it is complete.
  */
 export function useRenderStatus(
   projectId: string,
@@ -188,6 +194,8 @@ export function useRenderStatus(
     queryKey: queryKeys.render(projectId, scriptId ?? '', orientation, quality),
     queryFn: () => api.getRenderStatus(projectId, scriptId as string, orientation, quality),
     enabled: scriptId !== undefined,
+    refetchInterval: (query) =>
+      query.state.data && query.state.data.blockers.length > 0 ? RENDER_BLOCKED_REFRESH_MS : false,
   });
 }
 

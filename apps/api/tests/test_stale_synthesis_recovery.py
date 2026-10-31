@@ -40,7 +40,7 @@ MODEL = "claude-sonnet-5"
 async def _approved_script(db_session):
     owner = await users_repo.create(db_session, email=f"{uuid4()}@example.com")
     project = await projects_repo.create(
-        db_session, owner_id=owner.id, title="P", source_type="topic"
+        db_session, owner_id=owner.id, title="P", source_type="topic", language="en-GB"
     )
     script = await scripts_repo.create(db_session, project_id=project.id, llm_model=MODEL)
     await scripts_repo.add_segments(

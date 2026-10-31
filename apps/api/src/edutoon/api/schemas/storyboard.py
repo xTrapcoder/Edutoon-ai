@@ -92,7 +92,12 @@ class SegmentStoryboardResponse(BaseModel):
                     start_ms=scene.start_ms,
                     duration_ms=scene.scene.duration_ms,
                     template=scene.scene.template,  # type: ignore[arg-type]
-                    content=scene.scene.content,
+                    # The rules version is the storyboard job's own bookkeeping, not scene content.
+                    content={
+                        key: value
+                        for key, value in scene.scene.content.items()
+                        if key != "rules_version"
+                    },
                     reviewer_flag=scene.reviewer_flag,
                     updated_at=scene.scene.updated_at,
                 )

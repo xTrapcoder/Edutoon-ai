@@ -230,17 +230,31 @@ export async function listJobs(projectId: string, limit = 20): Promise<Job[]> {
 
 // --- claims -----------------------------------------------------------------------------
 
+/** The most pages of claims read for one project (a safety stop; 100 a page is 4,000 claims). */
+const MAX_CLAIM_PAGES = 40;
+
+/**
+ * Every claim verification of a project. The API pages its list, so this follows the cursor to the
+ * end: reading only the first page made a project with 101 claims show "100 claims checked".
+ */
 export async function listClaimVerifications(
   projectId: string,
   limit = 100,
 ): Promise<ClaimVerification[]> {
-  const data = await unwrap(
-    getApiClient().GET('/v1/projects/{project_id}/claim-verifications', {
-      params: { path: { project_id: projectId }, query: { limit } },
-      signal: timeoutSignal(),
-    }),
-  );
-  return data.items;
+  const claims: ClaimVerification[] = [];
+  let cursor: string | null | undefined;
+  for (let page = 0; page < MAX_CLAIM_PAGES; page += 1) {
+    const data = await unwrap(
+      getApiClient().GET('/v1/projects/{project_id}/claim-verifications', {
+        params: { path: { project_id: projectId }, query: { limit, cursor: cursor ?? undefined } },
+        signal: timeoutSignal(),
+      }),
+    );
+    claims.push(...data.items);
+    cursor = data.next_cursor;
+    if (!cursor) break;
+  }
+  return claims;
 }
 
 export function startClaimExtraction(
