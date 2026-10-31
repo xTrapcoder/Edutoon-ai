@@ -107,3 +107,31 @@ The regenerated Mode C video is documented in `docs/master-checklist.md`.
   scripts; that is a deliberate cost - when uncertain, a claim is not narrated as verified.
 - The verification layer still depends on a free local 7B judge. A stronger or paid model was not used (owner's constraint).
 - Not verified: real-model behaviour on documents other than the 19 stored runs; nobody has read a regenerated video against its source.
+
+## 7. Narration embellishment: re-investigated on 2026-11-01 (no rule adopted)
+
+**Question:** is there a safe, deterministic rule that catches writer-added explanatory words ("administrative expenses" for the PDF's "running costs") without removing fair paraphrase?
+
+**Measured** on every narrated sentence of every stored PDF/text script in the QA database (1,042 sentences of four content words or more, 38 scripts), comparing each sentence's content words (5-letter prefix
+match) with the **whole source document**, not only the cited claims (the strictest available evidence):
+
+| Words absent from the entire source | Sentences |
+| --- | --- |
+| at least 1 | 453 (43 %) |
+| at least 2 | 277 (27 %) |
+| at least 3 | 151 (14 %) |
+| at least 4 | 70 (7 %) |
+
+Reading the flagged sentences by hand: almost all are fair paraphrase, signposts or closings ("Today, we will learn about ...", "That brings us to the end of this lesson", "A mutual fund collects money from
+multiple investors" for "pools money"), plus ordinary connectives. The genuine embellishments sit in the same bands as the fair ones: in Mode C v2 the sentence at 0:06 has 2 absent words ("administrative", "operating"),
+while in the same script the fair sentences "Today, we will learn about mutual funds" and "A mutual fund collects money from multiple investors to invest in a variety of securities" have 3 absent words each. A rule narrowed to **enumerations** ("includes", "such as"; 94 sentences) was also read: its sentences with two or more
+absent words include a second occurrence of the same embellishment ("operating costs, such as management and administration", another project) and a writer-invented example ("such as paying for a vacation"), but also
+fair ones ("For example, home loans are used to purchase or build a house", "such as buying groceries"); of the eleven it would flag, about half are correct. Any threshold chosen from eleven sentences would be fitted to them.
+
+**Decision:** no code change. A rule here would either miss the cases (loose threshold) or remove correct teaching (tight one), the same outcome as the earlier cue-less novelty rule, and an additional LLM judge was
+ruled out (section 3: no discrimination at this size; and no unvalidated judge may be added). **The limitation stands as written:** the deterministic guards compare vocabulary, not propositions; the only semantic check is the free local 7B judge.
+The writer's habit of adding a short explanatory clause is real and recurs across projects, so a person must read a script against its source.
+
+**Exact affected examples (Mode C v2, `modeC-both-v2.mp4`, section times from the stored narration durations):** 0:06.6-0:14.3 "This includes fees for managing the fund, administrative expenses, and other operating costs"
+(the PDF says only "running costs"); 1:18.0-1:27.2 "... offering lower risk but lower returns" (Debt funds); 1:27.2-1:33.7 "... balancing risk and return" (Hybrid funds).
+

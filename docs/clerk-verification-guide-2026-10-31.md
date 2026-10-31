@@ -40,3 +40,24 @@ needs your yes; the API needs `CLERK_SECRET_KEY` - see `docs/licensing-and-crede
 
 Tell me "Clerk 1-8 passed" or which step failed, with what you saw; I then update row 8 of `docs/master-checklist.md`.
 **Row 8 stays BLOCKED until you have done B.** A passing section A is not a substitute.
+
+## D. Employee-only access: how it is enforced, and what changed on 2026-11-01
+
+EduToon is for one company's staff; nobody may register themselves. Enforcement is in three layers, and only the first two are in this repository:
+
+1. **The API (authoritative, tested).** A valid Clerk token is not enough: a person becomes a user only with a verified email plus a pending invitation (or as the first administrator in
+   `ADMIN_BOOTSTRAP_EMAILS` while none exists). Otherwise `403 not_invited` and no row is written; a suspended user gets `403 account_inactive`. Roles live only in our database. Administrators manage access
+   (`/v1/admin/invitations`, users, enrolments). This is what keeps company data safe even if someone creates a Clerk identity.
+2. **The web sign-up page (new, 2026-11-01).** `/sign-up` used to show Clerk's open registration form to anyone. It now shows "Access is by invitation" unless the URL carries Clerk's invitation ticket
+   (`?__clerk_ticket=...`, which is how an invitation email arrives, since the API sets the invitation's redirect to `/sign-up`). The landing page's "Get started" button became "Sign in".
+   `NEXT_PUBLIC_ALLOW_OPEN_SIGN_UP=true` re-opens the form, only for creating the first administrator's account on a fresh Clerk instance; leave it unset otherwise
+   (`apps/web/lib/auth/sign-up-access.ts`, 4 tests; checked in the QA web: without a ticket the notice, with one the Clerk form).
+3. **The Clerk dashboard (yours; not verifiable from here).** Set sign-up to **Restricted** (Configure > Restrictions > Sign-up mode) so Clerk itself refuses uninvited sign-ups. Until you do, layer 2 and layer 1 are the
+   only guards, and a stranger could still create an (empty, powerless) Clerk identity by calling Clerk directly.
+
+**Extra owner checks for this change** (add to the eight above; not done by anyone): (9) open `/sign-up` signed out: you see "Access is by invitation", no form; (10) send yourself an invitation from `/admin/training` with a
+second address you control, open the emailed link and confirm the Clerk form appears and the new user lands in the dashboard as an employee. Step 10 sends a real email from your Clerk instance and needs
+`CLERK_SECRET_KEY` in the API's `.env` (see `docs/licensing-and-credentials.md`).
+
+**Company single sign-on** was not introduced (instruction: no change of provider now). If the company has an identity provider, Clerk can federate to it later; the invitation rule would stay.
+

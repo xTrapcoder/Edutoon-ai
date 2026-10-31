@@ -246,3 +246,52 @@ def test_a_claim_about_no_topic_still_counts_for_the_topic_it_was_extracted_for(
 
     assert report.topics[0].claims_narrated == 1
     assert report.topics[0].coverage == "concise" or report.topics[0].coverage == "full"
+
+
+def test_one_shared_word_does_not_move_a_statement_away_from_the_topic_it_was_extracted_for():
+    """Found on the Mode C script page (2026-11-01). "A mutual fund holds many securities, allowing
+    small investments to be spread across multiple companies or bonds" was extracted for
+    "Diversification" and narrated under it, but the single stem "invest" it shares with "Costs of
+    investing" and "Investment methods" made the report call it off-topic and advise a rewrite.
+    One shared word is not evidence of another topic: that needs the topic's summary to describe
+    the statement too."""
+    from edutoon.domain.topic_alignment import topic_names, topics_a_claim_teaches
+
+    titles = {
+        "intro": "Introduction to mutual funds",
+        "div": "Diversification",
+        "costs": "Costs of investing",
+        "methods": "Investment methods",
+        "nav": "Net asset value (NAV)",
+    }
+    summaries = {
+        "intro": "Explains what a mutual fund is.",
+        "div": "Explains the concept of diversification and its importance in mutual fund "
+        "investing.",
+        "costs": "Outlines the different costs associated with investing in mutual funds, "
+        "including expense ratios and exit load.",
+        "methods": "Describes the two main methods of investing in mutual funds: lump sum "
+        "investment and systematic investment plan.",
+        "nav": "Describes the calculation and significance of the net asset value of a "
+        "mutual fund.",
+    }
+    claim = (
+        "A mutual fund holds many securities, allowing small investments to be spread across "
+        "multiple companies or bonds."
+    )
+    names = topic_names(
+        titles,
+        [
+            claim,
+            "A mutual fund pools money from many investors.",
+            "A mutual fund invests in bonds.",
+        ],
+        summaries=summaries,
+        lesson_title="Mutual funds guide",
+    )
+    assert topics_a_claim_teaches(
+        claim_text=claim,
+        extracted_for="div",
+        candidates=list(titles),
+        names=names,
+    ) == ("div",)

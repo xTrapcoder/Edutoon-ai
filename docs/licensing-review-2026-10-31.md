@@ -49,3 +49,20 @@ over a network.
 4. Which FFmpeg build (if any) is to be shipped.
 
 The voice model, the encoder settings and every generated MP4 are unchanged by this document.
+
+## Re-verification on 2026-11-01 (what was checked again, and what could not be)
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| Piper engine licence | **GPL-3.0-or-later confirmed** for the installed `piper-tts` 1.8.0, and upstream (`OHF-Voice/piper1-gpl`) states GPL-3.0. Earlier Piper releases (`rhasspy/piper`) were MIT; that is a history note, not a recommendation to switch engines | `importlib.metadata` on this machine; the upstream repository page (read 2026-11-01) |
+| Voice `en_IN-navgurukul_spicor-medium` licence | **AGPL-3.0 confirmed** from the model card's licence field on Hugging Face (`navgurukul-ai-labs/text-to-speech-en-IN-piper`). Correction: the voice is hosted on **Hugging Face**; the GitHub address in some earlier notes returns 404. File size and SHA-256 match the pin in `domain/tts_voice.py` (63,516,050 bytes, `e19debae...`) | model card read 2026-11-01; `apps/api/var/piper-voices/` |
+| Voice metadata | Piper 1.3.0 model, one speaker, 22,050 Hz, espeak `en-us` phonemes, fine-tuned from LJSpeech on an Indian-English corpus ("spicor") | the voice's `.onnx.json` and the code comment in `tts_voice.py` |
+| FFmpeg build | **`--enable-gpl --enable-version3 --enable-libx264`** (Gyan full build 9.0.2), no `--enable-nonfree`, no `libfdk_aac` (the encoder in use is FFmpeg's built-in `aac`) | `ffmpeg -version`, `ffmpeg -encoders` |
+| FFmpeg obligations | FFmpeg is LGPL by default; enabling GPL parts makes the *build* GPL, and its legal page names libx264 as a GPL library to avoid when an LGPL build is wanted. Its legal page says it does not know whether it uses patented algorithms and that commercial products may face codec licence fees | https://ffmpeg.org/legal.html (read 2026-11-01) |
+| H.264 / AAC patents | Patent pools exist (Via LA runs AVC/H.264 and AAC programmes). Reported terms are that internal / personal use and free internet video have been treated differently from commercial streaming, and Via LA now publishes streaming-fee categories. **Not settled by anything in this repository**; current terms were not obtained and are for the company's counsel | Via LA programme pages found by search (summary only; terms not read in full) |
+
+**Not verified, and why it matters for the decision:** (1) the licence of the **training data** of the Indian-English voice (the "spicor" corpus): the model card states the model's licence, not the data's;
+(2) the licence of the fallback British voice `en_GB-cori-medium` as published by `rhasspy/piper-voices` (its own model card, not read today); (3) whether a weights file is a work the AGPL attaches to,
+and whether it reaches the audio; (4) any current Via LA fee that could apply to a company-internal training portal.
+**No legal clearance is claimed, the voice model and its configuration were not changed, and the voice WAV samples (`Claude outputs/`, `apps/web/public/qa-voice-samples/`) are still not in Git.**
+

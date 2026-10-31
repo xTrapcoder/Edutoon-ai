@@ -88,6 +88,16 @@ class TopicNames:
         terms = self.terms.get(topic_id, frozenset())
         return bool(terms) and terms <= fit_stems(text)
 
+    def names_distinctly(self, topic_id: Hashable, text: str, among: Sequence[Hashable]) -> bool:
+        """Whether ``text`` uses a word that names ``topic_id`` and no other topic of ``among``: a
+        word two titles share ("invest" in "Costs of investing" and "Investment methods") does not
+        say which of them the text is about."""
+        terms = self.terms.get(topic_id, frozenset())
+        for stem in terms & fit_stems(text):
+            if sum(1 for other in among if stem in self.terms.get(other, frozenset())) == 1:
+                return True
+        return False
+
     def describes(self, topic_id: Hashable, text: str) -> bool:
         """Whether ``topic_id``'s title and summary share at least
         ``domain.claim_dedupe.MIN_SHARED_MOVE_TERMS`` words with ``text`` - the same evidence that
@@ -190,14 +200,19 @@ def topics_a_claim_teaches(
         return aligned
     if extracted_for is not None and extracted_for in candidates:
         # Nothing ties the statement to the topic it was extracted for (none of that title's words
-        # is in it), but a word of another topic's title is: it is that topic's.
+        # is in it), but a word of another topic's title is - one no other title shares, or one
+        # that topic's summary backs up - it is that topic's. A word several titles share is not
+        # enough ("invest" in a lesson on investing, 2026-11-01, Mode C).
         if not names.names(extracted_for, claim_text):
             partly = tuple(
                 topic_id
                 for topic_id in candidates
                 if topic_id != extracted_for
                 and topic_id not in names.generic
-                and names.names(topic_id, claim_text)
+                and (
+                    names.names_distinctly(topic_id, claim_text, candidates)
+                    or (names.names(topic_id, claim_text) and names.describes(topic_id, claim_text))
+                )
             )
             if partly:
                 return partly

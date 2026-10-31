@@ -7,10 +7,11 @@ is changed by this document; every earlier MP4 is kept as it was (SHA-256 prefix
 
 | Mode | What it is | Path |
 | --- | --- | --- |
-| **A** PDF (mutual-funds guide, `en-IN`, 120 s target) | final, unchanged | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeA-enIN-final.mp4` |
-| **B** keywords (Compound interest; Inflation; Emergency fund) | unchanged | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeB-keywords.mp4` |
+| **A** PDF (mutual-funds guide, `en-IN`, 120 s target) | final, unchanged (149.5 s) | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeA-enIN-final.mp4` |
+| **B v2** keywords (Compound interest; Inflation; Emergency fund) - **the one to review** (regenerated so three unsourced sentences are gone) | new (130.8 s) | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeB-keywords-v2.mp4` |
+| B original | unchanged, kept for comparison (126.4 s) | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeB-keywords.mp4` |
 | **C** PDF + keywords - **original** (still contains the two exit-load statements the PDF does not make) | unchanged, kept for comparison | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeC-both.mp4` |
-| **C v2** PDF + keywords - **regenerated** after the Blocker B fix (same verified claims, new script) | new | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeC-both-v2.mp4` |
+| **C v2** PDF + keywords - **regenerated** after the Blocker B fix (same verified claims, new script) | new (184.3 s) | `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\review\acceptance\modeC-both-v2.mp4` |
 
 The source PDF for A and C: `C:\Projects\Edutoon-ai-master\Edutoon-ai-master\apps\api\var\fresh_inputs\mutual_funds_guide.pdf` (6 pages, 2,358 characters;
 keep it open beside the video).
@@ -51,8 +52,8 @@ text animates in.
   investors to start investing immediately with a full amount" is not in the PDF either.
 - **Mode C v2** (the fix): the three statements above are gone. The exit load now says only "a fee charged when units are sold within a set period".
   **But two things in v2 are still not in the PDF, and you should judge them:** at **0:06** "This includes fees for managing the fund, administrative expenses, and
-  other operating costs" (the PDF says only "running costs"), and at **1:18-1:27** "offering lower risk but lower returns" and "balancing risk and return" (mild extrapolation from the
-  risk-and-return table). They passed the local judge; they are exactly the kind of embellishment the local judge lets through. Say whether you consider them acceptable.
+  other operating costs" (the PDF says only "running costs"), and at **1:18-1:27** "offering lower risk but lower returns" (Debt funds) and at **1:27-1:34** "balancing risk and return" (Hybrid funds) (mild extrapolation from the
+  risk-and-return table; the section boundaries come from the stored narration durations, so the sentence falls inside that range). They passed the local judge; they are exactly the kind of embellishment the local judge lets through. Say whether you consider them acceptable.
 - **Mode B** is a *general-knowledge* lesson (no document): it says so in its first spoken sentence and on its first slides, and nothing in it is checked against a source.
   Judge it as a labelled, unverified lesson only. ("Experts recommend saving at least three to six months of expenses" and the bread example are unsourced.)
 - **Mode A**: compare any ten sentences with the PDF. The one coverage oddity: the NAV definition is spoken under "What is a Mutual Fund" (0:34-0:38).
@@ -68,3 +69,11 @@ text animates in.
 | Which Mode C video is to be kept as the reference | |
 
 Reply with these and I will record them in `docs/master-checklist.md`; "listening approval" stays **pending** until then.
+
+## 5. What was checked technically on 2026-11-01 (not a substitute for any of the above)
+
+Hashes unchanged; each file decodes with no error, has no black span of 0.5 s or more and no silence of 3 s or more (-45 dB); one H.264 High 3.1 video stream
+1280x720 at 30 fps and one AAC-LC 22,050 Hz mono stream; video and audio durations agree to within 16 ms (A 149.534 / 149.542 s, B v2 130.800 / 130.800 s,
+C v2 184.267 / 184.283 s); Mode C v2 carries one voice, `en_IN-navgurukul_spicor-medium`, on 27 of 27 sections (no substitute); the project page plays each file and its
+"Download MP4" gives a byte-identical copy. Peak level reaches 0 dB in all three (mean about -17 dB): listen for any harshness on loud words. Full output:
+`apps/api/var/review/acceptance/final-validation-2026-11-01.txt`.

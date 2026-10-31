@@ -11,7 +11,6 @@ import {
   Video,
   Volume2,
 } from 'lucide-react';
-import Link from 'next/link';
 import { Logo } from '@/components/brand/logo';
 import { ButtonLink } from '@/components/ui/button';
 
@@ -204,18 +203,13 @@ export default function LandingPage() {
                 </Show>
                 <Show when="signed-out">
                   <ButtonLink
-                    href="/sign-up"
+                    href="/sign-in"
                     size="lg"
                     trailingIcon={<ArrowRight className="size-5" aria-hidden />}
                   >
-                    Get started
+                    Sign in
                   </ButtonLink>
-                  <Link
-                    href="/sign-in"
-                    className="text-sm font-semibold text-brand-700 hover:underline"
-                  >
-                    I already have an account
-                  </Link>
+                  <span className="text-sm text-ink-500">For company employees by invitation.</span>
                 </Show>
               </div>
               <p className="mt-4 text-[13px] text-ink-500">Secure sign-in with Clerk.</p>
