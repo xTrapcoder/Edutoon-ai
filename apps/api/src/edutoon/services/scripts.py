@@ -918,6 +918,46 @@ def _topped_up_to_floor(
     return topped, report
 
 
+def _final_check_inputs(
+    units: Sequence[_SectionUnit],
+    extracted: Mapping[UUID, Sequence[Claim]],
+    segments: Sequence[ScriptSegmentDraft],
+    grounding: GroundingReference,
+) -> tuple[set[UUID], dict[UUID, str], GroundingReference]:
+    """What the whole-script provenance check may rely on: the claims the writer was given, plus the
+    topic's own verified claims that the floor top-up (:func:`_topped_up_to_floor`) read out.
+
+    Regression (2026-10-31, "Fundamentals of Deep Learning", segment 30): claim de-duplication
+    places each fact under one topic and removes it from the others, so a duplicate left every
+    unit. The top-up may hand such a claim back to the topic it was extracted for; the passage it
+    makes cites that claim, but the final check only knew the units' claims, dropped the citation,
+    and refused the script with "has no supported citation and is not marked connective".
+
+    Only claims that a segment actually cites, that no unit holds and that are among the claims
+    already verified, backed and extracted for a topic are added - never a claim from anywhere
+    else. Their text joins the topic's grounding text, so a figure or a name in such a passage is
+    held to exactly that claim, as for any other."""
+    supported = {UUID(claim.id) for unit in units for claim in unit.claims}
+    texts = _claim_texts([claim for unit in units for claim in unit.claims])
+    known = {UUID(claim.id): claim for claims in extracted.values() for claim in claims}
+    extra_text: dict[UUID | None, list[str]] = {}
+    for segment in segments:
+        for raw_id in segment.claim_ids:
+            claim_id = UUID(raw_id)
+            claim = known.get(claim_id)
+            if claim is None or claim_id in supported:
+                continue
+            supported.add(claim_id)
+            texts[claim_id] = claim.text
+            extra_text.setdefault(segment.topic_id, []).append(claim.text)
+    if not extra_text:
+        return supported, texts, grounding
+    topic_texts = dict(grounding.topic_texts)
+    for topic_id, added in extra_text.items():
+        topic_texts[topic_id] = " ".join([topic_texts.get(topic_id, ""), *added])
+    return supported, texts, replace(grounding, topic_texts=topic_texts)
+
+
 def _next_topic_title(units: Sequence[_SectionUnit], index: int) -> str | None:
     """The title of the next *different* topic after ``units[index]`` - never
     the next sub-section of the same one, which gets the "continue the same
@@ -2144,11 +2184,15 @@ async def _generate_and_attach(
         estimated_total = sum(segment.estimated_duration_ms for segment in segments)
         fitted_within = estimated_total <= fit_limit_ms
     reindexed = [replace(segment, segment_index=index) for index, segment in enumerate(segments)]
-    supported_claim_ids = {UUID(claim.id) for unit in units for claim in unit.claims}
     draft = ScriptDraft(
         title=outline_draft.title, segments=reindexed, estimated_duration_ms=estimated_total
     )
-    all_claim_texts = _claim_texts([claim for unit in units for claim in unit.claims])
+    supported_claim_ids, all_claim_texts, grounding = _final_check_inputs(
+        units,
+        {topic_id: _as_claims(claims) for topic_id, claims in extracted_by_topic.items()},
+        reindexed,
+        grounding,
+    )
     validated = filter_and_validate(
         draft,
         supported_claim_ids,

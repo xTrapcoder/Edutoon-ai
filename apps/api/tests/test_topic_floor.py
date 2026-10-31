@@ -319,3 +319,150 @@ def test_a_claim_is_never_read_out_by_two_topics() -> None:
     )
     readers = [s.topic_id for s in topped if moved.id in s.claim_ids]
     assert readers == [apis.id]
+
+
+# --- regression: the whole-script check must know the claims the top-up read out ---------------
+# 2026-10-31, "Fundamentals of Deep Learning": the job failed with "Script segment 30 has no
+# supported citation and is not marked connective." Claim de-duplication had removed a duplicate
+# from every section; the floor top-up gave it back to the topic it was extracted for; the final
+# check knew only the sections' claims, dropped the citation and refused the whole script.
+
+
+def _dedupe_case():
+    from edutoon.services.scripts import _final_check_inputs
+
+    topic = _topic("Implementing Autoencoders")
+    given = Claim(id=str(uuid4()), text="An autoencoder compresses data into a smaller code.")
+    removed = Claim(
+        id=str(uuid4()),
+        text="The decoder rebuilds the original data from the smaller code of the autoencoder.",
+    )
+    unit = _SectionUnit(topic=topic, claims=(given,), duration_ms=FLOOR, unit_index=0, unit_count=1)
+    return _final_check_inputs, topic, given, removed, unit
+
+
+def _grounding(topic, *claims):
+    from edutoon.domain.script_provenance import GroundingReference
+
+    return GroundingReference(
+        topic_texts={topic.id: " ".join([topic.title, *(c.text for c in claims)])},
+        frame_text=topic.title,
+    )
+
+
+def test_the_final_check_refused_a_topped_up_claim_that_deduplication_had_removed() -> None:
+    from uuid import UUID
+
+    from edutoon.domain.script import ScriptDraft
+    from edutoon.domain.script_provenance import UnsourcedSegmentError, filter_and_validate
+
+    final_inputs, topic, given, removed, unit = _dedupe_case()
+    passage = _segment(topic, removed.text, [removed.id])  # what the top-up makes
+    draft = ScriptDraft(title="t", segments=[passage])
+    grounding = _grounding(topic, given)
+
+    # The old input: only the sections' claims. This is the failure, exactly.
+    old_supported = {UUID(given.id)}
+    old_texts = {UUID(given.id): given.text}
+    import pytest
+
+    with pytest.raises(UnsourcedSegmentError, match="Script segment 0 has no supported citation"):
+        filter_and_validate(draft, old_supported, 135, grounding=grounding, claim_texts=old_texts)
+
+    supported, texts, new_grounding = final_inputs(
+        [unit], {topic.id: (given, removed)}, [passage], grounding
+    )
+    validated = filter_and_validate(
+        draft, supported, 135, grounding=new_grounding, claim_texts=texts
+    )
+    assert validated.segments[0].claim_verification_ids == (UUID(removed.id),)
+
+
+def test_only_claims_extracted_for_a_topic_are_ever_added_never_an_invented_citation() -> None:
+    from uuid import UUID
+
+    from edutoon.domain.script import ScriptDraft
+    from edutoon.domain.script_provenance import UnsourcedSegmentError, filter_and_validate
+
+    final_inputs, topic, given, _, unit = _dedupe_case()
+    stranger = Claim(id=str(uuid4()), text="Some fact nobody verified for any topic.")
+    passage = _segment(topic, stranger.text, [stranger.id])
+    supported, texts, grounding = final_inputs(
+        [unit], {topic.id: (given,)}, [passage], _grounding(topic, given)
+    )
+    assert UUID(stranger.id) not in supported
+    import pytest
+
+    with pytest.raises(UnsourcedSegmentError):
+        filter_and_validate(
+            ScriptDraft(title="t", segments=[passage]),
+            supported,
+            135,
+            grounding=grounding,
+            claim_texts=texts,
+        )
+
+
+def test_a_toppped_up_passage_is_still_held_to_figures_and_names_of_its_own_claim() -> None:
+    from edutoon.domain.script import ScriptDraft
+    from edutoon.domain.script_provenance import UngroundedSegmentError, filter_and_validate
+
+    final_inputs, topic, given, removed, unit = _dedupe_case()
+    passage = _segment(topic, removed.text + " It was invented in 1987 by Dr Ravi.", [removed.id])
+    supported, texts, grounding = final_inputs(
+        [unit], {topic.id: (given, removed)}, [passage], _grounding(topic, given)
+    )
+    import pytest
+
+    with pytest.raises(UngroundedSegmentError):
+        filter_and_validate(
+            ScriptDraft(title="t", segments=[passage]),
+            supported,
+            135,
+            grounding=grounding,
+            claim_texts=texts,
+        )
+
+
+def test_nothing_changes_when_every_cited_claim_is_already_a_sections_claim() -> None:
+    final_inputs, topic, given, removed, unit = _dedupe_case()
+    grounding = _grounding(topic, given)
+    passage = _segment(topic, given.text, [given.id])
+    supported, texts, same = final_inputs(
+        [unit], {topic.id: (given, removed)}, [passage], grounding
+    )
+    assert same is grounding and len(supported) == 1 and len(texts) == 1
+
+
+def test_a_long_passage_marked_connective_still_needs_a_citation() -> None:
+    """The connective rule is unchanged: a hand-off is exempt only while it is short."""
+    import pytest
+
+    from edutoon.domain.script import ScriptDraft
+    from edutoon.domain.script_provenance import (
+        MAX_CONNECTIVE_WORDS,
+        UnsourcedSegmentError,
+        filter_and_validate,
+    )
+
+    topic = _topic("Any")
+    long_text = "We move on now. " * (MAX_CONNECTIVE_WORDS // 3 + 2)
+    segment = ScriptSegmentDraft(
+        segment_index=0,
+        narration_text=long_text,
+        claim_ids=[],
+        estimated_duration_ms=1,
+        connective=True,
+        topic_id=topic.id,
+    )
+    with pytest.raises(UnsourcedSegmentError):
+        filter_and_validate(ScriptDraft(title="t", segments=[segment]), set(), 135)
+    short = ScriptSegmentDraft(
+        segment_index=0,
+        narration_text="Now let us move on.",
+        claim_ids=[],
+        estimated_duration_ms=1,
+        connective=True,
+        topic_id=topic.id,
+    )
+    filter_and_validate(ScriptDraft(title="t", segments=[short]), set(), 135)
