@@ -1,5 +1,5 @@
 import type { Language, Orientation, ProjectSourceType } from '@edutoon/contracts';
-import { durationProblem } from '@/lib/generation-settings';
+import { durationProblem, type DurationRange } from '@/lib/generation-settings';
 import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
 
 /**
@@ -13,8 +13,18 @@ export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
 /** Mirrors `MAX_PDF_PAGES` in the API: strictly 50 pages, independent of the size limit. */
 export const MAX_PDF_PAGES = 50;
 /** Mirrors `MAX_USER_KEYWORDS` in the API: a resource ceiling, not a topic cap - topics are read in batches. */
-export const MAX_KEYWORDS = 200;
+export const MAX_KEYWORDS = 500;
 export const MAX_KEYWORD_CHARS = 120;
+/** The most words one keyword may have: a word or a short phrase, never a passage. */
+export const MAX_KEYWORD_WORDS = 6;
+/** Entries in one action from which the person is asked to confirm (not a cap - see MAX_KEYWORDS). */
+export const BULK_KEYWORD_THRESHOLD = 50;
+/** What a person is asked when they submit that many keywords at once. */
+export const BULK_KEYWORDS_MESSAGE =
+  "You've added a large number of keywords at once. If you pasted an article or document, EduToon reads documents through PDF upload. Keywords Only is designed for individual terms and short phrases. Would you like to continue?";
+/** What a person is told when an entry is over - the same sentence the API sends. */
+export const KEYWORD_PHRASE_MESSAGE =
+  'EduToon Keywords Only accepts keywords and short phrases, not paragraphs or article passages. If you want to create a lesson from existing content, upload your PDF instead.';
 export const MAX_TITLE_CHARS = 200;
 /** Mirrors `domain.pasted_text` in the API: the least and most pasted text it accepts. */
 export const MIN_TEXT_CHARS = 300;
@@ -23,16 +33,16 @@ export const MAX_TEXT_CHARS = 200_000;
 export const MAX_INSTRUCTIONS_CHARS = 2_000;
 
 /**
- * Every mode the form knows. Only the three in `lib/scope.ts` are offered; `text`, `instructions`,
- * `scan` and `pptx` are kept so the model still describes projects made before 2026-10-27.
+ * Every mode the form knows. Only the four in `lib/scope.ts` are offered; `instructions`, `scan`
+ * and `pptx` are kept so the model still describes projects made before 2026-10-27.
  */
 export type SourceMode = 'pdf' | 'keywords' | 'both' | 'pptx' | 'text' | 'instructions' | 'scan';
 
 /** What a person is told when a mode is not offered. */
 export const MODE_UNAVAILABLE_MESSAGE =
-  'That way of making a video is not offered. Upload a PDF, type keywords, or do both.';
+  'That way of making a video is not offered. Upload a PDF, type keywords, do both, or paste text.';
 
-/** Whether the wizard offers a mode at all (`lib/scope.ts`): the three offered modes only. */
+/** Whether the wizard offers a mode at all (`lib/scope.ts`): the four offered modes only. */
 export const isModeAvailable = (mode: SourceMode): boolean => OFFERED_MODES.includes(mode);
 
 /**
@@ -160,8 +170,28 @@ export function splitKeywords(raw: string): string[] {
     .filter((part) => part.length > 0);
 }
 
+/** Whether `raw` has enough entries (`BULK_KEYWORD_THRESHOLD`) to be confirmed before it is added. */
+export function needsBulkConfirmation(raw: string): boolean {
+  return splitKeywords(raw).length >= BULK_KEYWORD_THRESHOLD;
+}
+
+/** How many words an entry has: runs of non-whitespace, the way the API counts them. */
+export function keywordWordCount(entry: string): number {
+  return entry.match(/\S+/g)?.length ?? 0;
+}
+
+/**
+ * The entries of typed or pasted text (split by `splitKeywords`) that are over the word limit.
+ * Each entry is judged on its own - the whole input may be as long as it likes. Never shortened.
+ */
+export function overlongKeywordEntries(raw: string): string[] {
+  return splitKeywords(raw).filter((entry) => keywordWordCount(entry) > MAX_KEYWORD_WORDS);
+}
+
 export interface KeywordMerge {
   keywords: string[];
+  /** Entries over `MAX_KEYWORD_WORDS` words: refused whole, in the order given. */
+  tooManyWords: string[];
   tooLong: number;
   duplicates: number;
   overLimit: number;
@@ -171,12 +201,15 @@ export interface KeywordMerge {
 export function mergeKeywords(current: readonly string[], raw: string): KeywordMerge {
   const keywords = [...current];
   const seen = new Set(keywords.map((keyword) => keyword.toLowerCase()));
+  const tooManyWords: string[] = [];
   let tooLong = 0;
   let duplicates = 0;
   let overLimit = 0;
 
   for (const candidate of splitKeywords(raw)) {
-    if (candidate.length > MAX_KEYWORD_CHARS) {
+    if (keywordWordCount(candidate) > MAX_KEYWORD_WORDS) {
+      tooManyWords.push(candidate);
+    } else if (candidate.length > MAX_KEYWORD_CHARS) {
       tooLong += 1;
     } else if (seen.has(candidate.toLowerCase())) {
       duplicates += 1;
@@ -187,7 +220,7 @@ export function mergeKeywords(current: readonly string[], raw: string): KeywordM
       seen.add(candidate.toLowerCase());
     }
   }
-  return { keywords, tooLong, duplicates, overLimit };
+  return { keywords, tooManyWords, tooLong, duplicates, overLimit };
 }
 
 /** "data_structures-notes.pdf" becomes "Data structures notes". */
@@ -267,7 +300,7 @@ export function sourceErrors(values: WizardValues): SourceErrors {
 
 export const hasErrors = (errors: object): boolean => Object.keys(errors).length > 0;
 
-export function settingsErrors(values: WizardValues): { duration?: string } {
-  const problem = durationProblem(values.durationMs);
+export function settingsErrors(values: WizardValues, range: DurationRange): { duration?: string } {
+  const problem = durationProblem(values.durationMs, range);
   return problem === null ? {} : { duration: problem };
 }

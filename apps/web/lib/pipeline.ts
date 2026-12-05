@@ -16,7 +16,8 @@ import { formatDuration, pluralise } from '@/lib/format';
 import { languageLabel, orientationLabel } from '@/lib/generation-settings';
 import { isActiveJob, latestJobOfKind } from '@/lib/jobs';
 import { jobIsFor } from '@/lib/render';
-import { isFileProject, sourceWords } from '@/lib/source-kind';
+import { exceedsWordLimit, overWordLimitHeadline } from '@/lib/script-limit';
+import { isFileProject, isKeywordsOnlyProject, sourceWords } from '@/lib/source-kind';
 import type { Tone, Workflow } from '@/lib/workflow';
 
 /**
@@ -179,11 +180,32 @@ function settingsOutcome(project: Project): Outcome {
   );
 }
 
+/**
+ * A keywords-only project's topics are the keywords it was given, and the stage is settled only by
+ * the owner's own decisions: every keyword accepted or rejected, at least one accepted. It never
+ * waits on topic extraction (there is none) and never takes its answer from a later stage.
+ */
+function keywordTopicsOutcome(topics: readonly Topic[]): Outcome {
+  if (topics.length === 0) return outcome('pending', 'Add your keywords');
+  const accepted = topics.filter((topic) => topic.status === 'accepted').length;
+  const rejected = topics.filter((topic) => topic.status === 'rejected').length;
+  const toReview = topics.length - accepted - rejected;
+  if (toReview > 0) {
+    return outcome(
+      'pending',
+      `${toReview} to review · ${accepted} accepted · ${rejected} rejected`,
+    );
+  }
+  if (accepted === 0) return outcome('pending', 'Accept at least one topic');
+  return outcome('completed', `${accepted} accepted · ${rejected} rejected`);
+}
+
 function topicsOutcome(input: PipelineInput, source: Outcome): Outcome {
-  const { topics, jobs } = input;
+  const { project, topics, jobs } = input;
   if (topics === undefined || jobs === undefined) return unresolved('topics', input);
   const extraction = latestJobOfKind(jobs, 'extract_topics');
   if (extraction && isActiveJob(extraction)) return outcome('processing', 'Extracting topics');
+  if (isKeywordsOnlyProject(project)) return keywordTopicsOutcome(topics);
   const derived = topics.filter((topic) => topic.origin !== 'user');
   if (derived.length > 0 || extraction?.status === 'succeeded') {
     const usable = topics.filter((topic) => topic.status !== 'rejected');
@@ -202,6 +224,11 @@ function claimsOutcome(input: PipelineInput, topicsStage: Outcome): Outcome {
   const extraction = latestJobOfKind(jobs, 'extract_claims');
   if (extraction && isActiveJob(extraction)) {
     return outcome('processing', 'Extracting and verifying claims');
+  }
+  // Claims never settle the topic stage: while the topics are unreviewed, so are the claims built
+  // on them. (A keywords-only project's claims used to read "Completed" beside "Ready to extract".)
+  if (isKeywordsOnlyProject(input.project) && topicsStage.status !== 'completed') {
+    return blocked('Review and decide every topic first.');
   }
   if (counts.supported > 0) {
     return outcome(
@@ -234,6 +261,18 @@ function scriptOutcome(input: PipelineInput, claimsStage: Outcome): Outcome {
   if (scripts === undefined) return unresolved('script', input);
   const script = workflow.script;
   if (script) {
+    // A stored script over the word limit is not "ready" and not "approved", whatever its status
+    // says: nothing downstream may be built on it (the API refuses approval, narration, the
+    // storyboard and rendering). It is a historical draft; the way forward is a new version.
+    if (
+      (script.status === 'draft' || script.status === 'approved') &&
+      exceedsWordLimit(script, input.project)
+    ) {
+      return outcome(
+        'failed',
+        `${overWordLimitHeadline(script.word_limit ?? null)} · ${pluralise(script.word_count ?? 0, 'word')}`,
+      );
+    }
     switch (script.status) {
       case 'approved':
         return outcome(
@@ -242,8 +281,15 @@ function scriptOutcome(input: PipelineInput, claimsStage: Outcome): Outcome {
             ? `Approved · about ${formatDuration(script.estimated_duration_ms)}`
             : 'Approved',
         );
-      case 'draft':
-        return outcome('pending', 'Ready for your review - approve it to continue');
+      case 'draft': {
+        const words = script.word_count;
+        return outcome(
+          'pending',
+          words != null
+            ? `Ready for your review · ${pluralise(words, 'word')} - approve it to continue`
+            : 'Ready for your review - approve it to continue',
+        );
+      }
       case 'pending':
         return outcome('processing', 'Writing the script');
       case 'failed':

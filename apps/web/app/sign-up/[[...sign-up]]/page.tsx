@@ -1,7 +1,9 @@
 import { SignUp } from '@clerk/nextjs';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { AuthLayout } from '@/components/brand/auth-layout';
+import { isAnonymousMode } from '@/lib/auth/mode';
 import { signUpIsOpen } from '@/lib/auth/sign-up-access';
 
 export const metadata: Metadata = { title: 'Accept your invitation' };
@@ -9,6 +11,8 @@ export const metadata: Metadata = { title: 'Accept your invitation' };
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function SignUpPage({ searchParams }: { searchParams: SearchParams }) {
+  // Nobody registers while sign-in is switched off (`lib/auth/mode.ts`).
+  if (isAnonymousMode) redirect('/dashboard');
   const open = signUpIsOpen(await searchParams, process.env.NEXT_PUBLIC_ALLOW_OPEN_SIGN_UP);
   return (
     <AuthLayout>

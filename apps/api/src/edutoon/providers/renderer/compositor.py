@@ -32,6 +32,7 @@ from typing import Any, Protocol
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from edutoon.domain import mouth_track
 from edutoon.domain import render_animation as anim
 from edutoon.domain.storyboard_template import layout_for
 from edutoon.domain.text_glyphs import Primary, plan_runs
@@ -512,6 +513,7 @@ class SceneCompositor:
         exit_fade_ms: int = anim.DEFAULT_FADE_OUT_MS,
         badge: str | None = None,
         presenter: str | None = None,
+        mouth: tuple[int, ...] | None = None,
     ) -> None:
         self.template = template
         self.content = content
@@ -535,6 +537,8 @@ class SceneCompositor:
         # The presenter (landscape only) stands in a gutter of its own at the right: the content box
         # is scaled down to fit beside it, keeping its aspect, so the figure never covers content.
         self.presenter = presenter is not None and orientation == "horizontal"
+        # The narration-timed mouth shapes, one per ``mouth_track.STEP_MS`` from the scene's start.
+        self.mouth = mouth
         if self.presenter:
             room = width - presenter_drawing.gutter_width(width, height)
             if self.box.width > room:
@@ -1146,11 +1150,14 @@ class SceneCompositor:
     def _envelope(self, t_ms: float) -> float:
         return anim.scene_envelope(t_ms, self.duration_ms, self.enter_fade_ms, self.exit_fade_ms)
 
+    def _mouth_at(self, t_ms: float) -> int | None:
+        return None if self.mouth is None else mouth_track.shape_at(self.mouth, t_ms)
+
     def state_key(self, t_ms: float) -> tuple[object, ...]:
         envelope = self._envelope(t_ms)
         layers = tuple(self._layer_state(layer, t_ms, envelope) for layer in self.layers)
         if self.presenter:
-            return (*layers, presenter_drawing.pose_at(t_ms))
+            return (*layers, presenter_drawing.pose_at(t_ms), self._mouth_at(t_ms))
         return layers
 
     def frame(self, t_ms: float) -> Image.Image:
@@ -1186,7 +1193,7 @@ class SceneCompositor:
         if self.presenter:
             pose, blink = presenter_drawing.pose_at(t_ms)
             _, figure_h = presenter_drawing.figure_size(self.full_width, self.full_height)
-            figure = presenter_drawing.figure(figure_h, pose, blink)
+            figure = presenter_drawing.figure(figure_h, pose, blink, self._mouth_at(t_ms))
             canvas.paste(
                 figure, presenter_drawing.position(self.full_width, self.full_height), figure
             )

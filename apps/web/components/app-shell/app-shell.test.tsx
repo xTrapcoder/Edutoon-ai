@@ -6,7 +6,7 @@ import { renderWithClient } from '@/test/render';
 import { API, server } from '@/test/server';
 import { AppShell } from './app-shell';
 
-const me = (role: 'admin' | 'employee') =>
+const me = (role: 'admin' | 'employee' | 'anonymous') =>
   http.get(`${API}/v1/auth/me`, () =>
     HttpResponse.json({ id: 'u1', email: 'a@example.test', display_name: null, role }),
   );
@@ -20,14 +20,28 @@ function labels() {
 }
 
 describe('The app shell by role', () => {
-  it('gives an administrator the projects and the training screens', async () => {
+  it('gives an administrator the projects screens, and no Training entry in the sidebar', async () => {
     server.use(me('admin'));
     navigation.pathname = '/dashboard';
     renderWithClient(<AppShell>page</AppShell>);
 
-    await waitFor(() => expect(labels()).toContain('Training'), { timeout: 5000 });
-    expect(labels()).toEqual(['Dashboard', 'Projects', 'Create project', 'Training']);
+    await waitFor(() => expect(labels()).toContain('Dashboard'), { timeout: 5000 });
+    expect(labels()).toEqual(['Dashboard', 'Projects', 'Create project']);
+    expect(labels()).not.toContain('Training');
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('gives an anonymous visitor the project screens, no Training, and keeps them off learner and admin screens', async () => {
+    server.use(me('anonymous'));
+    navigation.pathname = '/admin/training';
+    renderWithClient(<AppShell>page</AppShell>);
+
+    await waitFor(() => expect(labels()).toEqual(['Dashboard', 'Projects', 'Create project']), {
+      timeout: 5000,
+    });
+    expect(labels()).not.toContain('Training');
+    expect(labels()).not.toContain('My learning');
+    expect(router.replace).toHaveBeenCalledWith('/dashboard');
   });
 
   it('gives an employee only their own learning, and sends them there from anywhere else', async () => {

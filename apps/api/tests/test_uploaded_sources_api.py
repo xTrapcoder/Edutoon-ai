@@ -1489,3 +1489,126 @@ async def test_a_failure_inside_ocr_is_reported_not_raised(
     assert response.status_code == 201
     assert response.json()["status"] == "failed"
     assert "could not be processed for text recognition" in response.json()["failure_reason"]
+
+
+# --- source-mode invariant: a Keywords Only project takes no file ------------------------------
+
+
+async def _create_keywords_only_project(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+    response = await client.post(
+        "/v1/projects",
+        json={"title": "Keywords lesson", "source_type": "topic"},
+        headers={**headers, "Idempotency-Key": str(uuid4())},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]  # type: ignore[no-any-return]
+
+
+async def _snapshot(client: httpx.AsyncClient, headers: dict[str, str], project_id: str) -> dict:
+    """Everything a refused upload must leave exactly as it was."""
+    base = f"/v1/projects/{project_id}"
+    project = (await client.get(base, headers=headers)).json()
+    return {
+        "project": project,
+        "topics": (await client.get(f"{base}/topics", headers=headers)).json(),
+        "sources": (await client.get(f"{base}/sources", headers=headers)).json(),
+        "jobs": (await client.get(f"{base}/jobs", headers=headers)).json(),
+        "scripts": (await client.get(f"{base}/scripts", headers=headers)).json(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("filename", "content_type"),
+    [
+        ("paper.pdf", "application/pdf"),
+        (
+            "deck.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+    ],
+)
+async def test_a_file_upload_to_a_keywords_only_project_is_rejected_and_changes_nothing(
+    client_factory, auth_headers, monkeypatch, filename, content_type
+):
+    from edutoon.services import uploaded_sources as uploaded_sources_service
+
+    async def _must_not_run(*args, **kwargs):  # pragma: no cover - only reached on a regression
+        raise AssertionError("nothing may be stored, parsed or queued for a Keywords Only project")
+
+    monkeypatch.setattr(uploaded_sources_service, "upload_source", _must_not_run)
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id = await _create_keywords_only_project(client, headers)
+        added = await client.post(
+            f"/v1/projects/{project_id}/topics",
+            json={"keywords": ["index funds"]},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        assert added.status_code == 201, added.text
+        before = await _snapshot(client, headers, project_id)
+
+        response = await client.post(
+            f"/v1/projects/{project_id}/sources",
+            files={"file": (filename, _DEFAULT_PDF, content_type)},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        after = await _snapshot(client, headers, project_id)
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "conflict"
+    assert error["details"]["reason"] == "keywords_only_project"
+    # Not converted to a PDF project, and no topic, source, job or script touched.
+    assert after["project"]["source_type"] == "topic"
+    assert after == before
+    assert before["sources"]["items"] == []
+    assert [t["title"] for t in before["topics"]["items"]] == ["index funds"]
+
+
+async def test_the_keywords_only_service_refuses_a_file_even_when_called_directly(db_session):
+    from edutoon.core.errors import ConflictError
+    from edutoon.services import uploaded_sources as uploaded_sources_service
+
+    with pytest.raises(ConflictError):
+        await uploaded_sources_service.upload_source(
+            db_session,
+            None,  # type: ignore[arg-type] - refused before storage is touched
+            project_id=uuid4(),
+            uploader_id=uuid4(),
+            original_filename="paper.pdf",
+            content_type="application/pdf",
+            content=_DEFAULT_PDF,
+            bucket="unused",
+            max_pages=50,
+            project_source_type="topic",
+        )
+
+
+@pytest.mark.parametrize("with_keywords", [False, True], ids=["pdf_only", "pdf_plus_keywords"])
+async def test_a_pdf_upload_to_a_pdf_project_still_works(
+    client_factory, auth_headers, with_keywords
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        if with_keywords:
+            added = await client.post(
+                f"/v1/projects/{project_id}/topics",
+                json={"keywords": ["networks"]},
+                headers={**headers, "Idempotency-Key": str(uuid4())},
+            )
+            assert added.status_code == 201, added.text
+
+        response = await client.post(
+            f"/v1/projects/{project_id}/sources",
+            files=_pdf_file(),
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        project = (await client.get(f"/v1/projects/{project_id}", headers=headers)).json()
+
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "pdf"
+    assert response.json()["status"] == "parsed"
+    assert project["source_type"] == "pdf"

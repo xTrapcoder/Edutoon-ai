@@ -13,7 +13,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { Project, ScriptDetail, SegmentAudio, Topic } from '@edutoon/contracts';
 import { Badge } from '@/components/ui/badge';
@@ -38,10 +38,14 @@ import {
   readSynthesisProgress,
   synthesisStageLabel,
 } from '@/lib/jobs';
+import { forProject, wordLimitApplies } from '@/lib/script-limit';
 import {
   compareDuration,
   paragraphs,
+  isOverWordLimit,
+  overWordLimitHeadline,
   scriptWordCount,
+  scriptWordLimit,
   segmentTitle,
   VERDICT,
 } from './script-model';
@@ -273,6 +277,10 @@ function ApprovalCard({ project, script }: { project: Project; script: ScriptDet
   const regenerate = useGenerateScript(project.id);
   const [confirming, setConfirming] = useState<'approve' | 'regenerate' | null>(null);
   const approved = script.status === 'approved';
+  // A script over the word limit - however it came to be stored or approved - is not ready: the API
+  // refuses to approve, narrate, storyboard or render it. Say so, and offer the way forward instead
+  // of a button that cannot work. The stored draft itself is kept as it is.
+  const overLimit = isOverWordLimit(script);
 
   const close = () => {
     if (approve.isPending || regenerate.isPending) return;
@@ -312,7 +320,31 @@ function ApprovalCard({ project, script }: { project: Project; script: ScriptDet
           as="h2"
         />
         <CardBody className="space-y-4">
-          {approved ? (
+          {overLimit ? (
+            <>
+              <Badge tone="danger" dot>
+                {overWordLimitHeadline(scriptWordLimit(script))}
+              </Badge>
+              <p className="text-sm text-ink-600" data-testid="over-word-limit">
+                This script has {scriptWordCount(script).toLocaleString('en-GB')} words, which is
+                over the configured limit of{' '}
+                {(scriptWordLimit(script) ?? 0).toLocaleString('en-GB')}. It is kept as a record,
+                but it cannot be approved, narrated, storyboarded or made into a video. Write a new
+                version to continue.
+              </p>
+              <Button className="w-full" size="lg" disabled>
+                Approve script
+              </Button>
+              <Button
+                className="w-full"
+                variant="secondary"
+                onClick={() => setConfirming('regenerate')}
+                leadingIcon={<RefreshCw className="size-4" aria-hidden />}
+              >
+                Write a new version
+              </Button>
+            </>
+          ) : approved ? (
             <>
               <Badge tone="success" dot>
                 Approved
@@ -444,7 +476,10 @@ export function SynthesisCard({ project, script }: { project: Project; script: S
     <Card>
       <CardHeader title="Narration" icon={<Volume2 className="size-4" aria-hidden />} as="h2" />
       <CardBody className="space-y-4">
-        {project.language === 'en-IN' ? (
+        {/* Said only when the narrated audio really is a stand-in (the API flags it per section).
+            The API refuses to narrate an English (India) project with a British voice, so a genuine
+            Indian-English voice is the normal case and needs no warning. */}
+        {project.language === 'en-IN' && isTemporarySubstitute ? (
           <Alert tone="info">
             This project&apos;s language is Indian English. A genuine Indian-English voice
             isn&apos;t available in the local narration engine yet, so narration temporarily uses
@@ -595,11 +630,18 @@ function ProjectSettingsCard({ project, script }: { project: Project; script: Sc
   );
 }
 
+/** "412 of 500" when the API states the limit, else just the count. */
+function wordsLabel(script: ScriptDetail): string {
+  const count = scriptWordCount(script).toLocaleString('en-GB');
+  const limit = scriptWordLimit(script);
+  return limit === null ? count : `${count} of ${limit.toLocaleString('en-GB')}`;
+}
+
 function DetailsCard({ script }: { script: ScriptDetail }) {
   const claims = script.segments.reduce((total, segment) => total + segment.claims.length, 0);
   const rows: [string, string][] = [
     ['Sections', String(script.segments.length)],
-    ['Words', scriptWordCount(script).toLocaleString('en-GB')],
+    ['Words', wordsLabel(script)],
     ['Claims cited', String(claims)],
     ['Written by', script.llm_model],
     ['Generated', formatDateTime(script.created_at)],
@@ -633,14 +675,20 @@ function DetailsCard({ script }: { script: ScriptDetail }) {
 // --- the workspace -------------------------------------------------------------------------
 
 /** A three-column workspace: sections on the left, the script in the middle, settings and approval on the right. */
-export function ScriptStudio({ project, script, topics }: ScriptStudioProps) {
+export function ScriptStudio({ project, script: storedScript, topics }: ScriptStudioProps) {
+  // The word limit is Keywords Mode's alone: for a PDF project the script carries no limit and no
+  // over-limit verdict, whatever an older response said (lib/script-limit.ts).
+  const script = useMemo(() => forProject(storedScript, project), [storedScript, project]);
   const [selected, setSelected] = useState(0);
   // Which video the render panel and the storyboard's per-scene badges are talking about.
   const [renderSelection, chooseRenderSelection] = useRenderSelection(project, script);
   const index = Math.min(selected, Math.max(0, script.segments.length - 1));
+  // A script over the word limit feeds no later stage: no narration, storyboard or video is offered
+  // (or read) for it - the approval card says why and offers a new version.
+  const overLimit = isOverWordLimit(script);
   const { data: synthesisStatus } = useSynthesisStatus(
     project.id,
-    script.status === 'approved' ? script.id : undefined,
+    script.status === 'approved' && !overLimit ? script.id : undefined,
   );
 
   if (script.segments.length === 0) {
@@ -658,7 +706,9 @@ export function ScriptStudio({ project, script, topics }: ScriptStudioProps) {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_320px]">
-      <div className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+      {/* Sticky only from `xl`: at `lg` the cards below start in this column, and a sticky list
+          would stay pinned on top of them as the page scrolls (see script-layout.test.tsx). */}
+      <div className="min-w-0 lg:self-start xl:sticky xl:top-24">
         <SectionNav script={script} topics={topics} selected={index} onSelect={setSelected} />
       </div>
       <div className="min-w-0 space-y-6">
@@ -676,15 +726,23 @@ export function ScriptStudio({ project, script, topics }: ScriptStudioProps) {
         className="space-y-6 lg:col-span-2 lg:grid lg:grid-cols-3 lg:gap-6 lg:space-y-0 xl:col-span-1 xl:block xl:space-y-6"
       >
         <ApprovalCard project={project} script={script} />
-        <SynthesisCard project={project} script={script} />
-        <StoryboardPanel project={project} script={script} renderSelection={renderSelection} />
-        <RenderPanel
-          project={project}
-          script={script}
-          selection={renderSelection}
-          onSelectionChange={chooseRenderSelection}
+        {overLimit ? null : (
+          <>
+            <SynthesisCard project={project} script={script} />
+            <StoryboardPanel project={project} script={script} renderSelection={renderSelection} />
+            <RenderPanel
+              project={project}
+              script={script}
+              selection={renderSelection}
+              onSelectionChange={chooseRenderSelection}
+            />
+          </>
+        )}
+        <CoverageCard
+          projectId={project.id}
+          scriptId={script.id}
+          wordLimited={wordLimitApplies(project)}
         />
-        <CoverageCard projectId={project.id} scriptId={script.id} />
         <ProjectSettingsCard project={project} script={script} />
         <DetailsCard script={script} />
       </aside>

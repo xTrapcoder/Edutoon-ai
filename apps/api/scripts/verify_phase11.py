@@ -18,6 +18,15 @@ Checks (each prints PASS/FAIL and lands in ``report.json``):
 
 plus performance figures. Outputs go to ``var/phase11-verification/`` (git-ignored).
 
+Profile assumptions (checked 2026-11-14, after the 720p decision): frame sizes, frame rate and
+H.264 level are not hard-coded. The renders and checks read them from ``edutoon.domain.render``
+and ``ffprobe`` at run time, and ``visual_costs`` now takes its frame size from
+``render_domain.output_size`` too (it was a fixed 1920x1080 / 1080x1920), so the script verifies
+whichever profile the code currently has: Final 1280x720 / 720x1280, Preview 640x360 / 360x640,
+30 fps. Figures from its earlier runs (``apps/api/README.md``; 1080p, 2026-09-29/30) are history
+and are not comparable with a new run. A re-run overwrites files of the same name in
+``var/phase11-verification/``: copy that folder first if the 2026-09-30 outputs are still wanted.
+
 Run from ``apps/api`` (needs ``ffmpeg`` on PATH, ``make voices`` done and ``make up`` running):
 
     uv run python scripts/verify_phase11.py                      # ~2.5 minute project, every check
@@ -461,7 +470,9 @@ def dist(frame: np.ndarray, bg: np.ndarray) -> float:
 
 def visual_costs() -> dict[str, Any]:
     """MEASURED: compositor setup and per-frame cost of each visual form and of the text templates,
-    for a 6 second scene at 1920x1080 / 1080x1920 (the same measurement made in Stage A)."""
+    for a 6 second scene at the current Final size (``output_size(orientation, "high")``, now
+    1280x720 / 720x1280). The Stage A figures in the README were taken at 1920x1080 / 1080x1920 and
+    are not comparable with this run."""
     forms = {
         "process_flow": _flow(),
         "cycle": _cycle(),
@@ -475,7 +486,8 @@ def visual_costs() -> dict[str, Any]:
     }
     frames = render_domain.canonical_frames(6000)
     out: dict[str, Any] = {}
-    for orientation, (w, h) in (("horizontal", (1920, 1080)), ("vertical", (1080, 1920))):
+    for orientation in ("horizontal", "vertical"):
+        w, h = render_domain.output_size(orientation, "high")
         for name, (template, content) in forms.items():
             # warm the font cache once so the first template is not charged for it
             started = time.perf_counter()

@@ -21,6 +21,8 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.core.errors import NotFoundError
+from edutoon.domain.script_closing import has_closing
+from edutoon.domain.script_words import count_script_words
 from edutoon.domain.topic_coverage import (
     CoverageReport,
     CoverageSegment,
@@ -37,6 +39,7 @@ from edutoon.repositories import script_segment_scenes as scenes_repo
 from edutoon.repositories import scripts as scripts_repo
 from edutoon.repositories.jobs import JobRecord
 from edutoon.services import projects as projects_service
+from edutoon.services import script_word_limit
 
 GENERATE_SCRIPT_JOB_KIND = "generate_script"
 EXTRACT_TOPICS_JOB_KIND = "extract_topics"
@@ -64,8 +67,22 @@ class ScriptCoverage:
     inventory_source: InventorySource
     grouped_sections: bool
     concise_coverage: bool
+    """Judged on the stored script's coverage report: some topic of the lesson is only concisely
+    explained, or was left out. Never the generation plan's own flag."""
     coverage_repairs: tuple[dict[str, Any], ...]
     output_duration_ms: int | None
+    word_count: int
+    """The words of the stored narration (``domain.script_words.count_words``)."""
+    word_limit: int | None
+    """The limit of the project's mode: ``MAX_SCRIPT_WORDS`` in Keywords Mode, ``None`` for a PDF
+    project (no word limit)."""
+    word_limit_truncated: bool | None
+    """Whether the generation cut the written script to fit the limit; ``None`` when the script's
+    generation record has no such information (an older script)."""
+    conclusion_present: bool
+    """Whether the stored script ends in a closing - judged on its last passages' text."""
+    word_limit_topic_ids: tuple[UUID, ...]
+    """Topics left out to fit the word limit and still without narration in the stored script."""
 
 
 def _uuids(raw: object) -> list[UUID]:
@@ -259,6 +276,29 @@ async def get_script_coverage(
 
     raw_selection = result.get("topic_selection")
     selection: dict[str, object] = raw_selection if isinstance(raw_selection, dict) else {}
+    raw_limit = result.get("word_limit")
+    limit_record: dict[str, object] = raw_limit if isinstance(raw_limit, dict) else {}
+    # The word limit belongs to Keywords Mode. A PDF project's script may have been planned under
+    # the 500-word limit before that was corrected (its job result still says so); that stored
+    # history is ignored on read - nothing is rewritten - so it is never reported as a word-limit
+    # cut or omission. The mode comes from the project record.
+    mode_limit = script_word_limit.limit_for_project(project.source_type)
+    if mode_limit is None:
+        limit_record = {}
+        selection = {**selection, "word_limited": False}
+    # The limit shown (in the per-topic reasons, and as ``ScriptCoverage.word_limit``) is the
+    # authoritative current one - the same ``MAX_SCRIPT_WORDS`` ``stored_word_check`` enforces on
+    # approval, narration, the storyboard and rendering - never the figure the job happened to be
+    # planned under. What the job *did* (``truncated``, the topics it cut) is generation history and
+    # is reported as recorded; the stored record's own ``limit`` is deliberately not displayed.
+    word_limit = mode_limit or 0
+    truncated = limit_record.get("truncated")
+    # Topics left out to fit the word limit: the selection's omissions when the limit bounded the
+    # plan, and the topics the final cut took out entirely. Both are only *names* of topics; whether
+    # a topic is explained is still decided from the stored passages (domain.topic_coverage).
+    word_limit_ids = _uuids(limit_record.get("topics_cut_ids"))
+    if selection.get("word_limited") is True:
+        word_limit_ids = [*_uuids(selection.get("omitted_topic_ids")), *word_limit_ids]
     report = assess_coverage(
         inventory=inventory,
         lesson_topic_ids=lesson_ids,
@@ -272,6 +312,8 @@ async def get_script_coverage(
         no_evidence_topic_ids=_uuids(selection.get("no_evidence_topic_ids")),
         # The minimum the script's own selection reserved for each topic (absent before 2026-10-29).
         min_topic_ms=_non_negative_int(selection.get("min_topic_ms")),
+        word_limit_topic_ids=word_limit_ids,
+        word_limit=word_limit,
     )
     extraction = await jobs_repo.get_latest_by_project_kind(
         session, project_id=project_id, kind=EXTRACT_TOPICS_JOB_KIND
@@ -282,9 +324,22 @@ async def get_script_coverage(
         report=report,
         inventory_source=_inventory_source(extraction),
         grouped_sections=bool(result.get("grouped_sections", False)),
-        concise_coverage=bool(result.get("concise_coverage", False)),
+        concise_coverage=any(
+            topic.coverage in ("concise", "omitted")
+            for topic in report.topics
+            if topic.coverage != "excluded"
+        ),
         coverage_repairs=tuple(r for r in repairs if isinstance(r, dict))
         if isinstance(repairs, list)
         else (),
         output_duration_ms=latest.duration_ms if latest is not None else None,
+        word_count=count_script_words([segment.narration_text for segment in segments]),
+        word_limit=script_word_limit.limit_for_project(project.source_type),
+        word_limit_truncated=truncated if isinstance(truncated, bool) else None,
+        conclusion_present=bool(segments) and has_closing(segments[-1].narration_text),
+        word_limit_topic_ids=tuple(
+            topic.topic_id
+            for topic in report.topics
+            if topic.coverage == "omitted" and topic.topic_id in set(word_limit_ids)
+        ),
     )

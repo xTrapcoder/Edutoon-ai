@@ -4,7 +4,21 @@ import { Plus, X } from 'lucide-react';
 import { useId, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
-import { MAX_KEYWORD_CHARS, MAX_KEYWORDS, mergeKeywords } from './wizard-model';
+import {
+  BULK_KEYWORDS_MESSAGE,
+  KEYWORD_PHRASE_MESSAGE,
+  keywordWordCount,
+  MAX_KEYWORD_CHARS,
+  MAX_KEYWORD_WORDS,
+  MAX_KEYWORDS,
+  mergeKeywords,
+  needsBulkConfirmation,
+  overlongKeywordEntries,
+  splitKeywords,
+} from './wizard-model';
+
+/** How many refused entries are quoted; the rest are counted. */
+const ENTRIES_SHOWN = 5;
 
 interface KeywordInputProps {
   keywords: string[];
@@ -28,17 +42,28 @@ export function KeywordInput({
   const errorId = useId();
   const [draft, setDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  // Text of 50 or more entries submitted at once, held until the person confirms (or cancels).
+  // It is reported to the parent as the draft, so a step cannot move on past it unasked.
+  const [held, setHeld] = useState<string | null>(null);
 
   const setDraftValue = (value: string) => {
     setDraft(value);
     onDraftChange?.(value);
   };
 
-  const commit = (raw: string) => {
+  const commit = (raw: string, confirmed = false) => {
     if (raw.trim().length === 0) return;
+    if (!confirmed && needsBulkConfirmation(raw)) {
+      setHeld(raw);
+      setDraft('');
+      onDraftChange?.(raw);
+      return;
+    }
     const merged = mergeKeywords(keywords, raw);
     onChange(merged.keywords);
-    setDraftValue('');
+    // An entry over the word limit is never shortened or dropped: it stays in the box, with the
+    // others gone, so the person can correct it (or remove it).
+    setDraftValue(merged.tooManyWords.join(', '));
 
     const problems: string[] = [];
     if (merged.duplicates > 0) problems.push(`${merged.duplicates} already added`);
@@ -57,7 +82,19 @@ export function KeywordInput({
     }
   };
 
+  const confirmHeld = () => {
+    if (held === null) return;
+    const text = held;
+    setHeld(null);
+    commit(text, true);
+  };
+  const cancelHeld = () => {
+    setHeld(null);
+    setDraftValue('');
+  };
+
   const atLimit = keywords.length >= MAX_KEYWORDS;
+  const overlong = overlongKeywordEntries(draft);
 
   return (
     <div className="space-y-3">
@@ -69,10 +106,10 @@ export function KeywordInput({
           <Input
             id={inputId}
             value={draft}
-            disabled={disabled || atLimit}
+            disabled={disabled || atLimit || held !== null}
             placeholder={atLimit ? 'Keyword limit reached' : 'Type a topic, then press Enter'}
             aria-describedby={[hintId, error ? errorId : null].filter(Boolean).join(' ')}
-            aria-invalid={error ? true : undefined}
+            aria-invalid={error || overlong.length > 0 ? true : undefined}
             onChange={(event) => setDraftValue(event.target.value)}
             onKeyDown={onKeyDown}
             onPaste={(event) => {
@@ -87,7 +124,9 @@ export function KeywordInput({
         <Button
           variant="secondary"
           onClick={() => commit(draft)}
-          disabled={disabled || atLimit || draft.trim() === ''}
+          disabled={
+            disabled || atLimit || held !== null || draft.trim() === '' || overlong.length > 0
+          }
           leadingIcon={<Plus className="size-4" aria-hidden />}
           aria-label="Add keyword"
         >
@@ -95,8 +134,50 @@ export function KeywordInput({
         </Button>
       </div>
       <p id={hintId} className="text-[13px] text-ink-500">
-        {keywords.length} of {MAX_KEYWORDS} added. Separate several with commas.
+        {keywords.length} of {MAX_KEYWORDS} added. Separate several with commas. Each keyword is a
+        word or short phrase of at most {MAX_KEYWORD_WORDS} words.
       </p>
+      {held !== null ? (
+        <div
+          role="alertdialog"
+          aria-label="Confirm a large number of keywords"
+          data-testid="bulk-keyword-confirmation"
+          className="space-y-2 rounded-md border border-warning-100 bg-warning-50 p-3 text-[13px]"
+        >
+          <p className="font-medium text-warning-700">{BULK_KEYWORDS_MESSAGE}</p>
+          <p className="text-ink-600">
+            {splitKeywords(held).length} keywords are waiting to be added.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={confirmHeld} disabled={disabled}>
+              Continue
+            </Button>
+            <Button size="sm" variant="secondary" onClick={cancelHeld}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {overlong.length > 0 ? (
+        <div role="alert" data-testid="keyword-phrase-error" className="space-y-1.5 text-[13px]">
+          <p className="font-medium text-danger-700">{KEYWORD_PHRASE_MESSAGE}</p>
+          <p className="text-danger-700">
+            Over {MAX_KEYWORD_WORDS} words - shorten or remove{' '}
+            {overlong.length === 1 ? 'this entry' : `these ${overlong.length} entries`}:
+          </p>
+          <ul className="list-disc space-y-0.5 pl-5 text-ink-700">
+            {overlong.slice(0, ENTRIES_SHOWN).map((entry) => (
+              <li key={entry} className="break-words">
+                &ldquo;{entry.length > 80 ? `${entry.slice(0, 80)}…` : entry}&rdquo; (
+                {keywordWordCount(entry)} words)
+              </li>
+            ))}
+          </ul>
+          {overlong.length > ENTRIES_SHOWN ? (
+            <p className="text-ink-600">and {overlong.length - ENTRIES_SHOWN} more.</p>
+          ) : null}
+        </div>
+      ) : null}
       {notice ? (
         <p role="status" className="text-[13px] font-medium text-warning-700">
           {notice}

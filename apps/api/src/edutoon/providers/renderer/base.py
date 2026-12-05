@@ -29,6 +29,15 @@ class RendererError(Exception):
 
 
 @dataclass(frozen=True, slots=True)
+class SpeechClip:
+    """One segment's narration WAV as the presenter's mouth hears it for one chunk. ``offset_ms`` is
+    the segment's start on the timeline minus the chunk's start (negative when it began earlier)."""
+
+    path: Path
+    offset_ms: int
+
+
+@dataclass(frozen=True, slots=True)
 class ChunkSpec:
     """Everything needed to draw one scene: its template and content, its duration, and the
     frame count it is rendered with (``canonical_frames`` - see ``domain.render``)."""
@@ -51,6 +60,9 @@ class ChunkSpec:
     # The presenter drawing drawn beside the content (``domain.render.PRESENTER_DRAWING``), or
     # ``None`` for none.
     presenter: str | None = None
+    # With the presenter: the narration its mouth follows (``domain.mouth_track``); empty gives a
+    # figure whose mouth stays in its closed smile.
+    speech: tuple[SpeechClip, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

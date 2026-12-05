@@ -16,9 +16,16 @@ import { AddKeywordsForm, AddSourceForm, PasteTextForm } from '@/components/work
 import { JobProgressCard, stepsForJob } from '@/components/workspace/job-progress';
 import { QueryGate } from '@/components/workspace/query-gate';
 import { useWorkspaceContext } from '@/components/workspace/workspace-context';
-import { isDeckProject, isFileProject, isTextProject, sourceWords } from '@/lib/source-kind';
+import {
+  isDeckProject,
+  isFileProject,
+  isKeywordsOnlyProject,
+  isTextProject,
+  sourceWords,
+} from '@/lib/source-kind';
 import { ClaimExtractionPanel } from './claim-extraction-panel';
 import { KeywordCoverageCard } from './keyword-coverage';
+import { BulkDecisionBar, TopicCountTiles } from './review-summary';
 import { TopicDetail } from './topic-detail';
 import { TopicList } from './topic-list';
 import { buildTree, countTopics, findTopic } from './topic-tree';
@@ -213,7 +220,11 @@ function TopicsView() {
 
   // --- review ----------------------------------------------------------------------------
   const scriptExists = workflow.script !== undefined;
-  const canProceed = workflow.usableTopicCount > 0 && !active;
+  // A keywords-only project's review is mandatory: every keyword needs a decision and at least one
+  // must be accepted before the owner may go on. A document's topics keep the lighter rule.
+  const keywordsOnly = isKeywordsOnlyProject(project);
+  const reviewComplete = counts.toReview === 0 && counts.accepted > 0;
+  const canProceed = workflow.usableTopicCount > 0 && !active && (!keywordsOnly || reviewComplete);
   const regenerateBlocked = scriptExists;
 
   return (
@@ -253,10 +264,16 @@ function TopicsView() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-ink-950">Review your topics</h2>
-          <p className="mt-1 text-sm text-ink-500" aria-live="polite">
-            {pluralise(counts.total, 'topic')} · {counts.accepted} accepted · {counts.toReview} to
-            review · {counts.rejected} rejected
-          </p>
+          {keywordsOnly ? (
+            <p className="mt-1 text-sm text-ink-500">
+              Every keyword starts as Needs review. Decide each one - only accepted topics are used.
+            </p>
+          ) : (
+            <p className="mt-1 text-sm text-ink-500" aria-live="polite">
+              {pluralise(counts.total, 'topic')} · {counts.accepted} accepted · {counts.toReview} to
+              review · {counts.rejected} rejected
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {/* Keywords steer which topics a PDF covers; a deck's topics follow its own sections. */}
@@ -309,7 +326,13 @@ function TopicsView() {
               disabled
               trailingIcon={<ArrowRight className="size-4" aria-hidden />}
               title={
-                active ? 'Wait for extraction to finish' : 'Keep at least one topic to continue'
+                active
+                  ? 'Wait for extraction to finish'
+                  : keywordsOnly && counts.toReview > 0
+                    ? 'Decide every topic to continue'
+                    : keywordsOnly && counts.accepted === 0
+                      ? 'Accept at least one topic to continue'
+                      : 'Keep at least one topic to continue'
               }
             >
               Proceed to script
@@ -334,8 +357,30 @@ function TopicsView() {
         </Card>
       ) : null}
 
+      {keywordsOnly ? (
+        <div className="space-y-4">
+          <TopicCountTiles counts={counts} />
+          {counts.toReview > 0 ? (
+            <Alert tone="info" title="Review every topic before you continue">
+              {pluralise(counts.toReview, 'topic')} still {counts.toReview === 1 ? 'needs' : 'need'}{' '}
+              a decision. Nothing is used in your lesson until you accept it.
+            </Alert>
+          ) : counts.accepted === 0 ? (
+            <Alert tone="warning" title="No topic is accepted">
+              Accept at least one topic to continue.
+            </Alert>
+          ) : (
+            <Alert tone="success" title="Review complete">
+              {pluralise(counts.accepted, 'topic')} accepted. You can still change any decision.
+            </Alert>
+          )}
+          <BulkDecisionBar projectId={project.id} topics={topicList} disabled={active} />
+        </div>
+      ) : null}
+
       <ClaimExtractionPanel
         projectId={project.id}
+        reviewPending={keywordsOnly ? counts.toReview : 0}
         topics={topicList}
         claims={claimList}
         jobs={jobs.data ?? []}

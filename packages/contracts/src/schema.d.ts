@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/anonymous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Anonymous Session */
+        post: operations["start_anonymous_session_v1_auth_anonymous_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/invitations": {
         parameters: {
             query?: never;
@@ -639,6 +656,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/topics/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Topics
+         * @description Give several topics the same review decision in one request (``200``): the saved topics,
+         *     in reading order, so the page redraws from what is stored. Decisions are the owner's and may
+         *     be changed at any time; nothing here runs a model.
+         */
+        post: operations["decide_topics_v1_projects__project_id__topics_decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/topics/extraction": {
         parameters: {
             query?: never;
@@ -1005,6 +1044,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Limits */
+        get: operations["get_limits_v1_limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1064,6 +1120,16 @@ export interface components {
             prompt: string;
             /** Options */
             options: components["schemas"]["AdminOptionResponse"][];
+        };
+        /**
+         * AnonymousSessionResponse
+         * @description The visitor and their session token. The token is shown **once**: only its hash is stored, so
+         *     a lost token cannot be recovered - the visitor simply starts a new session.
+         */
+        AnonymousSessionResponse: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["MeResponse"];
         };
         /** AnswerInput */
         AnswerInput: {
@@ -1732,6 +1798,13 @@ export interface components {
             /** Summary */
             summary: string | null;
         };
+        /** LimitsResponse */
+        LimitsResponse: {
+            /** Min Target Duration Ms */
+            min_target_duration_ms: number;
+            /** Max Target Duration Ms */
+            max_target_duration_ms: number;
+        };
         /** MeResponse */
         MeResponse: {
             /**
@@ -1747,7 +1820,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "employee";
+            role: "admin" | "employee" | "anonymous";
         };
         /** ModuleListResponse */
         ModuleListResponse: {
@@ -2374,6 +2447,22 @@ export interface components {
             off_topic: components["schemas"]["OffTopicPassageResponse"][];
             /** Concept Mismatches */
             concept_mismatches: components["schemas"]["ConceptMismatchResponse"][];
+            /** Word Count */
+            word_count: number;
+            /** Word Limit */
+            word_limit: number | null;
+            /** Over Word Limit */
+            over_word_limit: boolean;
+            /** Word Limit Truncated */
+            word_limit_truncated: boolean | null;
+            /** Conclusion Present */
+            conclusion_present: boolean;
+            /** Topics Covered */
+            topics_covered: number;
+            /** Topics Omitted */
+            topics_omitted: number;
+            /** Topics Omitted For Word Limit */
+            topics_omitted_for_word_limit: string[];
         };
         /** ScriptDetailResponse */
         ScriptDetailResponse: {
@@ -2408,6 +2497,14 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Word Count */
+            word_count?: number | null;
+            /** Word Limit */
+            word_limit?: number | null;
+            /** Over Word Limit */
+            over_word_limit?: boolean | null;
+            /** Word Limit Message */
+            word_limit_message?: string | null;
             /** Segments */
             segments: components["schemas"]["ScriptSegmentResponse"][];
         };
@@ -2453,6 +2550,14 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Word Count */
+            word_count?: number | null;
+            /** Word Limit */
+            word_limit?: number | null;
+            /** Over Word Limit */
+            over_word_limit?: boolean | null;
+            /** Word Limit Message */
+            word_limit_message?: string | null;
         };
         /** ScriptSegmentResponse */
         ScriptSegmentResponse: {
@@ -2677,6 +2782,21 @@ export interface components {
             off_topic_segment_indexes: number[];
             /** Below Minimum */
             below_minimum: boolean;
+        };
+        /**
+         * TopicDecisionsRequest
+         * @description One review decision for several topics of the project at once (``status`` is "accepted",
+         *     "proposed" - Needs review - or "rejected"). ``topic_ids`` are topics of *this* project; one
+         *     that is not makes the whole request a 404 and changes nothing.
+         */
+        TopicDecisionsRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "accepted" | "rejected";
+            /** Topic Ids */
+            topic_ids: string[];
         };
         /**
          * TopicEvidenceResponse
@@ -2980,6 +3100,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_anonymous_session_v1_auth_anonymous_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymousSessionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4659,6 +4810,44 @@ export interface operations {
             };
         };
     };
+    decide_topics_v1_projects__project_id__topics_decisions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicDecisionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     enqueue_extraction_v1_projects__project_id__topics_extraction_post: {
         parameters: {
             query?: never;
@@ -5517,6 +5706,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_limits_v1_limits_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsResponse"];
                 };
             };
             /** @description Validation Error */

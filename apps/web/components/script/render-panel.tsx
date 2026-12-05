@@ -405,7 +405,9 @@ export function RenderPanel({ project, script, selection, onSelectionChange }: R
           </Button>
         ) : null}
 
-        {status?.output && (phase === 'complete' || phase === 'outdated') ? (
+        {/* A blocker (say, narration recorded before a voice change) stops a NEW render, not the
+            playing of one already made: a stored video must never disappear from the page. */}
+        {status?.output && (phase === 'complete' || phase === 'outdated' || phase === 'blocked') ? (
           <div className="border-t border-line pt-4">
             <RenderedVideo
               projectId={project.id}

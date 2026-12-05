@@ -66,11 +66,41 @@ class Settings(BaseSettings):
     CLERK_INVITATION_REDIRECT_URL: str = ""
     INVITATION_TTL_DAYS: int = Field(default=7, ge=1, le=60)
 
-    # The product offers exactly three ways to make a video (owner's decision, 2026-10-27): PDF ->
-    # video, keywords -> video, and PDF + keywords -> video. A scanned PDF is still a PDF (its pages
-    # are read by local OCR), and instructions are an optional field of the two PDF modes. Pasted
-    # text is no longer offered by the web app, but ``source_type: text`` stays accepted by the API
-    # so existing projects keep working.
+    # How callers are identified (migration 0025; ``domain.anonymous_session``).
+    #
+    # ``anonymous`` (the owner's decision for the current release, 2026-11-03): nobody signs in.
+    # Each
+    # visitor is given a private session (``POST /v1/auth/anonymous``) and owns only their own
+    # projects; they are never an administrator. Clerk tokens are still accepted, so a person who
+    # holds one keeps their role. ``clerk``: the original behaviour - every request needs a verified
+    # Clerk token for an invited user, and no anonymous session can be created or used.
+    # Switching back is this one setting (and the web app's NEXT_PUBLIC_AUTH_MODE); nothing is
+    # rebuilt.
+    AUTH_MODE: Literal["clerk", "anonymous"] = "anonymous"
+    # A public site with no sign-in can be used by anyone to spend compute, so every limit below is
+    # enforced by the API, not the web app. New sessions per client address per hour, and for the
+    # whole site per day (0 turns creation off: an emergency switch).
+    ANON_SESSIONS_PER_IP_PER_HOUR: int = Field(default=30, ge=1)
+    ANON_SESSIONS_PER_DAY: int = Field(default=5000, ge=0)
+    # Projects one visitor may hold at the same time.
+    ANON_MAX_PROJECTS: int = Field(default=10, ge=1)
+    # Visitors not seen for this long are removed, with their projects, by
+    # ``scripts/purge_anonymous_users.py``.
+    ANON_IDLE_RETENTION_DAYS: int = Field(default=30, ge=1)
+    # The local workspace (2026-11-04). Empty (the default) switches it off. Set to the email of an
+    # EXISTING signed-in account, a browser on this very machine that holds an anonymous session
+    # works as that account's projects instead of as a new empty visitor - so projects made before
+    # sign-in was switched off are reachable at the one normal address. It applies only when
+    # ENVIRONMENT is ``development``, the caller is the loopback address and the request carries no
+    # proxy-forwarding header (behind a proxy every caller would look local), and it never grants
+    # more than a visitor may do: no administration, no training screens. See
+    # ``domain.anonymous_session.local_workspace_applies``.
+    LOCAL_WORKSPACE_OWNER_EMAIL: str = ""
+
+    # The product offers exactly four ways to make a video: PDF -> video, keywords -> video, and
+    # PDF + keywords -> video (owner's decision, 2026-10-27), and pasted text -> video again
+    # (owner's decision, 2026-11-16, ``source_type: text``). A scanned PDF is still a PDF (its pages
+    # are read by local OCR), and instructions are an optional field of the two PDF modes.
     #
     # Keywords -> video (``source_type: topic``) has no document to verify against, so its lesson
     # rests on the language model's general knowledge: its claims are recorded ``general_knowledge``
@@ -243,7 +273,7 @@ class Settings(BaseSettings):
     TOPIC_SEEDS_PER_WINDOW: int = Field(default=25, ge=1)
     # The most keywords one project may be given (web: ``MAX_KEYWORDS``). A resource ceiling on the
     # review page, not a topic cap: keywords are read in batches of ``TOPIC_SEEDS_PER_WINDOW``.
-    MAX_USER_KEYWORDS: int = Field(default=200, ge=1)
+    MAX_USER_KEYWORDS: int = Field(default=500, ge=1)
     MAX_TOPIC_DEPTH: int = Field(default=3, ge=1)
     MAX_TOPIC_TITLE_CHARS: int = Field(default=120, ge=1)
     MAX_TOPIC_SUMMARY_CHARS: int = Field(default=400, ge=1)
@@ -337,6 +367,11 @@ class Settings(BaseSettings):
     # a topic's last explanation or its definition (``domain.script_ceiling``). When every topic is
     # down to its last explanation the script stays longer than asked and its result says so.
     SCRIPT_FIT_TO_TARGET: bool = True
+    # The most words a complete script may hold (owner, 2026-11-06). A hard limit, enforced by code
+    # before a script is saved (``domain.script_words``): the lesson is planned for the shorter of
+    # the target and this many words' length, whole passages are left out if the writer overshoots,
+    # and a script still over it is failed, never saved as ready. 500 words is about 3 min 42 s.
+    MAX_SCRIPT_WORDS: int = Field(default=500, ge=10)
     # A selected topic the support check left under MIN_TOPIC_EXPLANATION_MS is given back its own
     # unnarrated verified claims, read out as they stand, up to the minimum (domain.topic_floor);
     # one with none left stays short and is reported. False leaves it short (still reported).
@@ -494,7 +529,7 @@ class Settings(BaseSettings):
     # AAC patent licensing, which is a separate business/legal decision
     # (apps/api/README.md, "Video rendering").
     #
-    # MAX_RENDER_DURATION_MS is the longest video one render may produce (30 minutes today;
+    # MAX_RENDER_DURATION_MS is the longest video one render may produce (10 minutes today;
     # the chunked design itself does not depend on it). It is the single source of truth for
     # "the longest video this product can make end to end", so it is also the longest *target* a
     # script will be written for (``services.scripts``) - writing, narrating and storyboarding a

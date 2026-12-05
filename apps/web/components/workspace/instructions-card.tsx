@@ -104,7 +104,7 @@ export function InstructionsCard() {
                 {copy.message}
               </Alert>
             ) : null}
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <Button
                 onClick={save}
                 loading={update.isPending}

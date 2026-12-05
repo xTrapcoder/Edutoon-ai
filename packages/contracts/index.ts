@@ -22,6 +22,7 @@ export type SourceChunk = Schemas['SourceChunkResponse'];
 export type Topic = Schemas['TopicResponse'];
 export type TopicEvidence = Schemas['TopicEvidenceResponse'];
 export type TopicUpdateRequest = Schemas['TopicUpdateRequest'];
+export type TopicDecisionsRequest = Schemas['TopicDecisionsRequest'];
 
 export type Job = Schemas['JobResponse'];
 
@@ -53,6 +54,7 @@ export type RenderProgressStatus = Schemas['RenderProgressStatusResponse'];
 export type ClaimVerification = Schemas['ClaimVerificationResponse'];
 
 export type Me = Schemas['MeResponse'];
+export type Limits = Schemas['LimitsResponse'];
 export type UserSummary = Schemas['UserResponse'];
 export type Role = Me['role'];
 

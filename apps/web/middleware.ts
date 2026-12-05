@@ -1,8 +1,9 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
+import { isAnonymousMode } from '@/lib/auth/mode';
 
-// Everything inside the product needs a signed-in user. The landing page and the Clerk
-// sign-in / sign-up pages stay public.
+// In `clerk` mode everything inside the product needs a signed-in user. The landing page and the
+// Clerk sign-in / sign-up pages stay public.
 const isProtectedRoute = createRouteMatcher([
   '/dashboard(.*)',
   '/projects(.*)',
@@ -23,13 +24,29 @@ export function canonicalDevelopmentUrl(url: URL, environment: string | undefine
   return canonical;
 }
 
-export default clerkMiddleware(async (auth, request) => {
+const clerk = clerkMiddleware(async (auth, request) => {
   const canonical = canonicalDevelopmentUrl(request.nextUrl, process.env.NODE_ENV);
   if (canonical) return NextResponse.redirect(canonical);
   if (isProtectedRoute(request)) {
     await auth.protect();
   }
 });
+
+/**
+ * With sign-in switched off (`lib/auth/mode.ts`) no route is protected and Clerk is not involved:
+ * the only things left to do are the development host redirect and sending the sign-in and sign-up
+ * addresses (old bookmarks, Clerk links) to the dashboard.
+ */
+function anonymous(request: NextRequest) {
+  const canonical = canonicalDevelopmentUrl(request.nextUrl, process.env.NODE_ENV);
+  if (canonical) return NextResponse.redirect(canonical);
+  if (/^\/(sign-in|sign-up)(\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.redirect(new URL('/dashboard', request.url));
+  }
+  return NextResponse.next();
+}
+
+export default isAnonymousMode ? anonymous : clerk;
 
 export const config = {
   matcher: [

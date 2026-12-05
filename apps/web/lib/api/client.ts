@@ -1,5 +1,7 @@
 import createClient from 'openapi-fetch';
 import type { paths } from '@edutoon/contracts';
+import { forgetAnonymousToken } from '@/lib/auth/anonymous-session';
+import { isAnonymousMode } from '@/lib/auth/mode';
 import { requireApiToken } from '@/lib/auth/token';
 import { ApiError, apiErrorFromFailure, apiErrorFromResponse } from './errors';
 
@@ -30,6 +32,11 @@ export function getApiClient() {
         const token = await requireApiToken();
         request.headers.set('Authorization', `Bearer ${token}`);
         return request;
+      },
+      onResponse({ response }) {
+        // An anonymous session the API no longer knows (removed after a long absence, or the API
+        // changed mode) is dropped, so the next request starts a fresh one instead of failing again.
+        if (response.status === 401 && isAnonymousMode) forgetAnonymousToken();
       },
     });
   }

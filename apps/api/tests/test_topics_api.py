@@ -33,6 +33,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey, RSAPubl
 
 from edutoon.core.config import get_settings
 from edutoon.db.session import get_session
+from edutoon.domain.topic_tree import KEYWORD_PHRASE_MESSAGE, KEYWORD_TOO_WORDY_REASON
 from edutoon.main import create_app
 from edutoon.providers import clerk
 from edutoon.providers import errors as provider_errors
@@ -349,7 +350,7 @@ async def test_add_keywords_replays_the_original_response_for_the_same_key(
         {"keywords": [None]},
         {"keywords": ["Cells"], "origin": "source"},
         {"keywords": ["Cells"], "status": "accepted"},
-        {"keywords": ["x"] * 501},
+        {"keywords": ["x"] * 2001},
         {"keywords": ["x" * 2001]},
     ],
 )
@@ -394,6 +395,48 @@ async def test_add_keywords_rejects_an_over_long_keyword_and_says_the_limit(
         assert response.status_code == 400
         assert str(limit) in response.json()["error"]["message"]
         assert await _topics(client, headers, project_id) == []
+
+
+@pytest.mark.parametrize("count", [1, 200, 201, 500])
+async def test_add_keywords_accepts_up_to_five_hundred_in_one_request(
+    client_factory, auth_headers, count
+):
+    """The limit is 500 keywords: 200 and 201 (the old ceiling) and 500 itself all pass."""
+    assert get_settings().MAX_USER_KEYWORDS == 500
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        created = await _add_keywords(
+            client, headers, project_id, [f"Keyword {n}" for n in range(count)]
+        )
+        assert len(created) == count
+        assert len(await _topics(client, headers, project_id)) == count
+
+
+async def test_add_keywords_rejects_501_and_the_message_names_the_limit(
+    client_factory, auth_headers
+):
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await client.post(
+            f"/v1/projects/{project_id}/topics",
+            json={"keywords": [f"Keyword {n}" for n in range(501)]},
+            headers=_headers(headers),
+        )
+        assert response.status_code == 400
+        assert "limit is 500" in response.json()["error"]["message"]
+        assert await _topics(client, headers, project_id) == []
+
+
+async def test_add_keywords_collapses_duplicates_before_counting(client_factory, auth_headers):
+    """501 entries that are only 500 distinct keywords (case and spacing ignored) are accepted."""
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        keywords = [f"Keyword {n}" for n in range(500)] + ["  KEYWORD   0 "]
+        created = await _add_keywords(client, headers, project_id, keywords)
+        assert len(created) == 500
 
 
 async def test_add_keywords_rejects_more_than_the_limit_in_one_request(
@@ -1641,3 +1684,83 @@ async def test_a_keyword_the_document_never_mentions_is_not_covered_even_with_su
     assert "never mentions 'Coral', 'bleaching'" in by_title["Coral bleaching"]["message"]
     assert body["complete"] is False
     assert "not in your document: 'Coral bleaching'" in body["summary"]
+
+
+# --- keyword shape (domain.topic_tree.MAX_KEYWORD_WORDS) -----------------------------------------
+
+_PASSAGE = "The brewing process produces a dark lager known as bock beer"  # 11 words
+_SIX = "one two three four five six"
+_SEVEN = "one two three four five six seven"
+_ARTICLE = (
+    "Data science is an interdisciplinary academic field that uses statistics, scientific "
+    "computing, scientific methods, processing, scientific visualization, algorithms and systems "
+    "to extract or extrapolate knowledge and insights from potentially noisy, structured or "
+    "unstructured data."
+)
+
+
+async def _post(client: httpx.AsyncClient, headers, project_id: str, keywords: list[str]):
+    return await client.post(
+        f"/v1/projects/{project_id}/topics",
+        json={"keywords": keywords},
+        headers=_headers(headers),
+    )
+
+
+async def _titles(client: httpx.AsyncClient, headers, project_id: str) -> list[str]:
+    response = await client.get(f"/v1/projects/{project_id}/topics", headers=headers)
+    return [item["title"] for item in response.json()["items"]]
+
+
+async def test_the_api_refuses_a_passage_and_stores_nothing(client_factory, auth_headers):
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _post(client, headers, project_id, [_PASSAGE])
+        titles = await _titles(client, headers, project_id)
+
+    assert response.status_code == 400
+    error: dict[str, Any] = response.json()["error"]
+    assert KEYWORD_PHRASE_MESSAGE in error["message"]
+    assert error["details"] == {"reason": KEYWORD_TOO_WORDY_REASON, "entries": [_PASSAGE]}
+    assert titles == []  # all or nothing
+
+
+async def test_the_api_refuses_a_mixed_request_whole_and_names_only_the_bad_entries(
+    client_factory, auth_headers
+):
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _post(client, headers, project_id, ["Photosynthesis", _SEVEN, "Cells"])
+        titles = await _titles(client, headers, project_id)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["entries"] == [_SEVEN]
+    assert titles == []  # the valid keywords were not half-added
+
+
+async def test_the_api_accepts_the_six_word_boundary_and_valid_lists(client_factory, auth_headers):
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _post(
+            client, headers, project_id, ["Photosynthesis", "Systematic investment plan", _SIX]
+        )
+        titles = await _titles(client, headers, project_id)
+
+    assert response.status_code == 201
+    assert titles == ["Photosynthesis", "Systematic investment plan", _SIX]
+
+
+async def test_the_api_refuses_a_long_article_split_into_fragments_only_where_a_fragment_is_long(
+    client_factory, auth_headers
+):
+    """The web form splits an article at commas; a fragment of six words or fewer is by itself a
+    legal keyword, so the check is on shape, and an unsplit passage is what is refused."""
+    headers = auth_headers()
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        refused = await _post(client, headers, project_id, [_ARTICLE])
+
+    assert refused.status_code == 400

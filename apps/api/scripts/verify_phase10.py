@@ -7,6 +7,15 @@ voice, FFmpeg and Pillow renderer. The one thing standing in for a real provider
 narration's own words, which then go through the real storyboard job (timing, validation and the
 provenance rule are all real).
 
+Profile assumptions (checked 2026-11-14, after the 720p decision): this script hard-codes no frame
+size, frame rate or H.264 level. Every size it reports comes from ``edutoon.domain.render`` and
+``ffprobe`` at run time, so it verifies whichever profile the code currently has - now Final
+1280x720 / 720x1280 and Preview 640x360 / 360x640, 30 fps. Figures quoted from its earlier runs
+(in ``apps/api/README.md`` and ``docs/master-checklist.md``) were measured at the profile of their
+day (1920x1080 at 30 fps on 2026-09-29) and are kept as history, not restated. Running it again
+writes into ``var/phase10-verification/`` and overwrites files of the same names there, so copy
+that folder first if the 2026-09-29 outputs are still wanted.
+
 What it produces (under ``var/phase10-verification/``):
 
 * ``*.mp4`` - the rendered videos, and ``report.json`` - every measurement below;

@@ -76,6 +76,7 @@ from edutoon.repositories.script_segment_audio import ScriptSegmentAudioRecord
 from edutoon.repositories.scripts import ScriptRecord, ScriptSegmentRecord
 from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import projects as projects_service
+from edutoon.services import script_word_limit
 from edutoon.services.job_errors import describe_job_failure, public_job_error
 
 log = structlog.get_logger()
@@ -215,6 +216,10 @@ async def enqueue_synthesis(
         raise ConflictError(
             f"Only an approved script can be synthesised; this one is '{script.status}'."
         )
+    # A script over the word limit is never narrated, however it came to be approved.
+    await script_word_limit.ensure_within_word_limit(
+        session, script_id=script_id, source_type=project.source_type, action="narrated"
+    )
 
     settings = get_settings()
     require_narration_voice(settings, project.language)
@@ -383,6 +388,11 @@ async def _synthesise_script(
         # Defence in depth: enqueue already required this, but the script could in
         # principle have moved on by the time the worker gets to it.
         raise JobError(f"Script {script_id} is no longer approved; cannot synthesise it.")
+    word_check = await script_word_limit.stored_word_check(
+        session, script_id=script_id, source_type=project.source_type
+    )
+    if not word_check.within_limit:
+        raise JobError(script_word_limit.over_limit_message(word_check, action="narrated"))
 
     segments = await scripts_repo.list_segments(session, project_id=project_id, script_id=script_id)
     if not segments:

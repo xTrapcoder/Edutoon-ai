@@ -84,7 +84,12 @@ from edutoon.domain import general_knowledge as general_knowledge_domain
 from edutoon.domain.claim_extraction import ClaimCandidateLimits, validate_candidates
 from edutoon.domain.llm_usage import UsageReport
 from edutoon.domain.topic import SourcePassage
-from edutoon.domain.topic_tree import accepted_topics, select_passages
+from edutoon.domain.topic_tree import (
+    accepted_topics,
+    review_required_message,
+    select_passages,
+    topics_needing_review,
+)
 from edutoon.providers.embeddings import Embeddings
 from edutoon.providers.llm import LLM, ClaimTopicBrief
 from edutoon.repositories import claim_verifications as claim_verifications_repo
@@ -166,7 +171,7 @@ async def enqueue_claim_extraction(
     again is the ordinary, idempotent way to cover them - the job itself
     decides, topic by topic, what is already covered.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -180,6 +185,11 @@ async def enqueue_claim_extraction(
     await refuse_if_extraction_active(session, project_id=project_id)
 
     topics = await project_topics_repo.list_all_by_project(session, project_id)
+    # A keywords-only project's topics are the whole lesson: none may be left undecided.
+    if project.source_type == general_knowledge_domain.SOURCE_TYPE:
+        undecided = topics_needing_review(topics)
+        if undecided:
+            raise ValidationError(review_required_message(len(undecided)))
     if not accepted_topics(topics):
         raise ValidationError(
             "There are no accepted topics to extract claims from. Accept at least one topic first."

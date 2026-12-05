@@ -1321,6 +1321,10 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     return res.end(wav);
   }
 
+  // The limits the real API reports (`GET /v1/limits`): the shipped 1:00 to 10:00 policy.
+  if (path === '/v1/limits' && method === 'GET')
+    return send(res, 200, { min_target_duration_ms: 60_000, max_target_duration_ms: 600_000 });
+
   if (path === '/v1/projects' && method === 'GET')
     return send(
       res,
@@ -1379,6 +1383,33 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         return send(res, 200, page(sources.filter((s) => s.project_id === pid).reverse()));
       if (method === 'GET' && b === 'chunks')
         return send(res, 200, { items: chunks.filter((c) => c.source_id === a) });
+      if (method === 'POST' && a === 'text' && !b) {
+        // Pasted text as a `text` project's source (`domain.pasted_text`: 300 to 200,000 characters).
+        const { title, text } = JSON.parse((await readBody(req)).toString() || '{}') as {
+          title?: string | null;
+          text?: string;
+        };
+        const length = (text ?? '').replace(/\s+/g, ' ').trim().length;
+        if (length < 300 || length > 200_000)
+          return fail(
+            res,
+            422,
+            'validation_error',
+            length < 300
+              ? `The pasted text is too short: ${length} characters, and at least 300 are needed to check a video against.`
+              : `The pasted text is too long: ${length} characters, and the limit is 200000. Paste the parts you need.`,
+          );
+        const s = source(pid, (title ?? '').trim() || 'Pasted text', 1, {
+          kind: 'text',
+          content_type: 'text/plain',
+          page_count: null,
+          created_at: now(),
+          updated_at: now(),
+          byte_size: (text ?? '').length,
+        });
+        touch();
+        return done(201, s);
+      }
       if (method === 'POST' && !a) {
         const raw = (await readBody(req)).toString('latin1');
         const name = /filename="([^"]+)"/.exec(raw)?.[1] ?? 'upload.pdf';
@@ -1672,6 +1703,21 @@ async function route(req: IncomingMessage, res: ServerResponse) {
           topics: rows,
           off_topic: [],
           concept_mismatches: [],
+          word_count: segs.reduce(
+            (sum, s) =>
+              sum +
+              String(s.narration_text)
+                .split(/[\s\u00a0\ufeff]+/)
+                .filter(Boolean).length,
+            0,
+          ),
+          word_limit: 500,
+          over_word_limit: false,
+          word_limit_truncated: false,
+          conclusion_present: false,
+          topics_covered: counts.full + counts.concise,
+          topics_omitted: counts.omitted,
+          topics_omitted_for_word_limit: [],
         });
       }
 

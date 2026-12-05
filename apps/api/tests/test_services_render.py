@@ -595,6 +595,53 @@ async def test_a_second_render_with_nothing_changed_does_no_work(
     assert len(renderer.chunks) == drawn and renderer.assemblies == assemblies
 
 
+# --- the presenter's mouth hears the stored narration ---
+
+
+class _SpeechSpy:
+    """The real renderer, noting the narration files each chunk was given and what they held."""
+
+    def __init__(self) -> None:
+        self.inner = CountingRenderer()
+        self.heard: list[tuple[str, list[tuple[str, int, int]]]] = []
+
+    async def render_chunk(self, spec, dest):
+        clips = [(c.path.name, c.offset_ms, c.path.stat().st_size) for c in spec.speech]
+        self.heard.append((spec.presenter or "", clips))
+        return await self.inner.render_chunk(spec, dest)
+
+    async def assemble(self, spec, dest):
+        await self.inner.assemble(spec, dest)
+
+    async def probe(self, path):
+        return await self.inner.probe(path)
+
+
+async def test_with_the_presenter_each_chunk_is_given_the_stored_narration_it_overlaps(
+    db_session, storage, worker_sessionmaker, built, monkeypatch
+):
+    _with_settings(monkeypatch, RENDER_PRESENTER_ENABLED=True)
+    spy = _SpeechSpy()
+    _, job = await _render(db_session, storage, spy, worker_sessionmaker, built)
+    assert job.status == "succeeded", job.result
+    assert spy.heard and all(presenter for presenter, _ in spy.heard)
+    segment_ids = {str(segment.id) for segment in built.segments}
+    for _, clips in spy.heard:
+        assert clips, "a presenter chunk with no narration would never move its mouth"
+        for name, _offset, size in clips:
+            assert name.removeprefix("speech-").removesuffix(".wav") in segment_ids
+            assert size > 44  # a real WAV came down from storage, not an empty file
+
+
+async def test_without_the_presenter_no_narration_is_fetched_for_the_chunks(
+    db_session, storage, worker_sessionmaker, built
+):
+    spy = _SpeechSpy()
+    _, job = await _render(db_session, storage, spy, worker_sessionmaker, built)
+    assert job.status == "succeeded", job.result
+    assert spy.heard and all(presenter == "" and not clips for presenter, clips in spy.heard)
+
+
 # --- partial re-render: only what depends on the change ---
 
 

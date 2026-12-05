@@ -409,6 +409,8 @@ export interface TopicSelection {
   noEvidence: string[];
   /** The target that would let every accepted topic be explained properly. */
   neededForAllMs: number;
+  /** True when the word limit, not the target length, is what the lesson was planned inside. */
+  wordLimited: boolean;
 }
 
 export interface TargetFit {
@@ -529,7 +531,14 @@ export function readScriptChecks(
       selected !== null &&
       neededForAllMs !== null
     ) {
-      topicSelection = { accepted, selected, omitted, noEvidence, neededForAllMs };
+      topicSelection = {
+        accepted,
+        selected,
+        omitted,
+        noEvidence,
+        neededForAllMs,
+        wordLimited: rawSelection.word_limited === true,
+      };
     }
   }
   return {

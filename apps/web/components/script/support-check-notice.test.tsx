@@ -25,6 +25,7 @@ describe('SupportCheckNotice - a script shorter than its target', () => {
   it('says why, in minutes and seconds, and that nothing was added to reach the target', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           shortfall: { estimatedMs: 152_400, targetMs: 300_000, reason: 'evidence_limited' },
         })}
@@ -41,6 +42,7 @@ describe('SupportCheckNotice - a script shorter than its target', () => {
   it('talks about the topic, not a source, for a general-knowledge lesson', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           generalKnowledge: true,
           support: null,
@@ -54,7 +56,7 @@ describe('SupportCheckNotice - a script shorter than its target', () => {
   });
 
   it('shows nothing about length when the script is as long as asked', () => {
-    render(<SupportCheckNotice checks={checks()} />);
+    render(<SupportCheckNotice longestMs={600_000} checks={checks()} />);
 
     expect(screen.queryByText(/shorter than your/i)).not.toBeInTheDocument();
   });
@@ -64,6 +66,7 @@ describe('SupportCheckNotice - a script that is short for another reason', () =>
   it('says the writer left facts unused and that a new version may be longer', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           shortfall: { estimatedMs: 123_000, targetMs: 240_000, reason: 'writer_short' },
         })}
@@ -81,7 +84,10 @@ describe('SupportCheckNotice - a script that is short for another reason', () =>
 describe('SupportCheckNotice - concise coverage', () => {
   it('tells the reader that more topics were accepted than fit at standard depth', () => {
     render(
-      <SupportCheckNotice checks={checks({ conciseCoverage: true, sectionFloorMs: 24_000 })} />,
+      <SupportCheckNotice
+        longestMs={600_000}
+        checks={checks({ conciseCoverage: true, sectionFloorMs: 24_000 })}
+      />,
     );
 
     expect(screen.getByText(/covers every topic concisely/i)).toBeInTheDocument();
@@ -89,7 +95,7 @@ describe('SupportCheckNotice - concise coverage', () => {
   });
 
   it('shows no concise-coverage notice when the generation ran at standard depth', () => {
-    render(<SupportCheckNotice checks={checks()} />);
+    render(<SupportCheckNotice longestMs={600_000} checks={checks()} />);
 
     expect(screen.queryByText(/covers every topic concisely/i)).not.toBeInTheDocument();
   });
@@ -99,6 +105,7 @@ describe('SupportCheckNotice - what the sentence check took out', () => {
   it('counts only what was lost, says which check took each out, and never counts a restated one', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           support: {
             enabled: true,
@@ -153,6 +160,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
   it('says neighbouring topics share sections and points to the coverage report', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({ conciseCoverage: true, sectionFloorMs: 10_000, groupedSections: true })}
       />,
     );
@@ -166,6 +174,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
     // Regression (2026-10-28): a 2-minute, 15-topic lesson came out at 172 s.
     const { rerender } = render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           targetFit: {
             targetMs: 120_000,
@@ -188,6 +197,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
 
     rerender(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           targetFit: {
             targetMs: 60_000,
@@ -207,6 +217,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
   it('says when a topic had to be shortened below a meaningful share to fit', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           targetFit: {
             targetMs: 120_000,
@@ -225,6 +236,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
   it('lists the topics left out to give every topic a real explanation, and the length for all', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           topicSelection: {
             accepted: 15,
@@ -232,6 +244,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
             omitted: ['Aorta', 'Pacemaker'],
             noEvidence: [],
             neededForAllMs: 355_000,
+            wordLimited: false,
           },
         })}
       />,
@@ -243,9 +256,54 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
     expect(screen.getByText(/at least 5:55/)).toBeInTheDocument();
   });
 
+  it('blames the word limit, not the target, and does not suggest a longer target', () => {
+    render(
+      <SupportCheckNotice
+        longestMs={600_000}
+        wordLimit={500}
+        checks={checks({
+          topicSelection: {
+            accepted: 30,
+            selected: 12,
+            omitted: ['Graphite', 'Hematite'],
+            noEvidence: [],
+            neededForAllMs: 700_000,
+            wordLimited: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText(/within the word limit/)).toBeInTheDocument();
+    expect(screen.getByText(/A longer target cannot help/)).toBeInTheDocument();
+    expect(screen.queryByText(/choose a target of at least/)).not.toBeInTheDocument();
+  });
+
+  it('does not blame a word limit for a PDF project, even when an old job record says so', () => {
+    render(
+      <SupportCheckNotice
+        longestMs={600_000}
+        wordLimit={null}
+        checks={checks({
+          topicSelection: {
+            accepted: 30,
+            selected: 12,
+            omitted: ['Graphite', 'Hematite'],
+            noEvidence: [],
+            neededForAllMs: 400_000,
+            wordLimited: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByText(/word limit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A longer target cannot help/)).not.toBeInTheDocument();
+    expect(screen.getByText(/within your target length/)).toBeInTheDocument();
+  });
+
   it('names the accepted topics nothing in the material supports, as not taught', () => {
     render(
       <SupportCheckNotice
+        longestMs={600_000}
         checks={checks({
           topicSelection: {
             accepted: 3,
@@ -253,6 +311,7 @@ describe('SupportCheckNotice - a lesson whose topics share sections', () => {
             omitted: [],
             noEvidence: ['Quantum tunnelling'],
             neededForAllMs: 79_000,
+            wordLimited: false,
           },
         })}
       />,

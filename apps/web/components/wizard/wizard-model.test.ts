@@ -33,8 +33,8 @@ import {
 
 vi.mock('@/lib/scope', () => ({
   // These tests exercise the dormant PowerPoint mode too, so it is offered here as well;
-  // scope.test.tsx holds the real defaults (the three modes).
-  OFFERED_MODES: ['pdf', 'keywords', 'both', 'pptx'],
+  // scope.test.tsx holds the real defaults (the four modes).
+  OFFERED_MODES: ['pdf', 'keywords', 'both', 'pptx', 'text'],
   INSTRUCTIONS_OFFERED: true,
 }));
 
@@ -74,6 +74,38 @@ describe('mergeKeywords', () => {
     const merged = mergeKeywords(full, 'one more');
     expect(merged.keywords).toHaveLength(MAX_KEYWORDS);
     expect(merged.overLimit).toBe(1);
+  });
+
+  describe('the limit of 500', () => {
+    const list = (count: number, separator = ', ') =>
+      Array.from({ length: count }, (_, i) => `topic ${i}`).join(separator);
+
+    it('is 500, matching MAX_USER_KEYWORDS in the API', () => {
+      expect(MAX_KEYWORDS).toBe(500);
+    });
+
+    it.each([0, 1, 200, 201, 500])('accepts %i keywords in one go', (count) => {
+      const merged = mergeKeywords([], list(count));
+      expect(merged.keywords).toHaveLength(count);
+      expect(merged.overLimit).toBe(0);
+    });
+
+    it('refuses the 501st and says how many were over', () => {
+      const merged = mergeKeywords([], list(501));
+      expect(merged.keywords).toHaveLength(500);
+      expect(merged.overLimit).toBe(1);
+    });
+
+    it('counts keywords, not words, and ignores extra spaces, newlines and empty items', () => {
+      const merged = mergeKeywords([], '  alpha   beta ,\n\n gamma;;  ,delta\r\n');
+      expect(merged.keywords).toEqual(['alpha beta', 'gamma', 'delta']);
+    });
+
+    it('keeps special characters and collapses duplicates before counting', () => {
+      const merged = mergeKeywords([], 'C++ & C#, Q&A (2024), c++ & c#');
+      expect(merged.keywords).toEqual(['C++ & C#', 'Q&A (2024)']);
+      expect(merged.duplicates).toBe(1);
+    });
   });
 });
 
@@ -135,7 +167,6 @@ describe('the three modes', () => {
     expect(usesOcr('both')).toBe(true);
     expect(usesOcr('keywords')).toBe(false);
     expect(isModeAvailable('scan')).toBe(false);
-    expect(isModeAvailable('text')).toBe(false);
     expect(isModeAvailable('instructions')).toBe(false);
     expect(MODE_UNAVAILABLE_MESSAGE).toContain('not offered');
   });
@@ -166,16 +197,21 @@ describe('instructions', () => {
   });
 });
 
+/** The shipped policy, written out here rather than read from the code under test. */
+const RANGE = { minMs: 60_000, maxMs: 600_000 };
+
 describe('settingsErrors', () => {
   it('accepts any whole number of seconds from 1:00 to 10:00', () => {
     for (const durationMs of [60_000, 61_000, 225_000, 331_000, 600_000]) {
-      expect(settingsErrors(values({ durationMs }))).toEqual({});
+      expect(settingsErrors(values({ durationMs }), RANGE)).toEqual({});
     }
   });
 
   it('refuses a length that is too short, or longer than can be made yet, and says which', () => {
-    expect(settingsErrors(values({ durationMs: 59_000 })).duration).toMatch(/shorter than 1:00/);
-    expect(settingsErrors(values({ durationMs: 2_400_000 })).duration).toMatch(
+    expect(settingsErrors(values({ durationMs: 59_000 }), RANGE).duration).toMatch(
+      /shorter than 1:00/,
+    );
+    expect(settingsErrors(values({ durationMs: 2_400_000 }), RANGE).duration).toMatch(
       /longer than 10:00 are not supported yet/,
     );
   });
@@ -218,19 +254,18 @@ describe('PowerPoint decks', () => {
   });
 });
 
-describe('pasted text (no longer offered; kept for projects made before 2026-10-27)', () => {
+describe('pasted text (offered again since 2026-11-16)', () => {
   const enough = 'Plants make food from light. '.repeat(20);
 
-  it('is still described as a project source of its own, with no file and no keywords', () => {
+  it('is a project source of its own, with no file and no keywords', () => {
     expect(projectSourceType('text')).toBe('text');
     expect(usesText('text')).toBe(true);
     expect(usesFile('text')).toBe(false);
     expect(usesKeywords('text')).toBe(false);
-    expect(isModeAvailable('text')).toBe(false);
-    // The form refuses a mode it does not offer, and says so; the text itself is fine.
-    expect(sourceErrors(values({ mode: 'text', file: null, text: enough }))).toEqual({
-      mode: MODE_UNAVAILABLE_MESSAGE,
-    });
+    expect(isModeAvailable('text')).toBe(true);
+    // It asks for nothing but the text: no file, no keywords.
+    expect(sourceErrors(values({ mode: 'text', file: null, text: enough }))).toEqual({});
+    expect(sourceErrors(values({ mode: 'text', file: null, text: '' })).text).toMatch(/paste/i);
   });
 
   it("asks for text, and says how much is needed, using the API's own limits", () => {

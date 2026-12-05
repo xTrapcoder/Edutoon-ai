@@ -210,6 +210,8 @@ def assess_coverage(
     omitted_topic_ids: Sequence[UUID] = (),
     no_evidence_topic_ids: Sequence[UUID] = (),
     min_topic_ms: int = 0,
+    word_limit_topic_ids: Sequence[UUID] = (),
+    word_limit: int = 0,
 ) -> CoverageReport:
     """The coverage of every inventoried topic.
 
@@ -226,8 +228,14 @@ def assess_coverage(
     were selected to fit it), a topic explained with less narration than that is never ``full`` and
     is marked ``below_minimum`` with the time it got: the plan reserved the minimum, but the checks
     that remove unsupported sentences can leave a topic shorter, and that must be said.
+
+    ``word_limit_topic_ids`` are the topics (a subset of the omitted ones, or ones the final cut
+    took out of the script) that were left out *to fit the word limit* ``word_limit``: they are
+    ``omitted`` like any other, with the word limit as the reason. The report is always judged on
+    the script's stored passages, never on what the plan intended.
     """
-    omitted_set = set(omitted_topic_ids)
+    word_limit_set = set(word_limit_topic_ids)
+    omitted_set = set(omitted_topic_ids) | word_limit_set
     no_evidence_set = set(no_evidence_topic_ids) - omitted_set
     lesson_topic_ids = [
         t for t in lesson_topic_ids if t not in omitted_set and t not in no_evidence_set
@@ -411,16 +419,24 @@ def assess_coverage(
         elif topic.id in omitted_set and not said:
             coverage = "omitted"
             reasons.append(
-                "Left out so that every topic in the lesson gets a real explanation within the "
-                "target length."
+                f"Left out to fit the {word_limit}-word limit: it could not be explained "
+                "properly in the words available."
+                if topic.id in word_limit_set and word_limit > 0
+                else "Left out so that every topic in the lesson gets a real explanation within "
+                "the target length."
             )
         elif topic.id in omitted_set:
             # No section of its own, but the lesson does say it: what the statements are about
             # decides, not which heading they sit under. Never more than concise.
             coverage = "concise" if ms >= MEANINGFUL_MIN_MS else "insufficient"
+            why_left_out = (
+                f"left out to fit the {word_limit}-word limit"
+                if topic.id in word_limit_set and word_limit > 0
+                else "left out so that every topic in the lesson gets a real explanation within "
+                "the target length"
+            )
             reasons.append(
-                "No section of its own (left out so that every topic in the lesson gets a real "
-                f"explanation within the target length), but {len(said)} of its verified "
+                f"No section of its own ({why_left_out}), but {len(said)} of its verified "
                 f"statements {'is' if len(said) == 1 else 'are'} narrated within other sections: "
                 + _where(elsewhere.get(topic.id, {}))
                 + f". {ms / 1000:.0f} s of narration."

@@ -19,7 +19,7 @@ stays put through every fade and cut.
 own layout is drawn so that its top margin clears the logo and its bottom margin clears the footer.
 The scene is laid out natively at that size (crisp text, nothing resampled).
 
-Every size here is derived from the frame, so 1280x720, 720x1280 and the half-size preview all
+Every size here is derived from the frame, so 1920x1080, 1080x1920 and the half-size preview all
 match. Changing anything that alters pixels means bumping ``domain.render.RENDERER_VERSION``; a test
 holds that constant to the logo file's digest.
 """

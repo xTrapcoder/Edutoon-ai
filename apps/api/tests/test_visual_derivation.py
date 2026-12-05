@@ -347,3 +347,68 @@ def test_no_diagram_is_better_than_a_subject_that_does_not_fit_cleanly() -> None
     derived = derive_visual(narration)
 
     assert derived is None or len(str(derived.spec.get("subject", "x"))) <= 28
+
+
+# --- the division form (measured 2026-11-16: 49 of 1,655 stored segments derived a diagram; real
+# narrations such as these were left as bullets) --------------------------------------------------
+
+DIVIDES_INCOME = "This guideline divides your income into three parts: needs, wants, and savings."
+GROUPED_ROLES = (
+    "These roles are grouped into three categories: interpersonal, informational, and decisional."
+)
+CLASSIFIED = (
+    "Investments can be broadly classified into two types: financial and non-financial assets."
+)
+ACTORS = "In the Use Case Diagram, two main actors are identified: the User and the System."
+
+
+def test_a_narration_that_divides_a_thing_into_parts_is_a_hub_named_for_that_thing():
+    derived = derive_visual(DIVIDES_INCOME)
+    assert derived is not None and derived.spec["type"] == "labelled_components"
+    assert derived.spec["subject"] == "Your income"
+    assert [p["label"] for p in derived.spec["parts"]] == ["Needs", "Wants", "Savings"]
+
+
+def test_things_grouped_or_classified_into_types_become_a_hierarchy():
+    roles = derive_visual(GROUPED_ROLES)
+    assert roles is not None and roles.spec["type"] == "hierarchy"
+    assert [n["label"] for n in roles.spec["nodes"]] == [
+        "Roles",
+        "Interpersonal",
+        "Informational",
+        "Decisional",
+    ]
+    investments = derive_visual(CLASSIFIED)
+    assert investments is not None and investments.spec["type"] == "hierarchy"
+    assert investments.spec["nodes"][0] == {"label": "Investments"}
+
+
+def test_a_counted_list_the_narration_names_is_a_hub_named_for_the_counted_noun():
+    derived = derive_visual(ACTORS)
+    assert derived is not None and derived.spec["subject"] == "Main actors"
+    assert [p["label"] for p in derived.spec["parts"]] == ["User", "System"]
+
+
+def test_division_diagrams_are_valid_and_made_only_of_the_narrations_words():
+    for narration in (DIVIDES_INCOME, GROUPED_ROLES, CLASSIFIED, ACTORS):
+        derived = derive_visual(narration)
+        assert derived is not None
+        content = {"illustration": {"description": derived.description, "visual": derived.spec}}
+        validate_scene_content("labelled_diagram", content)
+        assert check_provenance(content, narration) == []
+
+
+@pytest.mark.parametrize(
+    "narration",
+    [
+        # no list follows the colon-less division: nothing to draw
+        "This guideline divides your income into three parts.",
+        # the items are clauses, not names
+        "Work is divided into three stages: gather what the customer needs, build it and ship it.",
+        # a division with no items is not a list
+        "The market was split into several groups: it shrank.",
+        "Two main actors are identified in the study and they were tired.",
+    ],
+)
+def test_a_division_that_lists_nothing_nameable_is_left_as_it_was(narration):
+    assert derive_visual(narration) is None

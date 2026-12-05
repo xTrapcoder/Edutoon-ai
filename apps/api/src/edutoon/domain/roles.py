@@ -21,6 +21,16 @@ ROLE_ADMIN: Final[Role] = "admin"
 ROLE_EMPLOYEE: Final[Role] = "employee"
 ROLES: Final[frozenset[str]] = frozenset(get_args(Role))
 
+StoredRole = Literal["admin", "employee", "anonymous"]
+"""Every value ``users.role`` can hold. ``anonymous`` is a visitor while sign-in is switched off
+(``domain.anonymous_session``); it is never assigned by an invitation or by an administrator, which
+is why :data:`Role` (what may be assigned) does not include it."""
+
+ROLE_ANONYMOUS: Final[StoredRole] = "anonymous"
+
+PROJECT_OWNER_ROLES: Final[frozenset[str]] = frozenset({ROLE_ADMIN, ROLE_ANONYMOUS})
+"""Who may create and own projects. Ownership still decides which projects a caller can see."""
+
 UserStatus = Literal["active", "suspended", "deleted"]
 """Mirrors ``ck_users_status`` (migration 0002). Only ``active`` may use the API."""
 

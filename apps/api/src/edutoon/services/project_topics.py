@@ -8,10 +8,12 @@ Step 6) back ``/v1/projects/{project_id}/topics``:
 - ``list_topic_outline`` - the project's topics in reading order, each with the
   source pages it was drawn from (evidence is batch-loaded: two queries in
   total, however many topics there are).
-- ``add_keyword_topics`` - the user's own keywords, stored as ``user`` topics
-  that are already ``accepted``. No model call, no cost.
-- ``update_topic`` - the review step: accept or reject a topic, and correct its
-  wording.
+- ``add_keyword_topics`` - the user's own keywords, stored as ``user`` topics. A
+  keywords-only project's keywords start as ``proposed`` ("Needs review"): the topics
+  are the whole lesson, so each one is the owner's explicit decision. Keywords added to a
+  document project steer it and start ``accepted``. No model call, no cost.
+- ``update_topic`` / ``decide_topics`` - the review step: accept, reject or send back for
+  review one topic or many at once, and correct a topic's wording.
 
 Every path is project + owner scoped (rule 9: a project or topic the caller
 does not own is a 404, never a 403), and every write that an in-flight
@@ -37,8 +39,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edutoon.core.config import get_settings
 from edutoon.core.errors import ConflictError, NotFoundError, ValidationError
 from edutoon.core.pagination import Page
-from edutoon.domain.topic import ORIGIN_USER, STATUS_ACCEPTED, TOPIC_STATUSES
+from edutoon.domain.general_knowledge import SOURCE_TYPE as KEYWORDS_ONLY_SOURCE_TYPE
+from edutoon.domain.topic import (
+    ORIGIN_USER,
+    STATUS_ACCEPTED,
+    STATUS_PROPOSED,
+    TOPIC_STATUSES,
+)
 from edutoon.domain.topic_tree import (
+    KEYWORD_TOO_WORDY_REASON,
     InvalidKeywordError,
     normalise_term,
     normalise_user_keywords,
@@ -56,6 +65,7 @@ from edutoon.services import topic_extraction as topic_extraction_service
 AUDIT_ENTITY_TYPE = "project_topic"
 AUDIT_ACTION_KEYWORDS_ADDED = "topics.keywords_added"
 AUDIT_ACTION_UPDATED = "topics.updated"
+AUDIT_ACTION_DECIDED = "topics.decided"
 
 # The fields ``update_topic`` accepts. ``status`` is the review decision and is
 # safe to change at any time; ``title`` and ``summary`` are the topic's wording,
@@ -145,9 +155,14 @@ async def add_keyword_topics(
     owner_id: UUID,
     keywords: Sequence[str],
 ) -> list[TopicWithEvidence]:
-    """Store ``keywords`` as the project's own topics: ``origin='user'``,
-    already ``accepted`` (the user chose them), appended after the existing
-    roots in the order given. Returns the created topics.
+    """Store ``keywords`` as the project's own topics: ``origin='user'``, appended after the
+    existing roots in the order given. Returns the created topics.
+
+    Their review state depends on what the project is. In a keywords-only project the keywords
+    *are* the lesson, so they start ``proposed`` ("Needs review") and nothing downstream runs
+    until the owner has accepted or rejected each one. Keywords added to a PDF only steer what is
+    drawn from the document, so they stay ``accepted`` on arrival (the documented rule that
+    applied to every project until 2026-11-04).
 
     All or nothing. Raises :class:`~edutoon.core.errors.ValidationError` (400)
     for a blank or over-long keyword, or if the project would end up with more
@@ -158,8 +173,11 @@ async def add_keyword_topics(
     queued or running - it would not be included in that run and could take the
     position the run is about to use.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
     settings = get_settings()
+    initial_status = (
+        STATUS_PROPOSED if project.source_type == KEYWORDS_ONLY_SOURCE_TYPE else STATUS_ACCEPTED
+    )
 
     try:
         cleaned = normalise_user_keywords(
@@ -168,7 +186,14 @@ async def add_keyword_topics(
             max_length=settings.MAX_TOPIC_TITLE_CHARS,
         )
     except InvalidKeywordError as exc:
-        raise ValidationError(str(exc)) from exc
+        # An entry that is a passage, not a keyword: the entries come back as data too, since a
+        # client shows only a short sentence of the message.
+        raise ValidationError(
+            str(exc),
+            details={"reason": KEYWORD_TOO_WORDY_REASON, "entries": list(exc.entries)}
+            if exc.entries
+            else None,
+        ) from exc
     if not cleaned:
         raise ValidationError("Give at least one keyword.")
 
@@ -198,7 +223,7 @@ async def add_keyword_topics(
                 title=keyword,
                 position=first + offset,
                 origin=ORIGIN_USER,
-                status=STATUS_ACCEPTED,
+                status=initial_status,
             )
             for offset, keyword in enumerate(cleaned)
         ],
@@ -209,7 +234,11 @@ async def add_keyword_topics(
         entity_type=AUDIT_ENTITY_TYPE,
         project_id=project_id,
         actor_id=owner_id,
-        context={"topic_ids": [str(topic.id) for topic in created], "count": len(created)},
+        context={
+            "topic_ids": [str(topic.id) for topic in created],
+            "count": len(created),
+            "status": initial_status,
+        },
     )
     return [TopicWithEvidence(topic=topic) for topic in created]
 
@@ -275,6 +304,69 @@ async def update_topic(
         context=context,
     )
     return await _with_evidence(session, updated)
+
+
+async def decide_topics(
+    session: AsyncSession,
+    *,
+    project_id: UUID,
+    owner_id: UUID,
+    topic_ids: Sequence[UUID],
+    status: str,
+) -> list[TopicWithEvidence]:
+    """Give many topics of one project the same review decision in one transaction - the "accept
+    all that still need review" action a 200-keyword review needs.
+
+    Every id must be a topic of this project, otherwise the whole request is a 404 and nothing
+    changes (a topic of another project is indistinguishable from one that does not exist, rule 9).
+    A topic that already has the decision is left alone. Returns every requested topic in reading
+    order with its current decision, so the caller can redraw from what is stored.
+    """
+    if status not in TOPIC_STATUSES:
+        raise ValidationError(f"status must be one of: {', '.join(sorted(TOPIC_STATUSES))}.")
+    wanted = list(dict.fromkeys(topic_ids))
+    if not wanted:
+        raise ValidationError("Give at least one topic.")
+
+    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+
+    stored = await project_topics_repo.list_all_by_project(session, project_id)
+    known = {topic.id for topic in stored}
+    missing = [topic_id for topic_id in wanted if topic_id not in known]
+    if missing:
+        raise NotFoundError(f"Project topic {missing[0]} not found.")
+
+    changed = await project_topics_repo.set_status_for_project(
+        session, project_id=project_id, topic_ids=wanted, status=status
+    )
+    if changed:
+        await audit_logs_service.record_audit_log(
+            session,
+            action=AUDIT_ACTION_DECIDED,
+            entity_type=AUDIT_ENTITY_TYPE,
+            project_id=project_id,
+            actor_id=owner_id,
+            context={
+                "status_to": status,
+                "count": len(changed),
+                "topic_ids": [str(topic.id) for topic in changed],
+            },
+        )
+
+    requested = set(wanted)
+    current = [
+        changed_by_id.get(topic.id, topic)
+        for changed_by_id in ({topic.id: topic for topic in changed},)
+        for topic in reading_order(stored)
+        if topic.id in requested
+    ]
+    evidence = await topic_citations_repo.list_evidence_for_topics(
+        session, project_id=project_id, topic_ids=[topic.id for topic in current]
+    )
+    return [
+        TopicWithEvidence(topic=topic, evidence=tuple(evidence.get(topic.id, ())))
+        for topic in current
+    ]
 
 
 async def _validated_changes(

@@ -19,7 +19,7 @@ from typing import Any
 
 import structlog
 
-from edutoon.domain.render import EncodingProfile, sample_at
+from edutoon.domain.render import AUDIO_PEAK_CEILING_DBFS, EncodingProfile, sample_at
 from edutoon.providers.renderer.base import (
     ChunkFile,
     MediaProbe,
@@ -278,6 +278,12 @@ def mux_command(
         "1:a:0",
         "-c:v",
         "copy",
+        # Keep the narration's peaks clear of full scale (domain.render.AUDIO_PEAK_CEILING_DBFS):
+        # the voice is normalised to 0 dBFS and AAC overshoots it. No look-ahead delay is left in
+        # the output (alimiter compensates it), so the audio stays on its absolute position.
+        "-af",
+        f"alimiter=limit={10 ** (AUDIO_PEAK_CEILING_DBFS / 20):.3f}"
+        ":level=disabled:attack=5:release=50",
         "-c:a",
         "aac",
         "-b:a",

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECT_ID, project, source, topic } from '@/test/fixtures';
 import { router } from '@/test/navigation';
 import { renderWithClient } from '@/test/render';
-import { API, server } from '@/test/server';
+import { API, limitsHandler, server } from '@/test/server';
 import { CreateProjectWizard } from './create-project-wizard';
 
 vi.mock('@/lib/scope', () => ({
@@ -62,13 +62,12 @@ describe('Create project wizard', () => {
     expect(screen.getByRole('heading', { name: 'Add your source material' })).toBeInTheDocument();
   });
 
-  it('offers the three modes, with PDF -> Video chosen to begin with', () => {
+  it('offers the PDF and keyword modes, with PDF -> Video chosen to begin with', () => {
     renderWithClient(<CreateProjectWizard />);
 
     expect(screen.getByRole('radio', { name: /^PDF \u2192 Video/ })).toBeChecked(); // the default
     expect(screen.getByRole('radio', { name: /^Keywords \u2192 Video/ })).toBeEnabled();
     expect(screen.getByRole('radio', { name: /^PDF \+ Keywords \u2192 Video/ })).toBeEnabled();
-    expect(screen.queryByRole('radio', { name: /^Paste text/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^Scanned PDF/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('radio', { name: /^PDF \+ Instructions/ })).not.toBeInTheDocument();
     // A scan needs no mode of its own: the PDF mode says scanned pages are read on this machine.
@@ -142,7 +141,9 @@ describe('Create project wizard', () => {
     await userEvent.type(screen.getByLabelText('Add a keyword'), 'NAV, Expense ratio{Enter}');
     await userEvent.click(screen.getByRole('button', { name: 'Next' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Next' }));
-    expect(await screen.findByText(/general knowledge, not checked against a document/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/general knowledge, not checked against a document/),
+    ).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: 'Create project' }));
 
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/projects/${PROJECT_ID}/topics`));
@@ -321,4 +322,164 @@ describe('Create project wizard', () => {
     expect(projectCreations).toBe(1);
     expect(keywordAttempts).toBe(2);
   });
+});
+
+describe('the target length the wizard will accept (the supported range is 1:00 to 10:00)', () => {
+  async function toSettingsStep() {
+    renderWithClient(<CreateProjectWizard />);
+    await fillSource();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('heading', { name: 'Configure generation settings' });
+    return screen.getByLabelText('Target duration, minutes and seconds');
+  }
+
+  it('states the real maximum in its own copy, never 30:00', { timeout: 20_000 }, async () => {
+    await toSettingsStep();
+
+    expect(screen.getByText(/Videos from 1:00 up to 10:00 are supported/)).toBeInTheDocument();
+    expect(screen.queryByText(/30:00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/up to 30/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['10:01', 601_000],
+    ['30', 1_800_000],
+    ['0:59', 59_000],
+  ])(
+    'refuses a typed length of %s, keeps the last supported one, and never submits it',
+    { timeout: 20_000 },
+    async (typed, typedMs) => {
+      const bodies: { target_duration_ms?: number }[] = [];
+      server.use(
+        http.post(`${API}/v1/projects`, async ({ request }) => {
+          bodies.push((await request.json()) as { target_duration_ms?: number });
+          return HttpResponse.json(project({ source_type: 'pdf' }), { status: 201 });
+        }),
+        http.post(`${API}/v1/projects/${PROJECT_ID}/topics`, async () =>
+          HttpResponse.json({ items: [topic({ origin: 'user' })] }, { status: 201 }),
+        ),
+      );
+      const length = await toSettingsStep();
+
+      await userEvent.clear(length);
+      await userEvent.type(length, typed);
+
+      // The control says why, and the unsupported number is never what the form holds.
+      expect(await screen.findByRole('alert')).toHaveTextContent(/not supported|Enter a length/);
+      expect(length).toHaveAttribute('aria-invalid', 'true');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('heading', { name: 'Review and create' });
+      await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      const sent = bodies[0]?.target_duration_ms ?? 0;
+      expect(sent).not.toBe(typedMs);
+      expect(sent).toBeGreaterThanOrEqual(60_000);
+      expect(sent).toBeLessThanOrEqual(600_000);
+    },
+  );
+
+  it(
+    'creates a project with exactly the 10:00 maximum when that is chosen, and never more',
+    { timeout: 20_000 },
+    async () => {
+      const bodies: { target_duration_ms?: number }[] = [];
+      server.use(
+        http.post(`${API}/v1/projects`, async ({ request }) => {
+          bodies.push((await request.json()) as { target_duration_ms?: number });
+          return HttpResponse.json(project({ source_type: 'pdf' }), { status: 201 });
+        }),
+        http.post(`${API}/v1/projects/${PROJECT_ID}/topics`, async () =>
+          HttpResponse.json({ items: [topic({ origin: 'user' })] }, { status: 201 }),
+        ),
+      );
+      const length = await toSettingsStep();
+
+      await userEvent.clear(length);
+      await userEvent.type(length, '10');
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('heading', { name: 'Review and create' });
+      await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]?.target_duration_ms).toBe(600_000);
+    },
+  );
+});
+
+describe('the wizard takes the supported length from the API, not from a constant', () => {
+  async function toSettingsStep() {
+    renderWithClient(<CreateProjectWizard />);
+    await fillSource();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByRole('heading', { name: 'Configure generation settings' });
+    return screen.getByLabelText('Target duration, minutes and seconds');
+  }
+
+  it(
+    'says 20:00 and creates a 15:00 project when the API allows 20:00',
+    { timeout: 20_000 },
+    async () => {
+      const bodies: { target_duration_ms?: number }[] = [];
+      server.use(
+        limitsHandler({ max: 1_200_000 }),
+        http.post(`${API}/v1/projects`, async ({ request }) => {
+          bodies.push((await request.json()) as { target_duration_ms?: number });
+          return HttpResponse.json(project({ source_type: 'pdf' }), { status: 201 });
+        }),
+        http.post(`${API}/v1/projects/${PROJECT_ID}/topics`, async () =>
+          HttpResponse.json({ items: [topic({ origin: 'user' })] }, { status: 201 }),
+        ),
+      );
+      const length = await toSettingsStep();
+
+      expect(
+        await screen.findByText(/Videos from 1:00 up to 20:00 are supported/),
+      ).toBeInTheDocument();
+      await userEvent.clear(length);
+      await userEvent.type(length, '15');
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('heading', { name: 'Review and create' });
+      await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]?.target_duration_ms).toBe(900_000);
+    },
+  );
+
+  it(
+    'says 5:00 and never submits 7:00 when the API allows only 5:00',
+    { timeout: 20_000 },
+    async () => {
+      const bodies: { target_duration_ms?: number }[] = [];
+      server.use(
+        limitsHandler({ max: 300_000 }),
+        http.post(`${API}/v1/projects`, async ({ request }) => {
+          bodies.push((await request.json()) as { target_duration_ms?: number });
+          return HttpResponse.json(project({ source_type: 'pdf' }), { status: 201 });
+        }),
+        http.post(`${API}/v1/projects/${PROJECT_ID}/topics`, async () =>
+          HttpResponse.json({ items: [topic({ origin: 'user' })] }, { status: 201 }),
+        ),
+      );
+      const length = await toSettingsStep();
+      expect(
+        await screen.findByText(/Videos from 1:00 up to 5:00 are supported/),
+      ).toBeInTheDocument();
+
+      await userEvent.clear(length);
+      await userEvent.type(length, '7');
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        /longer than 5:00 are not supported/,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('heading', { name: 'Review and create' });
+      await userEvent.click(screen.getByRole('button', { name: 'Create project' }));
+
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      expect(bodies[0]?.target_duration_ms).toBeLessThanOrEqual(300_000);
+      expect(bodies[0]?.target_duration_ms).not.toBe(420_000);
+    },
+  );
 });

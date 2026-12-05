@@ -10,26 +10,89 @@ import type { Tone } from '@/lib/workflow';
 
 type CoverageClass = TopicCoverage['coverage'];
 
+/** The report for a project with no word limit: the count stands alone and nothing is "over". */
+function withoutWordLimit(coverage: ScriptCoverage): ScriptCoverage {
+  return {
+    ...coverage,
+    word_limit: null,
+    over_word_limit: false,
+    word_limit_truncated: null,
+    topics_omitted_for_word_limit: [],
+  };
+}
+
 const CLASSES: readonly { key: CoverageClass; label: string; tone: Tone }[] = [
   { key: 'full', label: 'Fully explained', tone: 'success' },
   { key: 'concise', label: 'Concise', tone: 'info' },
   { key: 'insufficient', label: 'Insufficient', tone: 'warning' },
   { key: 'missing', label: 'Missing', tone: 'danger' },
-  { key: 'omitted', label: 'Left out to fit the length', tone: 'warning' },
+  { key: 'omitted', label: 'Left out (length or word limit)', tone: 'warning' },
   { key: 'no_evidence', label: 'No verified evidence', tone: 'warning' },
   { key: 'excluded', label: 'Not in the lesson', tone: 'neutral' },
 ];
 
 const toneOf = (key: CoverageClass): Tone =>
   CLASSES.find((entry) => entry.key === key)?.tone ?? 'neutral';
-const labelOf = (key: CoverageClass): string =>
-  CLASSES.find((entry) => entry.key === key)?.label ?? key;
+/** A PDF project has no word limit, so nothing there is "left out" for it. */
+const labelOf = (key: CoverageClass, limited = true): string =>
+  key === 'omitted' && !limited
+    ? 'Left out (length)'
+    : (CLASSES.find((entry) => entry.key === key)?.label ?? key);
 
 /** Whether a topic is taught in the lesson at all (not excluded, left out or without evidence). */
 const inLesson = (topic: TopicCoverage): boolean =>
   topic.coverage !== 'excluded' && topic.coverage !== 'omitted' && topic.coverage !== 'no_evidence';
 
 const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
+
+const topicsOf = (count: number): string => `${count} topic${count === 1 ? '' : 's'}`;
+
+export interface ScriptSummary {
+  /** "487 of 500 words". */
+  words: string;
+  tone: 'success' | 'warning' | 'danger';
+  /** Short plain statements, most important first. */
+  lines: string[];
+}
+
+/**
+ * What the owner sees about the script as saved, in plain words: how many of the allowed words it
+ * uses, whether it is ready, whether it has a conclusion, and which topics were left out to fit the
+ * word limit. Every figure comes from the API's report of the stored script - nothing is computed
+ * from the generation plan, so a refresh shows the same thing.
+ */
+export function scriptSummary(coverage: ScriptCoverage): ScriptSummary {
+  // A PDF project has no word limit (`word_limit` is null): just the count, never "of null".
+  const words =
+    coverage.word_limit == null
+      ? `${coverage.word_count} words`
+      : `${coverage.word_count} of ${coverage.word_limit} words`;
+  if (coverage.over_word_limit) {
+    return {
+      words,
+      tone: 'danger',
+      lines: [
+        'Script requires regeneration',
+        'It is over the word limit and cannot go any further.',
+      ],
+    };
+  }
+  const lines: string[] = [];
+  lines.push(coverage.conclusion_present ? 'Conclusion included' : 'No conclusion in this script');
+  if (coverage.word_limit_truncated === true)
+    lines.push('Some of the written text was cut to fit the word limit');
+  const forLimit = coverage.topics_omitted_for_word_limit.length;
+  const otherOmitted = coverage.topics_omitted - forLimit;
+  const short = coverage.counts.insufficient + coverage.counts.missing;
+  if (forLimit > 0) lines.push(`${topicsOf(forLimit)} omitted to fit the word limit`);
+  if (otherOmitted > 0) lines.push(`${topicsOf(otherOmitted)} omitted to fit the length`);
+  if (short > 0) lines.push(`${topicsOf(short)} not explained enough`);
+  if (forLimit === 0 && otherOmitted === 0 && short === 0)
+    lines.push('All topics in the lesson are covered');
+  lines.push(`${topicsOf(coverage.topics_covered)} covered`);
+  const ready = coverage.conclusion_present && short === 0;
+  return { words, tone: ready ? 'success' : 'warning', lines };
+}
 
 /** What one topic got, in a line: statements narrated, time, and the scenes and video. */
 export function topicLine(topic: TopicCoverage): string {
@@ -94,8 +157,18 @@ export function coverageHeadline(coverage: ScriptCoverage): {
   return { tone: 'info', title: 'Every topic is explained; scenes or the video are not finished' };
 }
 
-export function CoverageCard({ projectId, scriptId }: { projectId: string; scriptId: string }) {
-  const { data: coverage, isPending, isError } = useScriptCoverage(projectId, scriptId);
+export function CoverageCard({
+  projectId,
+  scriptId,
+  wordLimited = true,
+}: {
+  projectId: string;
+  scriptId: string;
+  /** False for a PDF project: there is no word limit to report, whatever the response says. */
+  wordLimited?: boolean;
+}) {
+  const { data: stored, isPending, isError } = useScriptCoverage(projectId, scriptId);
+  const coverage = stored && !wordLimited ? withoutWordLimit(stored) : stored;
 
   return (
     <Card>
@@ -117,10 +190,31 @@ export function CoverageCard({ projectId, scriptId }: { projectId: string; scrip
 
 function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
   const headline = coverageHeadline(coverage);
+  const summary = scriptSummary(coverage);
   const lessonTopics = coverage.topics.filter(inLesson);
   const source = coverage.inventory_source;
   return (
     <>
+      <section aria-label="Script length and coverage" className="space-y-2">
+        <Alert tone={summary.tone} title={summary.words}>
+          {summary.lines.join(' · ')}
+        </Alert>
+        {coverage.topics_omitted_for_word_limit.length > 0 ? (
+          <details className="rounded-md border border-line">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-ink-800">
+              Omitted to fit the word limit ({coverage.topics_omitted_for_word_limit.length})
+            </summary>
+            <ul className="space-y-1 px-3 py-2 text-[13px] text-ink-600">
+              {coverage.topics_omitted_for_word_limit.map((title) => (
+                <li key={title}>
+                  {title} &mdash; could not be explained properly in the words available. It stays
+                  in your topic list; nothing was deleted.
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </section>
       <Alert tone={headline.tone} title={headline.title}>
         {coverage.lesson_topic_count} of the {coverage.inventory_count} topics found are in the
         lesson.
@@ -129,7 +223,7 @@ function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
         {CLASSES.map((entry) => (
           <li key={entry.key}>
             <Badge tone={entry.tone}>
-              {entry.label}: {coverage.counts[entry.key]}
+              {labelOf(entry.key, coverage.word_limit != null)}: {coverage.counts[entry.key]}
             </Badge>
           </li>
         ))}
@@ -210,14 +304,16 @@ function CoverageBody({ coverage }: { coverage: ScriptCoverage }) {
             ...coverage.topics.filter((t) => t.coverage === 'excluded'),
           ].map((topic) => (
             <li key={topic.topic_id} className="space-y-1 px-3 py-2">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
                 <span
-                  className="text-sm font-medium text-ink-900"
+                  className="min-w-0 break-words text-sm font-medium text-ink-900"
                   style={{ paddingLeft: `${topic.depth * 12}px` }}
                 >
                   {topic.title}
                 </span>
-                <Badge tone={toneOf(topic.coverage)}>{labelOf(topic.coverage)}</Badge>
+                <Badge tone={toneOf(topic.coverage)}>
+                  {labelOf(topic.coverage, coverage.word_limit != null)}
+                </Badge>
               </div>
               <p className="text-[12px] text-ink-500">{topicLine(topic)}</p>
               {inLesson(topic) && topic.reasons.length > 0 ? (

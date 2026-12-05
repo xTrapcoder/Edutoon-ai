@@ -109,6 +109,7 @@ from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import instructions as instructions_service
 from edutoon.services import projects as projects_service
 from edutoon.services import script_audio as script_audio_service
+from edutoon.services import script_word_limit
 from edutoon.services.job_errors import describe_job_failure, public_job_error
 from edutoon.services.llm_usage import new_usage_report, record_call
 
@@ -202,7 +203,7 @@ async def enqueue_storyboard_generation(
     made. A repeat call with the same ``idempotency_key`` returns the
     original job with ``replayed=True``.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -236,6 +237,9 @@ async def enqueue_storyboard_generation(
         raise ConflictError(
             f"Only an approved script can get a storyboard; this one is '{script.status}'."
         )
+    await script_word_limit.ensure_within_word_limit(
+        session, script_id=script_id, source_type=project.source_type, action="storyboarded"
+    )
     if script.measured_duration_ms is None:
         raise ValidationError(
             "This script's narration is not fully synthesised yet - every segment needs "
@@ -599,6 +603,11 @@ async def _generate_storyboard(
     if script.status != "approved":
         # Defence in depth: enqueue already required this.
         raise JobError(f"Script {script_id} is no longer approved; cannot storyboard it.")
+    word_check = await script_word_limit.stored_word_check(
+        session, script_id=script_id, source_type=project.source_type
+    )
+    if not word_check.within_limit:
+        raise JobError(script_word_limit.over_limit_message(word_check, action="storyboarded"))
     if script.measured_duration_ms is None:
         raise JobError("This script's narration is no longer fully measured.")
 
@@ -809,12 +818,14 @@ async def _generate_storyboard(
 
 
 RULES_VERSION_KEY: Final = "rules_version"
-STORYBOARD_RULES_VERSION: Final = 2
+STORYBOARD_RULES_VERSION: Final = 3
 """The version of the rules that build a segment's scenes (what is derived, how a fallback is drawn,
 which headings and capitals a slide gets), stamped on every stored scene. Raise it when those rules
 change so a storyboard job re-attempts the segments built under an older version - narration and
 audio untouched - instead of skipping them as current. 2: derived diagrams never restate an acronym
-or cut a subject off mid-phrase; titles start with a capital; bullet slides carry their heading."""
+or cut a subject off mid-phrase; titles start with a capital; bullet slides carry their heading.
+3: a narration that divides a thing into named parts or types ("divided into three parts: ...") is
+drawn as a diagram too."""
 
 
 def _content_visual_was_dropped(content: dict[str, object]) -> bool:

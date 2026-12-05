@@ -1,6 +1,5 @@
 'use client';
 
-import { UserButton, useUser } from '@clerk/nextjs';
 import {
   FolderKanban,
   GraduationCap,
@@ -14,6 +13,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { AccountMenu, useIdentity } from '@/components/auth/identity';
 import { Logo } from '@/components/brand/logo';
 import { useMe } from '@/lib/api/training-queries';
 import { cn } from '@/lib/cn';
@@ -54,18 +54,13 @@ const NAV_ITEMS: NavItem[] = [
     icon: Plus,
     isActive: (pathname) => pathname === '/projects/new',
   },
-  {
-    href: '/admin/training',
-    label: 'Training',
-    icon: GraduationCap,
-    isActive: (pathname) => pathname.startsWith('/admin/training'),
-  },
 ];
 
 function NavLinks({ pathname }: { pathname: string }) {
   const me = useMe();
-  // Until the API says who this is, show nothing rather than links that may not be theirs.
-  const items = me.data ? (me.data.role === 'admin' ? NAV_ITEMS : EMPLOYEE_NAV_ITEMS) : [];
+  // Until the API says who this is, show nothing rather than links that may not be theirs. Only an
+  // employee is limited to their learning; administrators and visitors own projects.
+  const items = me.data ? (me.data.role === 'employee' ? EMPLOYEE_NAV_ITEMS : NAV_ITEMS) : [];
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {items.map((item) => {
@@ -95,15 +90,12 @@ function NavLinks({ pathname }: { pathname: string }) {
 }
 
 function AccountBlock() {
-  const { user } = useUser();
-  const email = user?.primaryEmailAddress?.emailAddress;
+  const { fullName, email } = useIdentity();
   return (
     <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-sunken p-3">
-      <UserButton />
+      <AccountMenu />
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-ink-900">
-          {user?.fullName ?? 'Your account'}
-        </p>
+        <p className="truncate text-sm font-semibold text-ink-900">{fullName ?? 'Your account'}</p>
         {email ? <p className="truncate text-xs text-ink-500">{email}</p> : null}
       </div>
     </div>
@@ -219,7 +211,7 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </div>
       </form>
       <div className="ml-auto flex items-center gap-3 lg:hidden">
-        <UserButton />
+        <AccountMenu />
       </div>
     </header>
   );
@@ -236,7 +228,10 @@ function useRoleRedirect(pathname: string) {
   const role = me.data?.role;
   useEffect(() => {
     if (role === 'employee' && !pathname.startsWith('/learn')) router.replace('/learn');
-    if (role === 'admin' && pathname.startsWith('/learn')) router.replace('/dashboard');
+    // Administrators and visitors never use the learner screens; a visitor has no training area at all.
+    if ((role === 'admin' || role === 'anonymous') && pathname.startsWith('/learn'))
+      router.replace('/dashboard');
+    if (role === 'anonymous' && pathname.startsWith('/admin')) router.replace('/dashboard');
   }, [role, pathname, router]);
 }
 

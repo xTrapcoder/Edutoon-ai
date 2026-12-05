@@ -7,6 +7,10 @@ router inherits it, or on the route itself:
 * :func:`require_admin` - an active administrator (anyone else: 403);
 * :func:`require_admin_for_project` - the same for a route that names a project (anyone else: 404,
   identical whether or not the project exists);
+* :func:`require_member` / :func:`require_member_for_project` - an active administrator **or an
+  anonymous visitor** (``AUTH_MODE=anonymous``): the roles that own projects. Used by the project
+  routes only; ownership, not role, then decides which project a caller can see (404 otherwise).
+  An employee still gets 403 / 404 exactly as before;
 * :func:`require_admin_for_course` / :func:`require_admin_for_module` - the same for a route that
   names a training course or module (anyone else: the fixed 404 an administrator gets for one that
   does not exist);
@@ -35,7 +39,7 @@ from fastapi import Depends
 
 from edutoon.api.dependencies import get_current_user
 from edutoon.core.errors import ForbiddenError, NotFoundError
-from edutoon.domain.roles import ROLE_ADMIN, ROLE_EMPLOYEE
+from edutoon.domain.roles import PROJECT_OWNER_ROLES, ROLE_ADMIN, ROLE_EMPLOYEE
 from edutoon.domain.training import COURSE_NOT_FOUND, MODULE_NOT_FOUND
 from edutoon.domain.training_assessment import ASSESSMENT_NOT_FOUND
 from edutoon.services.users import UserRecord
@@ -69,6 +73,22 @@ async def require_admin_for_project(
     use :func:`require_admin` and answer 403.
     """
     if user.role != ROLE_ADMIN:
+        raise NotFoundError(f"Project {project_id} not found.")
+    return user
+
+
+async def require_member(user: Annotated[UserRecord, Depends(get_current_user)]) -> UserRecord:
+    if user.role not in PROJECT_OWNER_ROLES:
+        raise ForbiddenError("This action needs an administrator or visitor account.")
+    return user
+
+
+async def require_member_for_project(
+    project_id: UUID, user: Annotated[UserRecord, Depends(get_current_user)]
+) -> UserRecord:
+    """Project owners only (administrator or anonymous visitor) - to anyone else (an employee) the
+    project simply does not exist, the same 404 as for a project that is not yours (rule 9)."""
+    if user.role not in PROJECT_OWNER_ROLES:
         raise NotFoundError(f"Project {project_id} not found.")
     return user
 
@@ -137,6 +157,8 @@ POLICY_NAMES: Final = {
     require_authenticated: "authenticated",
     require_admin: "admin",
     require_admin_for_project: "admin_project",
+    require_member: "member",
+    require_member_for_project: "member_project",
     require_admin_for_course: "admin_course",
     require_admin_for_module: "admin_module",
     require_employee: "employee",

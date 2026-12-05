@@ -1,6 +1,13 @@
 'use client';
 
-import { FilePlus2, FileText, Presentation, Tags, TriangleAlert } from 'lucide-react';
+import {
+  ClipboardPaste,
+  FilePlus2,
+  FileText,
+  Presentation,
+  Tags,
+  TriangleAlert,
+} from 'lucide-react';
 import { useId, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -66,6 +73,13 @@ const MODES: readonly {
     description:
       'Upload a PDF and add keywords - a focused video on those topics, checked against the PDF.',
     icon: FilePlus2,
+  },
+  {
+    value: 'text',
+    title: 'Paste text → Video',
+    description:
+      'Paste notes, an article or a chapter. Every claim is checked against it - nothing is added from outside.',
+    icon: ClipboardPaste,
   },
   {
     value: 'pptx',
@@ -145,7 +159,8 @@ export function SourceStep({
               outside; add keywords to focus the video on those topics, and a keyword your PDF says
               nothing about is reported to you and left out, never invented. With keywords alone
               there is no document to check against, so the lesson is the AI&apos;s general
-              knowledge - and it says so.
+              knowledge - and it says so. Pasted text plays the part of the PDF: every claim is
+              checked against it.
             </p>
             {errors.mode ? (
               <p role="alert" className="text-[13px] font-medium text-danger-700">
@@ -213,8 +228,8 @@ export function SourceStep({
                     Paste the text the video should be about - notes, an article, a chapter. Every
                     claim in the video is checked against it, and nothing is added from outside. A
                     topic name on its own is not enough: there would be nothing to check against.
-                    Finding the topics reads about 40,000 characters, sampled evenly from start to
-                    end when the text is longer; claims are verified against all of the pasted text.
+                    The topics are found from all of the text, and every claim is verified against
+                    it.
                   </p>
                   <Field
                     label="Your text"

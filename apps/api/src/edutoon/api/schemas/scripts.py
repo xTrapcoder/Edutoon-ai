@@ -26,6 +26,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 from edutoon.api.schemas.claim_verifications import VerdictStatus
+from edutoon.domain.script_words import OVER_LIMIT_HEADLINE
 from edutoon.repositories.scripts import ScriptRecord
 from edutoon.services.scripts import ScriptDetail
 from edutoon.services.topic_coverage import ScriptCoverage
@@ -35,6 +36,16 @@ ScriptStatus = Literal["pending", "draft", "approved", "failed", "superseded"]
 
 class ScriptGenerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+def _word_limit_fields(word_count: int | None, word_limit: int | None) -> dict[str, object]:
+    over = None if word_count is None or word_limit is None else word_count > word_limit
+    return {
+        "word_count": word_count,
+        "word_limit": word_limit,
+        "over_word_limit": over,
+        "word_limit_message": OVER_LIMIT_HEADLINE.format(limit=word_limit) if over else None,
+    }
 
 
 class ScriptResponse(BaseModel):
@@ -48,10 +59,28 @@ class ScriptResponse(BaseModel):
     measured_duration_ms: int | None
     created_at: datetime
     updated_at: datetime
+    word_count: int | None = None
+    """The words of the stored narration, counted the one way the web app counts them
+    (``domain.script_words``). Filled on a script's own views (list and detail); ``None`` where the
+    script is only embedded, and for a script with no text yet."""
+    word_limit: int | None = None
+    """The most words a script may hold (``MAX_SCRIPT_WORDS``), where ``word_count`` is given."""
+    over_word_limit: bool | None = None
+    """Whether the *stored* text holds more words than ``word_limit`` - a historical draft written
+    before the limit, say. Such a script is shown as needing regeneration and cannot be approved,
+    narrated, storyboarded or rendered. ``None`` where ``word_count`` is not given."""
+    word_limit_message: str | None = None
+    """One sentence for the owner when ``over_word_limit`` is true; otherwise ``None``."""
 
     @classmethod
-    def from_record(cls, record: ScriptRecord) -> ScriptResponse:
-        return cls.model_validate(record)
+    def from_record(
+        cls,
+        record: ScriptRecord,
+        *,
+        word_count: int | None = None,
+        word_limit: int | None = None,
+    ) -> ScriptResponse:
+        return cls.model_validate({**asdict(record), **_word_limit_fields(word_count, word_limit)})
 
 
 class ScriptListResponse(BaseModel):
@@ -89,6 +118,7 @@ class ScriptDetailResponse(ScriptResponse):
         return cls.model_validate(
             {
                 **asdict(detail.script),
+                **_word_limit_fields(detail.word_count, detail.word_limit),
                 "segments": [
                     {
                         **asdict(segment_detail.segment),
@@ -201,6 +231,23 @@ class ScriptCoverageResponse(BaseModel):
     topics: list[TopicCoverageResponse]
     off_topic: list[OffTopicPassageResponse]
     concept_mismatches: list[ConceptMismatchResponse]
+    word_count: int
+    """Words of the stored narration; the same count the script itself reports."""
+    word_limit: int | None
+    """The word limit of the project's mode: 500 in Keywords Mode, ``None`` for a PDF project."""
+    over_word_limit: bool
+    """True for a Keywords Mode script stored over the limit: it needs regenerating and goes no
+    further. Always false when ``word_limit`` is ``None``."""
+    word_limit_truncated: bool | None
+    """Whether generation had to cut the written text to fit the limit; ``None`` when unknown."""
+    conclusion_present: bool
+    """Whether the stored script ends in a closing."""
+    topics_covered: int
+    """Lesson topics with meaningful narration in the stored script (``full`` plus ``concise``)."""
+    topics_omitted: int
+    """Accepted topics left out of the stored script (``omitted``), for any reason."""
+    topics_omitted_for_word_limit: list[str]
+    """Titles of the omitted topics that were left out to fit the word limit."""
 
     @classmethod
     def from_coverage(cls, coverage: ScriptCoverage) -> ScriptCoverageResponse:
@@ -217,6 +264,19 @@ class ScriptCoverageResponse(BaseModel):
             output_duration_ms=coverage.output_duration_ms,
             grouped_sections=coverage.grouped_sections,
             concise_coverage=coverage.concise_coverage,
+            word_count=coverage.word_count,
+            word_limit=coverage.word_limit,
+            over_word_limit=coverage.word_limit is not None
+            and coverage.word_count > coverage.word_limit,
+            word_limit_truncated=coverage.word_limit_truncated,
+            conclusion_present=coverage.conclusion_present,
+            topics_covered=report.counts["full"] + report.counts["concise"],
+            topics_omitted=report.counts["omitted"],
+            topics_omitted_for_word_limit=[
+                topic.title
+                for topic in report.topics
+                if topic.topic_id in set(coverage.word_limit_topic_ids)
+            ],
             min_topic_ms=report.min_topic_ms,
             below_minimum_count=report.below_minimum_count,
             coverage_repairs=[

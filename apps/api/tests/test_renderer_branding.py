@@ -15,10 +15,10 @@ from edutoon.providers.renderer.compositor import SceneCompositor, background, e
 from tests.render_helpers import scene_content
 
 SIZES = {
-    ("horizontal", "high"): (1280, 720),
-    ("vertical", "high"): (720, 1280),
-    ("horizontal", "low"): (640, 360),
-    ("vertical", "low"): (360, 640),
+    ("horizontal", "high"): (1920, 1080),
+    ("vertical", "high"): (1080, 1920),
+    ("horizontal", "low"): (960, 540),
+    ("vertical", "low"): (540, 960),
 }
 DURATION_MS = 6_000
 

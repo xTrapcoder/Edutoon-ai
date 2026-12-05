@@ -244,7 +244,7 @@ export function AssessmentEditor({ module, onClose }: { module: Module; onClose:
                 ) : null}
               </div>
             ))}
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {question.options.length < 6 ? (
                 <Button
                   variant="secondary"

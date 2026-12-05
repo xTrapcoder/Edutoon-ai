@@ -8,6 +8,8 @@ import { KeywordInput } from '@/components/wizard/keyword-input';
 import {
   fileProblem,
   mergeKeywords,
+  needsBulkConfirmation,
+  overlongKeywordEntries,
   pageProblem,
   readPdfPageCount,
   textProblem,
@@ -126,7 +128,7 @@ export function PasteTextForm({ projectId, title }: { projectId: string; title: 
         label="Your text"
         required
         error={showProblem ? problem : null}
-        hint="Every claim in the video is checked against all of this text, and nothing is added from outside it. Finding the topics reads about 40,000 characters, sampled evenly from start to end when the text is longer."
+        hint="Every claim in the video is checked against all of this text, and nothing is added from outside it. The topics are found from all of the text."
       >
         {(control) => (
           <Textarea
@@ -173,9 +175,12 @@ export function AddKeywordsForm({
   const add = useAddKeywords(projectId);
 
   const pending = mergeKeywords(keywords, draft).keywords;
+  // An entry over the word limit stays in the box with its message; it is never dropped or cut.
+  // Likewise a large paste waiting for the person to confirm it.
+  const blocked = overlongKeywordEntries(draft).length > 0 || needsBulkConfirmation(draft);
 
   const submit = () => {
-    if (pending.length === 0) return;
+    if (pending.length === 0 || blocked) return;
     add.mutate(pending, {
       onSuccess: () => {
         setKeywords([]);
@@ -209,7 +214,7 @@ export function AddKeywordsForm({
       <Button
         onClick={submit}
         loading={add.isPending}
-        disabled={disabled || pending.length === 0}
+        disabled={disabled || pending.length === 0 || blocked}
         leadingIcon={<Plus className="size-4" aria-hidden />}
       >
         Add {pending.length > 1 ? `${pending.length} keywords` : 'keyword'}

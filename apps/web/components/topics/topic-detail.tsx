@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   Info,
+  Loader2,
   Pencil,
   RotateCcw,
   ShieldCheck,
@@ -258,18 +259,24 @@ const DECISIONS = [
   {
     status: 'accepted',
     label: 'Accept',
+    saved: 'Topic accepted',
+    already: 'This topic is already accepted',
     icon: Check,
     active: 'border-success-600 bg-success-50 text-success-700',
   },
   {
     status: 'proposed',
     label: 'Needs review',
+    saved: 'Topic marked as needing review',
+    already: 'This topic already needs review',
     icon: RotateCcw,
     active: 'border-brand-500 bg-brand-50 text-brand-700',
   },
   {
     status: 'rejected',
     label: 'Reject',
+    saved: 'Topic rejected',
+    already: 'This topic is already rejected',
     icon: X,
     active: 'border-danger-600 bg-danger-50 text-danger-700',
   },
@@ -286,17 +293,26 @@ export function TopicDetail({
   const [editing, setEditing] = useState(false);
   const update = useUpdateTopic(projectId);
 
-  const decide = (status: Topic['status']) => {
-    if (status === topic.status) return;
-    update.mutate(
-      { topicId: topic.id, patch: { status } },
-      {
-        onError: (error) => {
-          const copy = describeError(error, { action: 'update that topic' });
-          toast.error(copy.title, { description: copy.message });
-        },
-      },
-    );
+  const saving = update.isPending;
+  const savingStatus = saving ? update.variables?.patch.status : undefined;
+
+  // `mutateAsync`, not `mutate` with callbacks: those are dropped when this panel is replaced
+  // (choosing another topic while a decision is saving), which hid both the success and the failure.
+  const decide = async (decision: (typeof DECISIONS)[number]) => {
+    if (saving) return;
+    // A topic you typed as a keyword starts out accepted, so pressing Accept on it changes nothing;
+    // say so rather than seeming to ignore the click.
+    if (decision.status === topic.status) {
+      toast.info(decision.already, { description: topic.title });
+      return;
+    }
+    try {
+      await update.mutateAsync({ topicId: topic.id, patch: { status: decision.status } });
+      toast.success(decision.saved, { description: topic.title });
+    } catch (error) {
+      const copy = describeError(error, { action: 'update that topic' });
+      toast.error(copy.title, { description: copy.message });
+    }
   };
 
   return (
@@ -390,23 +406,35 @@ export function TopicDetail({
           <h3 id="decision-heading" className="text-sm font-semibold text-ink-950">
             Your decision
           </h3>
-          <div role="group" aria-labelledby="decision-heading" className="grid grid-cols-3 gap-2">
+          <div
+            role="group"
+            aria-labelledby="decision-heading"
+            aria-busy={saving}
+            className="grid grid-cols-3 gap-2"
+          >
             {DECISIONS.map((decision) => {
               const active = topic.status === decision.status;
+              const pending = savingStatus === decision.status;
               return (
                 <button
                   key={decision.status}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => decide(decision.status)}
+                  disabled={saving}
+                  onClick={() => void decide(decision)}
                   className={cn(
                     'flex h-10 items-center justify-center gap-1.5 rounded-md border text-sm font-semibold transition-colors',
+                    'disabled:cursor-not-allowed disabled:opacity-60',
                     active
                       ? decision.active
                       : 'border-line-strong bg-surface text-ink-600 hover:border-ink-300 hover:text-ink-950',
                   )}
                 >
-                  <decision.icon className="size-4" aria-hidden />
+                  {pending ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <decision.icon className="size-4" aria-hidden />
+                  )}
                   {decision.label}
                 </button>
               );

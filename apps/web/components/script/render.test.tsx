@@ -347,7 +347,7 @@ describe('Video (Phase 10)', () => {
     expect(video).toHaveAttribute('controls');
     const download = screen.getByRole('link', { name: /download mp4/i });
     expect(download).toHaveAttribute('download', 'video-horizontal-low.mp4');
-    expect(screen.getByText(/960 × 540/)).toBeInTheDocument();
+    expect(screen.getByText(/640 × 360/)).toBeInTheDocument();
   });
 
   it('opens on the Final video when one has been made, so a finished video is not shown as missing after a reload', async () => {
@@ -413,6 +413,36 @@ describe('Video (Phase 10)', () => {
 
     await waitFor(() => expect(screen.getByRole('radio', { name: /preview/i })).toBeChecked());
     expect(screen.getByRole('radio', { name: /final/i })).not.toBeChecked();
+  });
+
+  it('still plays a video already made when narration is out of date and a new render is blocked', async () => {
+    // Narration recorded before a voice change blocks a NEW render; it must not hide the old video.
+    server.use(
+      http.get(`${base}/scripts/:id/render/video`, () =>
+        HttpResponse.arrayBuffer(new Uint8Array([1, 2, 3]).buffer, {
+          headers: { 'content-type': 'video/mp4' },
+        }),
+      ),
+    );
+    const blockedWithVideo = renderStatus({
+      blockers: ['The narration for 47 sections is out of date. Narrate the script again.'],
+      scenes: [],
+      needs_render_count: 0,
+      estimate: null,
+      is_complete: false,
+      output_is_current: false,
+      output: renderOutput({ is_current: false }),
+    });
+    serve(blockedWithVideo);
+    serveByQuality({ low: blockedWithVideo });
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByText('Not ready to render yet')).toBeInTheDocument();
+    expect(
+      await screen.findByLabelText('Previous version', { selector: 'video' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Render preview' })).toBeDisabled();
   });
 
   it('marks an out-of-date video as such, offers the previous one, and updates only what changed', async () => {

@@ -32,8 +32,10 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Final
 from uuid import UUID
 
+from edutoon.domain.script_words import count_words
 from edutoon.domain.topic import (
     MODE_KEYWORDS,
     MODE_PDF,
@@ -42,6 +44,7 @@ from edutoon.domain.topic import (
     ORIGIN_SUGGESTED,
     ORIGIN_USER,
     STATUS_ACCEPTED,
+    STATUS_PROPOSED,
     InputMode,
     PassageSelection,
     SourcePassage,
@@ -76,7 +79,14 @@ class NoTopicInputError(TopicError):
 
 
 class InvalidKeywordError(TopicError):
-    """A keyword the user supplied breaks a rule (blank, too long, too many)."""
+    """A keyword the user supplied breaks a rule (blank, too long, too many).
+
+    ``entries`` names the offending keywords when the rule is about their shape
+    (:data:`MAX_KEYWORD_WORDS`), so the client can show the person which to correct."""
+
+    def __init__(self, message: str, *, entries: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.entries = tuple(entries)
 
 
 class InvalidTopicError(TopicError):
@@ -168,6 +178,31 @@ def _truncate(text: str, max_chars: int) -> str:
 # --- user keywords ---------------------------------------------------------------------
 
 
+MAX_KEYWORD_WORDS: Final = 6
+"""The most words one keyword may have (owner, 2026-11-06): a keyword is a word or a short phrase
+("Systematic investment plan"), never a sentence or a pasted passage. Counted by
+``domain.script_words.count_words`` - the way the web app counts - and applied to each entry on its
+own, never to the whole input. An entry over it is refused, never shortened."""
+
+KEYWORD_PHRASE_MESSAGE: Final = (
+    "EduToon Keywords Only accepts keywords and short phrases, not paragraphs or article passages. "
+    "If you want to create a lesson from existing content, upload your PDF instead."
+)
+"""What a person is told when an entry is over :data:`MAX_KEYWORD_WORDS` words. The web app shows
+the same sentence (``KEYWORD_PHRASE_MESSAGE`` in ``wizard-model.ts``)."""
+
+KEYWORD_TOO_WORDY_REASON: Final = "keyword_too_many_words"
+"""``error.details.reason`` of a refusal for entries over :data:`MAX_KEYWORD_WORDS` words."""
+
+MAX_ENTRIES_NAMED: Final = 5
+"""How many refused entries are quoted in the message; all of them are in ``details.entries``."""
+
+
+def keyword_entries_over_word_limit(raw: Sequence[str]) -> list[str]:
+    """The entries of ``raw`` with more than :data:`MAX_KEYWORD_WORDS` words, as given."""
+    return [item for item in raw if count_words(normalise_term(item)) > MAX_KEYWORD_WORDS]
+
+
 def normalise_user_keywords(raw: Sequence[str], *, max_keywords: int, max_length: int) -> list[str]:
     """Clean the keywords a user typed, strictly.
 
@@ -179,6 +214,21 @@ def normalise_user_keywords(raw: Sequence[str], *, max_keywords: int, max_length
     """
     if max_keywords < 1 or max_length < 1:
         raise ValueError("max_keywords and max_length must be at least 1.")
+
+    # Shape first, over every entry, so one message names all the entries to correct - and an
+    # article passage is told what to do instead of merely that it is too long.
+    too_wordy = keyword_entries_over_word_limit(raw)
+    if too_wordy:
+        shown = "; ".join(
+            f"{_truncate(normalise_term(item), 60)!r} ({count_words(normalise_term(item))} words)"
+            for item in too_wordy[:MAX_ENTRIES_NAMED]
+        )
+        more = len(too_wordy) - MAX_ENTRIES_NAMED
+        raise InvalidKeywordError(
+            f"{KEYWORD_PHRASE_MESSAGE} A keyword may have at most {MAX_KEYWORD_WORDS} words; "
+            f"{len(too_wordy)} did not: {shown}" + (f" and {more} more." if more > 0 else "."),
+            entries=[normalise_term(item) for item in too_wordy],
+        )
 
     seen: set[str] = set()
     cleaned: list[str] = []
@@ -883,3 +933,22 @@ def accepted_topics[T: TopicLike](topics: Sequence[T]) -> list[T]:
             accepted_ids.add(topic.id)
             result.append(topic)
     return result
+
+
+def topics_needing_review[T: TopicLike](topics: Sequence[T]) -> list[T]:
+    """The topics nobody has decided on yet (``proposed``), in reading order.
+
+    A keywords-only project may not move on to claims or a script while any remain: its topics
+    are the whole lesson, so each one is the owner's explicit choice. ``accepted`` and
+    ``rejected`` are both decisions; only ``proposed`` ("Needs review") is not.
+    """
+    return [topic for topic in reading_order(topics) if topic.status == STATUS_PROPOSED]
+
+
+def review_required_message(count: int) -> str:
+    """What a keywords-only owner is told while ``count`` topics still need a decision."""
+    noun = "topic still needs" if count == 1 else "topics still need"
+    return (
+        f"{count} {noun} your review. Accept or reject each topic first - only accepted topics "
+        "are used - then continue."
+    )

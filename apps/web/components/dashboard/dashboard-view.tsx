@@ -1,6 +1,6 @@
 'use client';
 
-import { useUser } from '@clerk/nextjs';
+import { useIdentity } from '@/components/auth/identity';
 import { ArrowRight, FilePlus2, FolderPlus, ListChecks, PenLine, ShieldCheck } from 'lucide-react';
 import Link from 'next/link';
 import { ProjectRow, ProjectRowSkeleton } from '@/components/projects/project-row';
@@ -35,13 +35,12 @@ const HOW_IT_WORKS = [
 ] as const;
 
 export function DashboardView() {
-  const { user } = useUser();
+  const { firstName } = useIdentity();
   const greeting = useGreeting();
   const list = useProjectList();
 
   const projects = list.data?.pages.flatMap((page) => page.items) ?? [];
   const recent = projects.slice(0, 5);
-  const firstName = user?.firstName;
 
   return (
     <div className="space-y-8">

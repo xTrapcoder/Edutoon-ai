@@ -12,6 +12,7 @@ from edutoon.core.errors import ConflictError, NotFoundError, UnprocessableError
 from edutoon.core.pagination import Page
 from edutoon.domain import pasted_text, pdf_pages
 from edutoon.domain.deck import has_content, slide_text, slide_to_json
+from edutoon.domain.general_knowledge import SOURCE_TYPE as SOURCE_TYPE_TOPIC
 from edutoon.domain.source_storage import source_storage_key
 from edutoon.providers import ocr, pdf, pptx
 from edutoon.providers.storage import Storage
@@ -26,6 +27,7 @@ PDF_CONTENT_TYPE = "application/pdf"
 PPTX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 TEXT_CONTENT_TYPE = "text/plain; charset=utf-8"
 TEXT_SOURCE_TYPE = "text"
+KEYWORDS_ONLY_SOURCE_TYPE = SOURCE_TYPE_TOPIC
 
 
 def detect_kind(content: bytes) -> str | None:
@@ -36,6 +38,23 @@ def detect_kind(content: bytes) -> str | None:
     if pptx.looks_like_pptx(content):
         return "pptx"
     return None
+
+
+def ensure_accepts_file_upload(project_source_type: str) -> None:
+    """Refuse a PDF or deck upload onto a Keywords Only project (``source_type = "topic"``).
+
+    Such a project is built from keywords alone and has no document: a file is never attached to
+    it, and it is never silently converted to a PDF project (its ``source_type`` is not changed).
+    A 409, like pasted text sent to a project of another mode
+    (:func:`upload_pasted_text`), with ``details.reason = "keywords_only_project"``. Called before
+    anything is read, stored or spent, so the refusal leaves the project exactly as it was.
+    """
+    if project_source_type == KEYWORDS_ONLY_SOURCE_TYPE:
+        raise ConflictError(
+            "This project is made from keywords alone, so it does not take a file. "
+            "Create a PDF project to upload a document.",
+            details={"reason": "keywords_only_project", "source_type": project_source_type},
+        )
 
 
 def ensure_within_page_limit(content: bytes, *, max_pages: int) -> None:
@@ -70,6 +89,7 @@ async def upload_source(
     bucket: str,
     max_pages: int,
     max_slides: int = 100,
+    project_source_type: str | None = None,
 ) -> UploadedSourceRecord:
     """Store ``content``, record it against ``project_id``, and parse it
     into ``source_chunks`` inline, one chunk per non-blank page. Parsing
@@ -100,6 +120,10 @@ async def upload_source(
     a deck lesson is written from the slides themselves and needs no embedding provider. The PDF
     path below is unchanged.
     """
+    if project_source_type is not None:
+        # Defence in depth: the router checks first, so no caller can attach a file to a
+        # Keywords Only project by reaching this function directly.
+        ensure_accepts_file_upload(project_source_type)
     is_deck = content_type == PPTX_CONTENT_TYPE
     if not is_deck:
         # Refuse before anything is stored: an upload that cannot be indexed is not accepted.

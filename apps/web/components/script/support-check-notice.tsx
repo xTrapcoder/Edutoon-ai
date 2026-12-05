@@ -16,7 +16,17 @@ import { formatClock } from '@/lib/generation-settings';
  *   check took each sentence out, and lists every one, instead of claiming the script is proven.
  */
 
-export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
+export function SupportCheckNotice({
+  checks,
+  longestMs,
+  wordLimit = null,
+}: {
+  checks: ScriptChecks;
+  /** The longest video the API will make (`useDurationRange().maxMs`): never a number kept here. */
+  longestMs: number;
+  /** The script's word limit as the API states it: null for a PDF project (no limit). */
+  wordLimit?: number | null;
+}) {
   const {
     generalKnowledge,
     support,
@@ -27,6 +37,9 @@ export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
     targetFit,
     topicSelection,
   } = checks;
+  // A script written for a PDF project before the limit was made Keywords-only may still carry
+  // "word limited" in its job record; with no limit now, that history is not shown as a reason.
+  const wordLimited = wordLimit !== null && topicSelection?.wordLimited === true;
   const removed = support?.removed ?? [];
   // A sentence read out as the verified statement it paraphrased is not lost; only the rest are.
   const restated = removed.filter((entry) => entry.restated);
@@ -80,14 +93,18 @@ export function SupportCheckNotice({ checks }: { checks: ScriptChecks }) {
         >
           {topicSelection.omitted.length > 0 ? (
             <>
-              So that every topic in it gets a real explanation within your target length,{' '}
+              {wordLimited
+                ? 'So that every topic in it gets a real explanation within the word limit, '
+                : 'So that every topic in it gets a real explanation within your target length, '}
               {topicSelection.omitted.length === 1
                 ? 'one topic was'
                 : `${topicSelection.omitted.length} topics were`}{' '}
               left out: {topicSelection.omitted.join(', ')}.{' '}
-              {topicSelection.neededForAllMs <= 600_000
-                ? `To explain all of them, choose a target of at least ${formatClock(topicSelection.neededForAllMs)}.`
-                : 'Even the longest video (10:00) cannot explain all of them; reject the topics you need least, or split the material into more than one project.'}
+              {wordLimited
+                ? 'A longer target cannot help; they stay in your topic list. Reject the topics you need least, or split the material into more than one project.'
+                : topicSelection.neededForAllMs <= longestMs
+                  ? `To explain all of them, choose a target of at least ${formatClock(topicSelection.neededForAllMs)}.`
+                  : `Even the longest video (${formatClock(longestMs)}) cannot explain all of them; reject the topics you need least, or split the material into more than one project.`}
             </>
           ) : null}
           {topicSelection.noEvidence.length > 0 ? (

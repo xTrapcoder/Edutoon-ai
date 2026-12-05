@@ -10,11 +10,15 @@ third-party terms. What it does, deliberately little:
 - it **points** toward the content while a scene's content comes in (:data:`POINT_FROM_MS` to
   :data:`POINT_UNTIL_MS` of each scene), then rests - the one gesture that helps a viewer look at
   what is new;
-- it **blinks** now and then, so it does not look frozen.
+- it **blinks** now and then, so it does not look frozen;
+- its **mouth moves with the narration**: closed in pauses, opening further the louder the voice
+  (``domain.mouth_track`` - one of four shapes per 40 ms, from the segment's own audio).
 
-It is not lip-synced (frames are drawn without the narration) and it does not act out content; those
-are the documented limits. Every pose is a pure function of the scene-local time, so a chunk's
-frames depend only on its fingerprint inputs (``domain.render.PRESENTER_DRAWING``).
+The mouth is *speech-timed*, **not phoneme lip-sync**: it does not form the sounds being said, and
+nothing in the product calls it lip-sync. The figure does not act out content either; those are the
+documented limits. Every pose is a pure function of the scene-local time and the chunk's mouth
+shapes, so a chunk's frames depend only on its fingerprint inputs
+(``domain.render.PRESENTER_DRAWING`` and the narration's own content hash).
 """
 
 from __future__ import annotations
@@ -49,7 +53,14 @@ SHIRT = (250, 250, 248, 255)
 ACCENT = (*branding.BRAND_RED, 255)
 INK = (34, 28, 26, 255)
 
-_cache: dict[tuple[int, Pose, bool], Image.Image] = {}
+MOUTH_INSIDE = (96, 30, 36, 255)
+TONGUE = (196, 82, 88, 255)
+# The open mouth's (half width, half height) for shapes 1 to 3, as shares of the figure's width and
+# height; shape 0 is the closed smile.
+_MOUTH_OPEN: Final = {1: (0.028, 0.009), 2: (0.036, 0.018), 3: (0.042, 0.027)}
+_MOUTH_CENTRE: Final = (0.53, 0.252)
+
+_cache: dict[tuple[int, Pose, bool, int | None], Image.Image] = {}
 
 
 def figure_size(frame_width: int, frame_height: int) -> tuple[int, int]:
@@ -80,9 +91,12 @@ def pose_at(t_ms: float) -> tuple[Pose, bool]:
     return pose, blink
 
 
-def figure(height: int, pose: Pose, blink: bool) -> Image.Image:
-    """The figure, ``height`` pixels tall, as an RGBA image on transparency (cached)."""
-    key = (height, pose, blink)
+def figure(height: int, pose: Pose, blink: bool, mouth: int | None = None) -> Image.Image:
+    """The figure, ``height`` pixels tall, as an RGBA image on transparency (cached).
+
+    ``mouth`` is the narration-timed shape (``domain.mouth_track``): ``0`` closed, ``1`` to ``3``
+    open further; ``None`` is a figure with no narration to follow (the closed smile)."""
+    key = (height, pose, blink, mouth)
     cached = _cache.get(key)
     if cached is not None:
         return cached
@@ -125,9 +139,23 @@ def figure(height: int, pose: Pose, blink: bool) -> Image.Image:
             )
         else:
             draw.ellipse(box(eye_x - 0.022, 0.18, eye_x + 0.018, 0.21), fill=INK)
-    draw.arc(
-        box(0.47, 0.22, 0.59, 0.28), start=20, end=160, fill=INK, width=max(1, round(0.012 * w))
-    )
+    if mouth in _MOUTH_OPEN:
+        half_w, half_h = _MOUTH_OPEN[mouth]
+        cx, cy = _MOUTH_CENTRE
+        draw.ellipse(box(cx - half_w, cy - half_h, cx + half_w, cy + half_h), fill=MOUTH_INSIDE)
+        if mouth >= 2:
+            draw.ellipse(
+                box(cx - half_w * 0.55, cy + half_h * 0.05, cx + half_w * 0.55, cy + half_h),
+                fill=TONGUE,
+            )
+    else:
+        draw.arc(
+            box(0.47, 0.22, 0.59, 0.28),
+            start=20,
+            end=160,
+            fill=INK,
+            width=max(1, round(0.012 * w)),
+        )
     # Arms: the far arm rests; the near arm rests or points up and to the left, at the content.
     limb([(0.80, 0.42), (0.84, 0.66), (0.80, 0.82)], 0.10, JACKET_DEEP)
     draw.ellipse(box(0.75, 0.78, 0.85, 0.86), fill=SKIN)

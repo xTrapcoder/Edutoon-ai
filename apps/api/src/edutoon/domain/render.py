@@ -91,8 +91,12 @@ from edutoon.domain.visual import visual_drawing_id
 FPS: Final = 30
 """The production frame rate: a constant 30 fps. Every frame position in this module is derived
 from it through :func:`frame_at`, never from a second copy of the number. The product's output
-specification is at most 720p at 30 fps: the lessons are mostly still text and simple diagrams, so a
-higher rate buys nothing visible and costs encoding time, memory and file size. (It was 60 between
+specification is 1280x720 at 30 fps (the owner's decision of 2026-11-14: 1080p is not a
+requirement; it was 1920x1080 from 2026-11-12 to 2026-11-14): the lessons are mostly still text
+and simple diagrams, so a higher rate buys nothing visible and costs encoding time, memory and
+file size, and measured on one real storyboard 720p renders 1.9 times faster, in a quarter less
+space and a third less memory than 1080p, with the same narration and no visible compression
+loss (``docs/master-checklist.md``, "Final profile evaluation"). (It was 60 between
 the pre-API readiness pass and the deck work, and 30 before that.) Changing it is not just the
 constant - the H.264 level each profile signals has to be valid for the frame size *at this rate*
 (:func:`profile_level_problem`, held by a test and re-checked on every render plan and on every
@@ -100,17 +104,29 @@ finished video by :func:`check_output`), and a keyframe interval is stated in se
 (:data:`GOP_SECONDS`), not in frames. Phase 9 stores no frame rate; only the render configuration
 does."""
 
-RENDERER_VERSION: Final = "pillow-ffmpeg/6+zuari-ed47c275"
+RENDERER_VERSION: Final = "pillow-ffmpeg/8+zuari-ed47c275"
 
-PRESENTER_DRAWING: Final = "presenter/1"
+PRESENTER_DRAWING: Final = "presenter/2"
 """The version of the presenter figure's drawing (``providers.renderer.presenter``) - part of a
 chunk's fingerprint only when the presenter is on, so turning it on, or changing how it is drawn,
-re-renders exactly the scenes that show it."""
+re-renders exactly the scenes that show it. 2: the mouth moves with the narration
+(``domain.mouth_track``; speech-timed, not phoneme lip-sync)."""
 """Identifies the drawing code *and* the assembly recipe. Bump it whenever a change would
 alter the pixels or the bitstream of an existing scene - every chunk fingerprint includes it,
 so artifacts from an older renderer are never treated as current.
 
-History: ``/6+zuari-ed47c275`` (2026-10-27) - every frame carries the company branding
+History: ``/8+zuari-ed47c275`` (2026-11-14) - the output size is 1280x720 / 720x1280 (``high``) and
+640x360 / 360x640 (``low``), the ``high`` H.264 level is 3.1 and ``low`` is 3.0 (the owner's
+decision that 1080p is not required); nothing else changed, the narration and its limiter
+included, and every chunk and every video is re-rendered once. 1080p is no longer produced; stored
+videos made at 1080p stay as they are and are not regenerated.
+``/7+zuari-ed47c275`` (2026-11-12) - the output size is 1920x1080 / 1080x1920 (``high``)
+and 960x540 / 540x960 (``low``), the ``high`` H.264 level is 4.0 and ``low`` is 3.1, and the
+finished narration is peak-limited to -1.5 dBFS (:data:`AUDIO_PEAK_CEILING_DBFS`): Piper's own
+output peaks at exactly 0 dBFS and the AAC encode overshoots it. The layout code has always been
+written in 1080-line units, so the larger size is drawn natively, not scaled up. Every chunk and
+every video is re-rendered once.
+``/6+zuari-ed47c275`` (2026-10-27) - every frame carries the company branding
 (``providers.renderer.branding``): the ZUARI FINSERV logo at the top right and the curved blue /
 red / lime footer, with each scene laid out in a box clear of both. The suffix is the start of the
 logo file's SHA-256, so replacing the logo invalidates every chunk too (a test holds the two equal).
@@ -197,10 +213,10 @@ X264_PARAMS: Final = "scenecut=0:threads=4:rc-lookahead=10"
 # the macroblock (16x16) rate, the frame size and the decoded-picture buffer; a decoder is entitled
 # to refuse a stream that signals a level below what its pictures actually need. At 30 fps:
 #   * ``high``: 1280x720 (and 720x1280) is 80 x 45 = 3600 macroblocks a frame, 108 000 a second.
-#     Level 3.0 allows 40 500 a second; level 3.1 allows 108 000 and a frame of 3600, exactly
-#     enough, so 3.1 is the lowest valid level.
-#   * ``low``: 640x360 is 40 x 23 = 920 macroblocks a frame, 27 600 a second. Level 2.2 allows
-#     20 250; level 3.0 allows 40 500, the lowest valid level.
+#     Level 3.0 allows 40 500 a second and a frame of 1620; level 3.1 allows 108 000 and a frame
+#     of 3600, so 3.1 is the lowest valid level (exactly at both limits).
+#   * ``low``: 640x360 is 40 x 23 = 920 macroblocks a frame, 27 600 a second. Level 3.0 allows
+#     40 500 and a frame of 1620, the lowest valid level.
 # :func:`profile_level_problem` recomputes this from the frame size and rate, so the table above is
 # checked by a test rather than trusted, and :func:`check_output` checks the level a finished file
 # really signals.
@@ -242,11 +258,21 @@ PROFILES: Final[Mapping[str, EncodingProfile]] = {
     ),
 }
 
-# The full-quality frame size - 720p, the product's ceiling; ``low`` scales it by ``scale_percent``.
+# The full-quality frame size - 720p, the product's ceiling (the owner's decision of 2026-11-14);
+# ``low`` scales it by ``scale_percent``.
 _FULL_SIZE: Final[Mapping[str, tuple[int, int]]] = {
     "horizontal": (1280, 720),
     "vertical": (720, 1280),
 }
+
+AUDIO_PEAK_CEILING_DBFS: Final = -1.5
+"""The loudest the finished narration may be, in dBFS. The narration voice (Piper) writes its
+speech normalised to exactly 0 dBFS, and encoding that to AAC overshoots full scale, so decoded
+audio clips on a 16-bit player (measured on the project's own MP4s, 2026-11-12: true peaks of
+-0.1 to +0.7 dBFS). The AAC encoder can overshoot its input by about a decibel, so the ceiling
+leaves that much room. A limiter at this ceiling removes the overshoot without changing ordinary
+speech or the length of the audio (measured on real Piper narration: true peak +0.1 -> -1.2 dBTP,
+integrated loudness -15.3 -> -15.5 LUFS, an identical duration)."""
 
 # Tolerance the finished video's stream durations must meet against the measured narration
 # (module docstring, "Timing"): one frame of video quantisation plus the AAC encoder's own
@@ -261,6 +287,16 @@ DURATION_TOLERANCE_MS: Final = 120
 # 9.7 minute lesson measured 39 KB/s at ``high`` and (2.4 minutes) 15 KB/s at ``low`` - smaller,
 # since a static frame is nearly free - so the figures below were left as they were: rounded up by
 # half again, since busier content (real photographs, once illustrations exist) will need more.
+#
+# 2026-11-12, at 1920x1080 / 960x540 (a 60 s mixed-template benchmark through the real renderer):
+# the same content measured 1.35 times the bytes it took at 1280x720 (high) and 1.20 times at the
+# old 640x360 (low), so the 720p figures of 53 and 18 KB/s become about 72 and 22 KB/s; the
+# estimates keep the same half-again margin on top of that.
+#
+# 2026-11-14, back at 1280x720 / 640x360 (the owner dropped 1080p): the figures are the earlier
+# 80 000 and 27 000. Measured today on the real 149.5 s Mode A storyboard: 5.14 MB at ``high``
+# (34 KB/s) and 2.05 MB at ``low`` (14 KB/s), so the estimates are about 2.3 and 2 times the
+# measurement, the same margin as before.
 ESTIMATED_VIDEO_BYTES_PER_SECOND: Final[Mapping[str, int]] = {"low": 27_000, "high": 80_000}
 
 
@@ -447,6 +483,18 @@ def topic_badges(topic_ids_in_order: Sequence[Any], titles: Mapping[Any, str]) -
 
 
 @dataclass(frozen=True, slots=True)
+class SpeechSource:
+    """One segment's narration as the presenter's mouth hears it for one chunk. ``offset_ms`` is the
+    segment's start on the timeline minus the chunk's start (negative when the segment began before
+    the chunk). The mouth follows the segment's audio, whose identity is ``audio_content_hash``."""
+
+    segment_id: str
+    audio_content_hash: str
+    offset_ms: int
+    duration_ms: int
+
+
+@dataclass(frozen=True, slots=True)
 class PlannedChunk:
     """One scene's render chunk.
 
@@ -480,6 +528,9 @@ class PlannedChunk:
     badge: str | None = None
     # The presenter drawn beside the content (:data:`PRESENTER_DRAWING`), or ``None``.
     presenter: str | None = None
+    # With the presenter on: the narration the mouth is timed to - every segment whose audio
+    # overlaps this scene. Empty without the presenter.
+    speech: tuple[SpeechSource, ...] = ()
 
     @property
     def frame_count(self) -> int:
@@ -541,6 +592,7 @@ def chunk_fingerprint(
     exit_fade_ms: int = DEFAULT_FADE_OUT_MS,
     badge: str | None = None,
     presenter: str | None = None,
+    speech: Sequence[SpeechSource] = (),
 ) -> str:
     """The fingerprint of one chunk: a hash of exactly the inputs that decide its bytes.
 
@@ -575,6 +627,11 @@ def chunk_fingerprint(
         # The presenter (opt-in) changes every frame's layout; a video without one keeps the very
         # fingerprints it always had.
         inputs["presenter"] = presenter
+        if speech:
+            # The mouth follows the narration: what it is timed to is the audio's own fingerprint
+            # and where that audio sits against this chunk's start - never an absolute position, so
+            # a chunk that merely moves keeps its fingerprint.
+            inputs["speech"] = [[x.audio_content_hash, x.offset_ms, x.duration_ms] for x in speech]
     # An illustrated scene (which may carry a procedural visual, itself part of ``content``) also
     # depends on the drawing code that draws it - the versions of exactly those parts, so a change
     # to one form's layout re-renders only that form's scenes. Text-only templates have none, and
@@ -651,6 +708,28 @@ def _validate_segment(segment: SegmentInput) -> None:
         )
 
 
+def _speech_sources(
+    ordered: Sequence[SegmentInput],
+    segment_starts: Sequence[int],
+    start_ms: int,
+    end_ms: int,
+) -> tuple[SpeechSource, ...]:
+    """The segments whose narration overlaps ``[start_ms, end_ms)``, with where each starts against
+    the chunk."""
+    return tuple(
+        SpeechSource(
+            segment_id=segment.segment_id,
+            audio_content_hash=segment.audio_content_hash,
+            offset_ms=segment_start - start_ms,
+            duration_ms=segment.audio_duration_ms,
+        )
+        for segment, segment_start in zip(ordered, segment_starts, strict=True)
+        if segment.audio_duration_ms > 0
+        and segment_start < end_ms
+        and segment_start + segment.audio_duration_ms > start_ms
+    )
+
+
 def build_render_plan(
     segments: Sequence[SegmentInput],
     *,
@@ -710,6 +789,7 @@ def build_render_plan(
         )
     pieces[0][2] += leading_ms
 
+    segment_starts = segment_absolute_starts([segment.audio_duration_ms for segment in ordered])
     chunks: list[PlannedChunk] = []
     cursor = 0
     topics = [piece[0].topic_key for piece in pieces]
@@ -721,6 +801,7 @@ def build_render_plan(
         enter_fade_ms = fade_in_ms if opens_topic else 0
         exit_fade_ms = fade_out_ms if closes_topic else 0
         start_ms, end_ms = cursor, cursor + duration_ms
+        speech = _speech_sources(ordered, segment_starts, start_ms, end_ms) if presenter_id else ()
         chunks.append(
             PlannedChunk(
                 position=position,
@@ -747,18 +828,19 @@ def build_render_plan(
                     exit_fade_ms=exit_fade_ms,
                     badge=segment.topic_label,
                     presenter=presenter_id,
+                    speech=speech,
                 ),
                 enter_fade_ms=enter_fade_ms,
                 exit_fade_ms=exit_fade_ms,
                 badge=segment.topic_label,
                 presenter=presenter_id,
+                speech=speech,
             )
         )
         cursor = end_ms
 
     # Narration is placed with the storyboard's own prefix sum (the read model shows the very same
     # numbers): one rule, so the timeline a reviewer sees is the timeline that renders.
-    segment_starts = segment_absolute_starts([segment.audio_duration_ms for segment in ordered])
     narration: list[PlannedNarration] = [
         PlannedNarration(
             segment_id=segment.segment_id,

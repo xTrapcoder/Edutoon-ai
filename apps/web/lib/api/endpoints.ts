@@ -1,6 +1,7 @@
 import type {
   ClaimVerification,
   Job,
+  Limits,
   KeywordCoverage,
   Orientation,
   Project,
@@ -19,6 +20,7 @@ import type {
   StoryboardStatus,
   SynthesisStatus,
   Topic,
+  TopicDecisionsRequest,
   TopicUpdateRequest,
 } from '@edutoon/contracts';
 import { requireApiToken } from '@/lib/auth/token';
@@ -47,6 +49,11 @@ export async function listProjects(options: { cursor?: string | null; limit?: nu
     }),
   );
   return { items: data.items, nextCursor: data.next_cursor } satisfies Page<Project>;
+}
+
+/** The limits the server enforces (today: how short and how long a target duration may be). */
+export function getLimits(): Promise<Limits> {
+  return unwrap(getApiClient().GET('/v1/limits', { signal: timeoutSignal() }));
 }
 
 export function getProject(projectId: string): Promise<Project> {
@@ -198,6 +205,22 @@ export function startTopicExtraction(
       signal: timeoutSignal(),
     }),
   );
+}
+
+/** One review decision for several topics at once; resolves to the topics as stored. */
+export async function decideTopics(
+  projectId: string,
+  body: TopicDecisionsRequest,
+  key: string,
+): Promise<Topic[]> {
+  const data = await unwrap(
+    getApiClient().POST('/v1/projects/{project_id}/topics/decisions', {
+      params: { path: { project_id: projectId }, header: idempotent(key) },
+      body,
+      signal: timeoutSignal(),
+    }),
+  );
+  return data.items;
 }
 
 export function updateTopic(

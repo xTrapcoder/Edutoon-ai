@@ -8,7 +8,8 @@ narration itself spells out and states it as a :mod:`edutoon.domain.visual` spec
   and the like -> ``process_flow``, or ``cycle`` when the narration speaks of a cycle or a loop;
 - **an enumeration** - "X includes A, B and C", "X consists of ...", "types of X: A and B" ->
   ``labelled_components`` (a hub or, for layers and tiers, a stack), or ``hierarchy`` for "types",
-  "kinds" and "categories".
+  "kinds" and "categories". Also the division form: "X is divided into three parts: A, B and C",
+  "X divides Y into two types: A and B" and "two main actors are identified: A and B".
 
 Nothing is invented. Every word of a derived visual is cut from a sentence of the narration, so it
 passes the same provenance check as any scene (:func:`edutoon.domain.storyboard_provenance.
@@ -74,6 +75,10 @@ _FINITE_VERB: Final = re.compile(
     r"\b(?:is|are|was|were|be|been|can|could|will|would|shall|should|must|may|might|does|do|did|"
     r"has|have|had)\b",
     re.IGNORECASE,
+)
+# An item that holds one of these is a clause ("gather what the customer needs"), not a name.
+_CLAUSE_WORD: Final = re.compile(
+    r"\b(?:what|which|who|whom|whose|how|when|where|why|whether)\b", re.IGNORECASE
 )
 _TREE_LEAD: Final = re.compile(r"\b(?:types?|kinds?|categories|category|classes|forms)\b", re.I)
 _LAYER_LEAD: Final = re.compile(r"\b(?:layers?|tiers?|levels?)\b", re.IGNORECASE)
@@ -257,10 +262,46 @@ _RECAP_LEAD: Final = re.compile(
 )
 
 
+_COUNT: Final = (
+    r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|several|a few|a couple of|the following)"
+)
+_DIVISION_VERB: Final = (
+    r"(?:divided|split|grouped|classified|categori[sz]ed|organi[sz]ed|sorted|separated|"
+    r"broken down|broken up)"
+)
+_KIND_NOUN: Final = (
+    r"(?:types?|kinds?|categories|category|classes|forms|parts|components|elements|stages|"
+    r"phases|levels|layers|tiers|groups|sections|steps|ways|areas|branches|principles)"
+)
+# "<subject> is / can be (broadly) divided into three main parts"
+_DIVIDED_INTO: Final = re.compile(
+    r"^(?P<subject>.+?)\s+(?:(?:is|are|can be|may be|could be|be|gets?)\s+(?:\w+ly\s+)?)?"
+    rf"{_DIVISION_VERB}\s+into\s+(?:{_COUNT}\s+)?(?:[\w-]+\s+){{0,2}}?{_KIND_NOUN}$",
+    re.IGNORECASE,
+)
+# "<who> divides <subject> into three main parts"
+_DIVIDES: Final = re.compile(
+    r"^(?:.+?\s+)?(?:divides|splits|groups|separates|classifies|categori[sz]es|organi[sz]es)\s+"
+    rf"(?P<subject>.+?)\s+into\s+(?:{_COUNT}\s+)?(?:[\w-]+\s+){{0,2}}?{_KIND_NOUN}$",
+    re.IGNORECASE,
+)
+# "(In the X,) two main actors are identified" - the noun after the count names the list
+_N_ARE_NAMED: Final = re.compile(
+    rf"^(?:[^,]{{0,60}},\s*)?{_COUNT}\s+(?P<subject>(?:[\w-]+\s+){{0,2}}[\w-]+)\s+"
+    r"(?:are|is)\s+(?:identified|listed|named|involved|included|defined|described|needed|"
+    r"required|available|used)$",
+    re.IGNORECASE,
+)
+
+
 def _colon_lead(lead: str) -> tuple[str, str]:
     """``(subject, kind)`` of a sentence that lists after a colon: what is listed about, and the
     words that say what kind of list it is ("types", "layers")."""
     kind = lead
+    for division in (_DIVIDED_INTO, _DIVIDES, _N_ARE_NAMED):
+        matched = division.match(lead.strip())
+        if matched is not None:
+            return matched.group("subject"), kind
     recap = _RECAP_LEAD.sub("", lead.strip())
     if recap != lead.strip():
         return recap, kind
@@ -299,7 +340,7 @@ def _derive_enumeration(sentences: Sequence[str]) -> DerivedVisual | None:
             _TREE_LEAD.search(kind) or _LAYER_LEAD.search(kind)
         ):
             continue
-        if any(_FINITE_VERB.search(item) for item in items):
+        if any(_FINITE_VERB.search(item) or _CLAUSE_WORD.search(item) for item in items):
             continue
         if not MIN_ENUMERATION_ITEMS <= len(items) <= vis.COMPONENTS_MAX_PARTS:
             continue

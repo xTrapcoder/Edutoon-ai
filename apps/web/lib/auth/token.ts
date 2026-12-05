@@ -1,5 +1,7 @@
 import { getToken } from '@clerk/nextjs';
 import { ApiError } from '@/lib/api/errors';
+import { getAnonymousToken } from './anonymous-session';
+import { isAnonymousMode } from './mode';
 
 /**
  * The signed-in user's session token, sent to the API as `Authorization: Bearer <token>`.
@@ -41,6 +43,8 @@ async function askClerk(): Promise<string | null> {
  *   is sent.
  */
 export async function requireApiToken(): Promise<string> {
+  // While sign-in is switched off (`./mode`) the credential is the visitor's own session.
+  if (isAnonymousMode) return getAnonymousToken();
   let token: string | null;
   try {
     token = await askClerk();

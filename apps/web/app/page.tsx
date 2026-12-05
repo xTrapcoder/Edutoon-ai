@@ -1,4 +1,3 @@
-import { Show } from '@clerk/nextjs';
 import {
   ArrowRight,
   BookOpenCheck,
@@ -11,8 +10,10 @@ import {
   Video,
   Volume2,
 } from 'lucide-react';
+import { SignedInOnly, SignedOutOnly } from '@/components/auth/signed';
 import { Logo } from '@/components/brand/logo';
 import { ButtonLink } from '@/components/ui/button';
+import { isAnonymousMode } from '@/lib/auth/mode';
 
 const HIGHLIGHTS = [
   'Works from a PDF (up to 50 pages and 50 MB), from keywords, or from both',
@@ -153,16 +154,16 @@ export default function LandingPage() {
             </a>
           </nav>
           <div className="ml-auto md:ml-0">
-            <Show when="signed-in">
+            <SignedInOnly>
               <ButtonLink href="/dashboard" size="sm">
                 Open dashboard
               </ButtonLink>
-            </Show>
-            <Show when="signed-out">
+            </SignedInOnly>
+            <SignedOutOnly>
               <ButtonLink href="/sign-in" size="sm">
                 Sign in
               </ButtonLink>
-            </Show>
+            </SignedOutOnly>
           </div>
         </div>
       </header>
@@ -192,7 +193,7 @@ export default function LandingPage() {
                 ))}
               </ul>
               <div className="mt-8 flex flex-wrap items-center gap-4">
-                <Show when="signed-in">
+                <SignedInOnly>
                   <ButtonLink
                     href="/dashboard"
                     size="lg"
@@ -200,8 +201,8 @@ export default function LandingPage() {
                   >
                     Open your dashboard
                   </ButtonLink>
-                </Show>
-                <Show when="signed-out">
+                </SignedInOnly>
+                <SignedOutOnly>
                   <ButtonLink
                     href="/sign-in"
                     size="lg"
@@ -210,9 +211,11 @@ export default function LandingPage() {
                     Sign in
                   </ButtonLink>
                   <span className="text-sm text-ink-500">For company employees by invitation.</span>
-                </Show>
+                </SignedOutOnly>
               </div>
-              <p className="mt-4 text-[13px] text-ink-500">Secure sign-in with Clerk.</p>
+              {!isAnonymousMode ? (
+                <p className="mt-4 text-[13px] text-ink-500">Secure sign-in with Clerk.</p>
+              ) : null}
             </div>
             <PipelinePreview />
           </div>

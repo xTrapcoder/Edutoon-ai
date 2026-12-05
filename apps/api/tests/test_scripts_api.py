@@ -158,10 +158,12 @@ def _headers(base: dict[str, str], key: str | None = None) -> dict[str, str]:
 # --- fixtures for source-backed projects -----------------------------------------
 
 
-async def _create_project(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+async def _create_project(
+    client: httpx.AsyncClient, headers: dict[str, str], source_type: str = "pdf"
+) -> str:
     response = await client.post(
         "/v1/projects",
-        json={"title": "How photosynthesis works", "source_type": "pdf"},
+        json={"title": "How photosynthesis works", "source_type": source_type},
         headers=_headers(headers),
     )
     assert response.status_code == 201
@@ -258,12 +260,17 @@ async def _run_pending_job(db_session, project_id: str, llm: LLM) -> None:
 
 
 async def _drafted_project(
-    client: httpx.AsyncClient, db_session, headers: dict[str, str], monkeypatch
+    client: httpx.AsyncClient,
+    db_session,
+    headers: dict[str, str],
+    monkeypatch,
+    source_type: str = "pdf",
 ) -> tuple[str, str, list[Any]]:
     """A project whose script has been generated and is sitting at ``draft``.
-    Returns ``(project_id, script_id, claims)``.
+    Returns ``(project_id, script_id, claims)``. ``source_type`` is the project's mode: ``"topic"``
+    is Keywords Mode (the only mode with a word limit), ``"pdf"`` a PDF project.
     """
-    project_id = await _create_project(client, headers)
+    project_id = await _create_project(client, headers, source_type)
     topic, claims = await _add_supported_claims(
         db_session,
         project_id,
@@ -835,3 +842,144 @@ async def test_an_idempotency_key_of_the_maximum_length_is_accepted(
         )
 
     assert response.status_code == 202, response.text
+
+
+# --- the 500-word limit through the API (domain.script_words) ------------------------------------
+
+
+async def test_detail_and_list_report_the_stored_word_count_and_limit(
+    client_factory, auth_headers, db_session, monkeypatch
+):
+    """The figure the page shows is the API's, counted from the stored text the one way the web app
+    counts, and the same on every read (a refresh)."""
+    from edutoon.domain.script_words import count_words
+
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id, script_id, _claims = await _drafted_project(
+            client, db_session, headers, monkeypatch, "topic"
+        )
+        first = await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+        again = await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+        listing = await client.get(f"/v1/projects/{project_id}/scripts", headers=headers)
+
+    body = first.json()
+    expected = sum(count_words(segment["narration_text"]) for segment in body["segments"])
+    assert expected > 0
+    assert body["word_count"] == expected
+    assert body["word_limit"] == get_settings().MAX_SCRIPT_WORDS
+    assert again.json()["word_count"] == expected  # the same after a refresh
+    [item] = listing.json()["items"]
+    assert (item["word_count"], item["word_limit"]) == (expected, body["word_limit"])
+
+
+async def test_a_script_with_no_text_yet_has_no_word_count(
+    client_factory, auth_headers, db_session
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        await _add_supported_claims(db_session, project_id, ["A verified fact."])
+        await client.post(f"/v1/projects/{project_id}/scripts", headers=_headers(headers))
+        listing = await client.get(f"/v1/projects/{project_id}/scripts", headers=headers)
+
+    [item] = listing.json()["items"]
+    assert item["status"] == "pending"
+    assert item["word_count"] is None  # nothing is written yet: no figure, not a made-up zero
+
+
+async def _over_the_limit(monkeypatch, limit: int = 10) -> None:
+    """The limit comes down after the draft was written (the stored text is what is measured)."""
+    monkeypatch.setenv("MAX_SCRIPT_WORDS", str(limit))
+    get_settings.cache_clear()
+
+
+async def test_approving_a_draft_over_the_word_limit_is_a_409_that_says_why(
+    client_factory, auth_headers, db_session, monkeypatch
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id, script_id, _claims = await _drafted_project(
+            client, db_session, headers, monkeypatch, "topic"
+        )
+        before = await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+        await _over_the_limit(monkeypatch)
+        response = await client.post(
+            f"/v1/projects/{project_id}/scripts/{script_id}/approval",
+            headers=_headers(headers),
+        )
+        detail = await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert "limit of 10" in error["message"]
+    assert error["message"].startswith("Over the 10-word limit — regeneration required")
+    assert error["details"]["reason"] == "script_over_word_limit"
+    assert error["details"]["word_limit"] == 10 and error["details"]["word_count"] > 10
+    assert detail.json()["status"] == "draft"  # still a draft: never approved
+    # Historical data is left exactly as it was: same text, same words.
+    assert detail.json()["segments"] == before.json()["segments"]
+
+
+async def test_an_over_limit_script_is_flagged_by_the_detail_and_the_list(
+    client_factory, auth_headers, db_session, monkeypatch
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id, script_id, _claims = await _drafted_project(
+            client, db_session, headers, monkeypatch, "topic"
+        )
+        within = await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+        await _over_the_limit(monkeypatch)
+        detail = (
+            await client.get(f"/v1/projects/{project_id}/scripts/{script_id}", headers=headers)
+        ).json()
+        [item] = (await client.get(f"/v1/projects/{project_id}/scripts", headers=headers)).json()[
+            "items"
+        ]
+
+    assert within.json()["over_word_limit"] is False
+    assert within.json()["word_limit_message"] is None
+    for body in (detail, item):
+        assert body["over_word_limit"] is True
+        assert body["word_count"] > body["word_limit"] == 10
+        assert body["word_limit_message"] == "Over the 10-word limit — regeneration required"
+    assert detail["word_count"] == item["word_count"]  # list and detail agree
+
+
+async def test_an_over_limit_script_cannot_start_narration_a_storyboard_or_a_render(
+    client_factory, auth_headers, db_session, monkeypatch
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id, script_id, _claims = await _drafted_project(
+            client, db_session, headers, monkeypatch, "topic"
+        )
+        approval = await client.post(
+            f"/v1/projects/{project_id}/scripts/{script_id}/approval", headers=_headers(headers)
+        )
+        assert approval.status_code == 200  # within the limit when it was approved
+        await _over_the_limit(monkeypatch)
+        base = f"/v1/projects/{project_id}/scripts/{script_id}"
+        responses = {
+            "narration": await client.post(f"{base}/synthesis", headers=_headers(headers)),
+            "storyboard": await client.post(f"{base}/storyboard", headers=_headers(headers)),
+            "render": await client.post(
+                f"/v1/projects/{project_id}/scripts/{script_id}/render",
+                headers=_headers(headers),
+                json={"orientation": "horizontal", "quality": "high"},
+            ),
+        }
+        jobs = await client.get(f"/v1/projects/{project_id}/jobs", headers=headers)
+
+    for name, response in responses.items():
+        assert response.status_code == 409, (name, response.text)
+        assert response.json()["error"]["details"]["reason"] == "script_over_word_limit", name
+    assert jobs.json()["items"] == [] or all(
+        job["kind"] == "generate_script" for job in jobs.json()["items"]
+    )  # nothing downstream was queued

@@ -8,18 +8,53 @@ import type { Language, Orientation } from '@edutoon/contracts';
  * **Duration.** A target is any number of whole seconds from one minute up to the longest video
  * that can be rendered today - never a list of preset lengths. The API stores milliseconds and can
  * hold anything from one to sixty minutes; what is *offered* is capped lower, because a longer
- * video is not offered (`MAX_RENDER_DURATION_MS` in the API, 10 minutes since 2026-10-27, is the
- * product's maximum and is enforced again on the finished file). A project saved with a longer
- * target before then keeps it - nothing is changed behind the owner's back - and its workspace
- * offers to set it to the maximum (`TargetOverLimitNotice`).
+ * video is not made (`MAX_RENDER_DURATION_MS` in the API, 10 minutes since 2026-10-27, is the
+ * product's maximum and is enforced again on the finished file). **The web app does not keep its
+ * own copy of that number**: it asks the API (`GET /v1/limits`, `useDurationRange`) and builds the
+ * length control, the messages and the checks from the answer, so changing the API's setting
+ * changes the form. `FALLBACK_DURATION_RANGE` is used only while the answer is not there (or
+ * cannot be read); the API enforces its own limit either way. A project saved with a longer
+ * target before 2026-10-27 keeps it - nothing is changed behind the owner's back - and its
+ * workspace offers to set it to the maximum (`TargetOverLimitNotice`).
  */
 
 export const MS_PER_SECOND = 1000;
 export const MS_PER_MINUTE = 60_000;
 
-export const MIN_DURATION_MS = 1 * MS_PER_MINUTE;
-/** The longest video that can be produced end to end today (mirrors the API's render limit). */
-export const MAX_SUPPORTED_DURATION_MS = 10 * MS_PER_MINUTE;
+/** The shortest and longest target a person can choose, in milliseconds. */
+export interface DurationRange {
+  readonly minMs: number;
+  readonly maxMs: number;
+}
+
+/**
+ * The range assumed **only** while the API's own answer (`GET /v1/limits`) is not available: still
+ * loading, or it could not be read. It is the shipped policy (1:00 to 10:00), so a form that cannot
+ * reach the limits still behaves as the product does; the API enforces its real limit regardless
+ * and says so clearly if a chosen length is over it. This is the one place the number appears in
+ * the web app.
+ */
+export const FALLBACK_DURATION_RANGE: DurationRange = {
+  minMs: 1 * MS_PER_MINUTE,
+  maxMs: 10 * MS_PER_MINUTE,
+};
+
+/**
+ * The range the API reported, or the fallback when there is no answer or it makes no sense (not
+ * whole numbers, not positive, or a maximum below the minimum): a bad answer must never produce a
+ * form nobody can fill in.
+ */
+export function durationRangeFrom(
+  limits: { min_target_duration_ms: number; max_target_duration_ms: number } | undefined,
+): DurationRange {
+  if (!limits) return FALLBACK_DURATION_RANGE;
+  const minMs = limits.min_target_duration_ms;
+  const maxMs = limits.max_target_duration_ms;
+  const sane =
+    Number.isInteger(minMs) && Number.isInteger(maxMs) && minMs >= MS_PER_SECOND && maxMs >= minMs;
+  return sane ? { minMs, maxMs } : FALLBACK_DURATION_RANGE;
+}
+
 export const DEFAULT_DURATION_MS = 5 * MS_PER_MINUTE;
 
 export const DEFAULT_LANGUAGE: Language = 'en-IN';
@@ -87,24 +122,19 @@ export function parseClock(text: string): number | null {
   return minutes * MS_PER_MINUTE + seconds * MS_PER_SECOND;
 }
 
-/** Whether `ms` can be chosen: whole seconds, from one minute to the longest supported video. */
-export function isValidDurationMs(ms: number): boolean {
-  return (
-    Number.isInteger(ms) &&
-    ms % MS_PER_SECOND === 0 &&
-    ms >= MIN_DURATION_MS &&
-    ms <= MAX_SUPPORTED_DURATION_MS
-  );
+/** Whether `ms` can be chosen: whole seconds, within `range` (what the API says is supported). */
+export function isValidDurationMs(ms: number, range: DurationRange): boolean {
+  return Number.isInteger(ms) && ms % MS_PER_SECOND === 0 && ms >= range.minMs && ms <= range.maxMs;
 }
 
 /** Why `ms` cannot be chosen, in words for the person - or `null` if it can. */
-export function durationProblem(ms: number | null): string | null {
-  const range = `${formatClock(MIN_DURATION_MS)} to ${formatClock(MAX_SUPPORTED_DURATION_MS)}`;
+export function durationProblem(ms: number | null, limits: DurationRange): string | null {
+  const range = `${formatClock(limits.minMs)} to ${formatClock(limits.maxMs)}`;
   if (ms === null) return `Enter a length from ${range}, such as 5 or 7:30.`;
-  if (ms > MAX_SUPPORTED_DURATION_MS) {
-    return `Videos longer than ${formatClock(MAX_SUPPORTED_DURATION_MS)} are not supported yet. Enter a length from ${range}.`;
+  if (ms > limits.maxMs) {
+    return `Videos longer than ${formatClock(limits.maxMs)} are not supported yet. Enter a length from ${range}.`;
   }
-  if (ms < MIN_DURATION_MS)
-    return `Videos shorter than ${formatClock(MIN_DURATION_MS)} are not supported. Enter a length from ${range}.`;
+  if (ms < limits.minMs)
+    return `Videos shorter than ${formatClock(limits.minMs)} are not supported. Enter a length from ${range}.`;
   return null;
 }

@@ -408,4 +408,26 @@ describe('Writing an assessment', () => {
       ],
     });
   });
+
+  it('lets the option buttons of a question wrap, so a narrow modal never pushes one outside it', async () => {
+    // jsdom does no layout; at a 375px phone the modal leaves about 259px inside a question's box,
+    // and "Add option" + "Remove question" side by side are about 27px wider. This pins the fix.
+    server.use(
+      http.get(`${API}/v1/admin/training/modules/:moduleId/assessment`, () =>
+        HttpResponse.json({ error: { code: 'not_found', message: 'Not found.' } }, { status: 404 }),
+      ),
+    );
+    const trainingModule = {
+      id: id(101),
+      title: 'Fire safety',
+    } as unknown as Parameters<typeof AssessmentEditor>[0]['module'];
+    renderWithClient(<AssessmentEditor module={trainingModule} onClose={() => undefined} />);
+
+    await screen.findByPlaceholderText('The question, in words');
+    await userEvent.click(screen.getByRole('button', { name: 'Add question' }));
+    const [addOption] = screen.getAllByRole('button', { name: 'Add option' });
+    const [removeQuestion] = screen.getAllByRole('button', { name: 'Remove question' });
+    expect(removeQuestion?.parentElement).toBe(addOption?.parentElement);
+    expect(addOption?.parentElement).toHaveClass('flex', 'flex-wrap');
+  });
 });

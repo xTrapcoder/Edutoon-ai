@@ -408,3 +408,127 @@ async def test_the_gpu_encoder_can_be_selected_when_it_is_available(tmp_path):
         pytest.skip("h264_nvenc is not usable on this machine")
     assert chunk.frame_count == r.canonical_frames(1_500)
     assert _packet_count(chunk.path) == chunk.frame_count
+
+
+# --- the narration is kept clear of full scale ---------------------------------------------------
+
+
+def test_the_mux_command_limits_the_narration_to_the_peak_ceiling():
+    command = ffmpeg_tools.mux_command(
+        "ffmpeg",
+        concat_list=Path("c.txt"),
+        narration=Path("n.wav"),
+        profile=r.profile_for("high"),
+        dest=Path("o.mp4"),
+    )
+    assert r.AUDIO_PEAK_CEILING_DBFS == -1.5
+    filter_graph = command[command.index("-af") + 1]
+    assert filter_graph.startswith("alimiter=limit=0.841:level=disabled")
+    # applied to the audio stream's encode, not to the copied video
+    assert command.index("-af") < command.index("-c:a")
+
+
+def _audio_levels(path: Path) -> tuple[float, float]:
+    """``(peak, rms)`` of the file's decoded audio, in dBFS - the peak is what a 16-bit player
+    would hit."""
+    report = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-nostats",
+            "-i",
+            str(path),
+            "-vn",
+            "-af",
+            "astats=measure_overall=Peak_level+RMS_level:measure_perchannel=none",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        check=True,
+        text=True,
+    ).stderr
+    values = {
+        key: float(line.rsplit(":", 1)[1])
+        for key in ("Peak level dB", "RMS level dB")
+        for line in report.splitlines()
+        if key in line
+    }
+    return values["Peak level dB"], values["RMS level dB"]
+
+
+def _speech_like_narration(path: Path, duration_ms: int, peak: int, seed: int) -> None:
+    """Syllable-modulated, low-passed noise whose largest sample is exactly ``peak``: the shape of
+    speech normalised to full scale (the narration voice writes 0 dBFS). Seeded, so exact."""
+    import numpy as np
+
+    frames = round(duration_ms * SAMPLE_RATE / 1000)
+    noise = np.random.default_rng(seed).standard_normal(frames)
+    voiced = np.convolve(noise, np.ones(6) / 6, mode="same")
+    syllables = (
+        0.35 + 0.65 * np.abs(np.sin(2 * np.pi * 3.7 * np.arange(frames) / SAMPLE_RATE)) ** 1.5
+    )
+    signal = voiced * syllables
+    samples = np.round(signal / np.max(np.abs(signal)) * peak).astype("<i2")
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(SAMPLE_RATE)
+        wav.writeframes(samples.tobytes())
+
+
+async def _assemble_narration(tmp_path: Path, wav: Path, total_ms: int, renderer):
+    segments = [
+        r.SegmentInput("s0", 0, total_ms, "h", [r.SceneInput(0, 0, total_ms, "title_card", TITLE)])
+    ]
+    plan = r.build_render_plan(segments, orientation="horizontal", quality="low", encoder="libx264")
+    chunk = await renderer.render_chunk(_spec(total_ms), tmp_path / "c.mp4")
+    final = tmp_path / "f.mp4"
+    await renderer.assemble(
+        AssemblySpec(
+            [
+                ChunkFile(
+                    chunk.path, plan.chunks[0].frame_count, plan.chunks[0].canonical_frame_count
+                )
+            ],
+            [NarrationPlacement(wav, 0, total_ms)],
+            total_ms,
+            r.FPS,
+            "libx264",
+            r.profile_for("low"),
+        ),
+        final,
+    )
+    return plan, final
+
+
+@requires_ffmpeg
+@pytest.mark.parametrize("seed", [7, 8, 9])
+async def test_full_scale_narration_comes_out_of_the_encode_clear_of_full_scale(tmp_path, seed):
+    """Narration normalised to 0 dBFS (what Piper writes) is limited before the AAC encode, so the
+    decoded audio keeps headroom: measured on these seeds the peak is -0.75 to -1.1 dBFS at the 64
+    kbps review profile, where an unlimited encode of the same file reached +0.1 dBFS on one of
+    them. The audio keeps its exact length (the limiter leaves no look-ahead delay behind)."""
+    renderer = PillowFfmpegRenderer()
+    wav = tmp_path / "n.wav"
+    _speech_like_narration(wav, 4_000, peak=32767, seed=seed)
+    plan, final = await _assemble_narration(tmp_path, wav, 4_000, renderer)
+    peak, _ = _audio_levels(final)
+    assert peak < -0.5, f"decoded peak {peak} dBFS"
+    probe = await renderer.probe(final)
+    assert abs(probe.audio.duration_ms - 4_000) <= r.DURATION_TOLERANCE_MS
+    assert r.check_output(probe.summary(), plan) == []
+
+
+@requires_ffmpeg
+async def test_narration_at_an_ordinary_level_is_not_changed_by_the_limiter(tmp_path):
+    renderer = PillowFfmpegRenderer()
+    wav = tmp_path / "n.wav"
+    _speech_like_narration(
+        wav, 4_000, peak=3_000, seed=7
+    )  # about -20.8 dBFS, far under the ceiling
+    _, final = await _assemble_narration(tmp_path, wav, 4_000, renderer)
+    _, source_rms = _audio_levels(wav)
+    _, output_rms = _audio_levels(final)
+    assert abs(output_rms - source_rms) < 0.6, (source_rms, output_rms)

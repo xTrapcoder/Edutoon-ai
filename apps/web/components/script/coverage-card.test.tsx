@@ -5,7 +5,7 @@ import type { ScriptCoverage, TopicCoverage } from '@edutoon/contracts';
 import { PROJECT_ID } from '@/test/fixtures';
 import { renderWithClient } from '@/test/render';
 import { API, server } from '@/test/server';
-import { CoverageCard, coverageHeadline, topicLine } from './coverage-card';
+import { CoverageCard, coverageHeadline, scriptSummary, topicLine } from './coverage-card';
 
 const SCRIPT = '01a00000-0000-7000-8000-00000000c0de';
 
@@ -79,6 +79,14 @@ function coverage(overrides: Partial<ScriptCoverage> = {}): ScriptCoverage {
     ],
     off_topic: [],
     concept_mismatches: [],
+    word_count: 412,
+    word_limit: 500,
+    over_word_limit: false,
+    word_limit_truncated: false,
+    conclusion_present: true,
+    topics_covered: 1,
+    topics_omitted: 0,
+    topics_omitted_for_word_limit: [],
     ...overrides,
   };
 }
@@ -236,5 +244,133 @@ describe('a topic under the minimum per topic', () => {
     expect(
       topicLine(topic({ coverage: 'concise', narration_ms: 10_302, below_minimum: true })),
     ).toContain('under the minimum per topic');
+  });
+});
+
+describe('the script summary (length, conclusion, omitted topics)', () => {
+  it('shows N of 500 words, the conclusion and that every topic is covered', () => {
+    const summary = scriptSummary(
+      coverage({ counts: { ...coverage().counts, insufficient: 0 }, topics_covered: 4 }),
+    );
+    expect(summary.words).toBe('412 of 500 words');
+    expect(summary.tone).toBe('success');
+    expect(summary.lines).toEqual([
+      'Conclusion included',
+      'All topics in the lesson are covered',
+      '4 topics covered',
+    ]);
+  });
+
+  it('says how many topics were omitted to fit the word limit, and never "all covered"', () => {
+    const summary = scriptSummary(
+      coverage({
+        word_count: 487,
+        counts: { ...coverage().counts, insufficient: 0, omitted: 3 },
+        topics_omitted: 3,
+        topics_omitted_for_word_limit: ['A', 'B', 'C'],
+        topics_covered: 9,
+      }),
+    );
+    expect(summary.words).toBe('487 of 500 words');
+    expect(summary.lines).toContain('3 topics omitted to fit the word limit');
+    expect(summary.lines).not.toContain('All topics in the lesson are covered');
+  });
+
+  it('reports a cut and a missing conclusion without calling the script ready', () => {
+    const summary = scriptSummary(
+      coverage({ word_limit_truncated: true, conclusion_present: false }),
+    );
+    expect(summary.tone).toBe('warning');
+    expect(summary.lines).toContain('No conclusion in this script');
+    expect(summary.lines).toContain('Some of the written text was cut to fit the word limit');
+  });
+
+  it('says regeneration is required for a script over the limit', () => {
+    const summary = scriptSummary(coverage({ word_count: 937, over_word_limit: true }));
+    expect(summary.words).toBe('937 of 500 words');
+    expect(summary.tone).toBe('danger');
+    expect(summary.lines[0]).toBe('Script requires regeneration');
+  });
+
+  it('shows only the count for a PDF project, which has no word limit', () => {
+    const summary = scriptSummary(
+      coverage({ word_count: 800, word_limit: null, over_word_limit: false }),
+    );
+    expect(summary.words).toBe('800 words');
+    expect(summary.words).not.toMatch(/null|of/);
+    expect(summary.tone).not.toBe('danger');
+    expect(summary.lines).not.toContain('Script requires regeneration');
+  });
+
+  it('shows a PDF project its word count with no maximum, and keeps the genuine warnings', async () => {
+    server.use(
+      http.get(`${API}/v1/projects/${PROJECT_ID}/scripts/${SCRIPT}/coverage`, () =>
+        // An older response: 522 of 500, over, "regeneration required".
+        HttpResponse.json(
+          coverage({
+            word_count: 522,
+            word_limit: 500,
+            over_word_limit: true,
+            word_limit_truncated: true,
+            topics_omitted: 1,
+            topics_omitted_for_word_limit: ['Hybrid funds'],
+          }),
+        ),
+      ),
+    );
+    renderWithClient(<CoverageCard projectId={PROJECT_ID} scriptId={SCRIPT} wordLimited={false} />);
+
+    expect(await screen.findByText('522 words')).toBeInTheDocument();
+    expect(screen.queryByText(/522 of 500/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/requires regeneration/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/word limit/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Left out \(length or word limit\)/)).not.toBeInTheDocument();
+    // Genuine findings are still reported.
+    expect(screen.getByText('1 topic is not explained meaningfully')).toBeInTheDocument();
+    expect(screen.getByText('Insufficient: 1')).toBeInTheDocument();
+  });
+
+  it('keeps the 500-word limit for Keywords Mode', async () => {
+    server.use(
+      http.get(`${API}/v1/projects/${PROJECT_ID}/scripts/${SCRIPT}/coverage`, () =>
+        HttpResponse.json(coverage({ word_count: 501, over_word_limit: true })),
+      ),
+    );
+    renderWithClient(<CoverageCard projectId={PROJECT_ID} scriptId={SCRIPT} />);
+
+    expect(await screen.findByText('501 of 500 words')).toBeInTheDocument();
+    expect(screen.getByText(/Script requires regeneration/)).toBeInTheDocument();
+  });
+
+  it('is rendered from the API report and lists the omitted topics with the reason', async () => {
+    server.use(
+      http.get(`${API}/v1/projects/${PROJECT_ID}/scripts/${SCRIPT}/coverage`, () =>
+        HttpResponse.json(
+          coverage({ topics_omitted: 1, topics_omitted_for_word_limit: ['Hybrid funds'] }),
+        ),
+      ),
+    );
+    renderWithClient(<CoverageCard projectId={PROJECT_ID} scriptId={SCRIPT} />);
+
+    expect(await screen.findByText('412 of 500 words')).toBeInTheDocument();
+    expect(screen.getByText(/1 topic omitted to fit the word limit/)).toBeInTheDocument();
+    expect(screen.getByText(/Hybrid funds/)).toBeInTheDocument();
+  });
+});
+
+describe('the topic-by-topic list in a narrow card', () => {
+  it('lets a topic title and its badge wrap instead of running out of the card', async () => {
+    // At the `lg` breakpoint the card is about 208 px wide, so a title and a badge side by side
+    // were wider than the row and were cut off inside the scrolling list (seen at 1024 px).
+    server.use(
+      http.get(`${API}/v1/projects/${PROJECT_ID}/scripts/${SCRIPT}/coverage`, () =>
+        HttpResponse.json(coverage()),
+      ),
+    );
+    renderWithClient(<CoverageCard projectId={PROJECT_ID} scriptId={SCRIPT} />);
+
+    const row = (await screen.findByText('Acid rain')).parentElement;
+
+    expect(row?.className.split(/\s+/)).toContain('flex-wrap');
   });
 });

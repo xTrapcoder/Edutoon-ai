@@ -1,8 +1,8 @@
-"""The product offers exactly three modes (owner's decision, 2026-10-27).
+"""The product offers exactly four modes.
 
-PDF -> video, keywords -> video and PDF + keywords -> video. A scanned PDF is a PDF (local OCR is
-part of reading one), instructions are an optional field of the PDF modes, and pasted-text projects
-are still accepted by the API so existing ones keep working (the web app no longer offers them).
+PDF -> video, keywords -> video and PDF + keywords -> video (owner's decision, 2026-10-27), and
+pasted text -> video again (owner's decision, 2026-11-16). A scanned PDF is a PDF (local OCR is
+part of reading one) and instructions are an optional field of the PDF modes.
 Keywords -> video is on by default (``KEYWORD_ONLY_PROJECTS_ENABLED``); a PowerPoint deck project
 is dormant (off by default). Here the *defaults* are held, each refusal says what to do instead,
 and the offered modes create normally.

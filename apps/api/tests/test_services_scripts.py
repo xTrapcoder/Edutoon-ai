@@ -88,10 +88,16 @@ def _no_duration_correction(monkeypatch):
 # --- fixtures: projects, topics, claims ---------------------------------------------
 
 
-async def _make_project(db_session, *, title: str = "Photosynthesis", **project_fields: Any):
+async def _make_project(
+    db_session,
+    *,
+    title: str = "Photosynthesis",
+    source_type: str = "pdf",
+    **project_fields: Any,
+):
     owner = await users_repo.create(db_session, email=f"{uuid4()}@example.com")
     project = await projects_repo.create(
-        db_session, owner_id=owner.id, title=title, source_type="pdf", **project_fields
+        db_session, owner_id=owner.id, title=title, source_type=source_type, **project_fields
     )
     return owner, project
 

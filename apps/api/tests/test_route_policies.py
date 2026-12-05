@@ -35,6 +35,10 @@ FRAMEWORK_PATHS = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 EXPECTED_NON_ADMIN = {
     ("GET", "/health"): "public",
     ("GET", "/v1/auth/me"): "authenticated",
+    ("GET", "/v1/limits"): "authenticated",
+    ("POST", "/v1/auth/anonymous"): "public",
+    ("GET", "/v1/projects"): "member",
+    ("POST", "/v1/projects"): "member",
     ("GET", "/v1/training/courses"): "employee",
     ("GET", "/v1/training/modules/{module_id}/video"): "employee_module",
     ("GET", "/v1/training/modules/{module_id}/assessment"): "employee_assessment",
@@ -48,7 +52,7 @@ EXPECTED_NON_ADMIN = {
 # 404 as the course route itself - never a 403 that would tell them the route is real but the
 # course is not theirs. Order matters: the first parameter present wins.
 RESOURCE_POLICY_BY_PATH_PARAMETER = (
-    ("{project_id}", "admin_project"),
+    ("{project_id}", "member_project"),
     ("{course_id}", "admin_course"),
     ("{module_id}", "admin_module"),
 )
@@ -203,7 +207,7 @@ def test_the_policy_of_every_route_is_the_expected_one():
     expected = {key: _expected_policy(*key) for key in actual}
 
     assert actual == expected
-    assert sum(1 for policy in actual.values() if policy == "admin_project") >= 30
+    assert sum(1 for policy in actual.values() if policy == "member_project") >= 30
     assert sum(1 for policy in actual.values() if policy == "admin") >= 5
 
 
@@ -213,10 +217,10 @@ def test_the_project_collection_routes_are_403_and_the_project_id_routes_are_404
         for method, endpoint in api_routes(create_app())
     }
 
-    assert actual[("GET", "/v1/projects")] == "admin"
-    assert actual[("POST", "/v1/projects")] == "admin"
+    assert actual[("GET", "/v1/projects")] == "member"
+    assert actual[("POST", "/v1/projects")] == "member"
     for method in ("GET", "PATCH", "DELETE"):
-        assert actual[(method, "/v1/projects/{project_id}")] == "admin_project"
+        assert actual[(method, "/v1/projects/{project_id}")] == "member_project"
     assert actual[("GET", "/v1/admin/users")] == "admin"  # no project id: 403 for an employee
 
 
@@ -240,8 +244,15 @@ async def _users_with_email(db_session, email: str) -> int:
     ).scalar_one()
 
 
-ADMIN_FAMILY = {"admin", "admin_project", "admin_course", "admin_module"}
-NOT_FOUND_POLICIES = {"admin_project", "admin_course", "admin_module"}
+ADMIN_FAMILY = {
+    "admin",
+    "admin_project",
+    "admin_course",
+    "admin_module",
+    "member",
+    "member_project",
+}
+NOT_FOUND_POLICIES = {"admin_project", "admin_course", "admin_module", "member_project"}
 
 
 def _admin_family_routes(role_app):
@@ -270,7 +281,7 @@ async def test_every_admin_route_refuses_everyone_who_is_not_an_active_administr
     failures: list[str] = []
     for method, endpoint, policy in routes:
         url = _concrete(endpoint.path)
-        employee_wants = (403, "forbidden") if policy == "admin" else (404, "not_found")
+        employee_wants = (403, "forbidden") if policy in ("admin", "member") else (404, "not_found")
         for who, headers, status, code in (
             ("employee", employee.headers, *employee_wants),
             ("suspended admin", suspended_admin.headers, 403, "account_inactive"),
@@ -324,7 +335,7 @@ async def test_an_employee_gets_404_on_a_project_id_route_and_it_reveals_nothing
     differences: list[str] = []
     checked = 0
     for method, endpoint, policy in _admin_family_routes(role_app):
-        if policy != "admin_project":
+        if policy != "member_project":
             continue
         existing = await role_client.request(
             method, _concrete(endpoint.path, real_id), headers=employee.headers

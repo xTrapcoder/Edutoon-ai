@@ -122,6 +122,17 @@ from edutoon.domain.narration_support import (
     without_unnamed_examples,
 )
 from edutoon.domain.script import ScriptDraft, ScriptSegmentDraft
+from edutoon.domain.script_budget import (
+    ms_to_words,
+    plan_word_budget,
+    planning_tolerance,
+    topic_order,
+    topics_without_text,
+    words_to_ms,
+)
+from edutoon.domain.script_budget import (
+    planned_target_ms as budget_planned_target_ms,
+)
 from edutoon.domain.script_ceiling import (
     PassageCost,
     pace_percent,
@@ -147,13 +158,26 @@ from edutoon.domain.script_provenance import (
     relevant_claim_ids,
     weak_citation_coverage,
 )
+from edutoon.domain.script_words import (
+    ScriptTooLongError,
+    check_word_limit,
+    count_script_words,
+    count_words,
+    effective_target_ms,
+    is_word_limited,
+    truncate_to_word_limit,
+)
 from edutoon.domain.section_plan import SectionPlan, plan_sections, round_robin_claims
 from edutoon.domain.storyboard_provenance import content_words, unsupported_tokens
 from edutoon.domain.topic_alignment import AlignmentSegment, off_topic_segments, topic_names
 from edutoon.domain.topic_coverage import MEANINGFUL_MIN_MS, is_definition
 from edutoon.domain.topic_floor import FloorClaim, plan_top_ups
 from edutoon.domain.topic_selection import TopicCandidate, select_topics, selection_budget_ms
-from edutoon.domain.topic_tree import accepted_topics
+from edutoon.domain.topic_tree import (
+    accepted_topics,
+    review_required_message,
+    topics_needing_review,
+)
 from edutoon.domain.tts_voice import select_voice, voice_pace_percent
 from edutoon.providers.llm import (
     LLM,
@@ -179,7 +203,7 @@ from edutoon.services import general_knowledge as general_knowledge_service
 from edutoon.services import instructions as instructions_service
 from edutoon.services import keyword_coverage as keyword_coverage_service
 from edutoon.services import projects as projects_service
-from edutoon.services import spend_guard
+from edutoon.services import script_word_limit, spend_guard
 from edutoon.services.job_errors import describe_job_failure
 from edutoon.services.llm_usage import new_usage_report, record_call
 from edutoon.services.narration_support import SupportLog, unsupported_in
@@ -217,6 +241,12 @@ class ScriptSegmentDetail:
 class ScriptDetail:
     script: ScriptRecord
     segments: tuple[ScriptSegmentDetail, ...]
+    word_count: int
+    """The words of the stored narration, counted by ``domain.script_words.count_words`` - the one
+    way of counting, shared with the web app."""
+    word_limit: int | None
+    """The limit of the project's mode: ``MAX_SCRIPT_WORDS`` in Keywords Mode, ``None`` (no limit)
+    for a PDF project."""
 
 
 # --- enqueue -----------------------------------------------------------------------
@@ -283,6 +313,10 @@ async def enqueue_script_generation(
         )
 
     topics = await project_topics_repo.list_all_by_project(session, project_id)
+    if project.source_type == general_knowledge_domain.SOURCE_TYPE:
+        undecided = topics_needing_review(topics)
+        if undecided:
+            raise ValidationError(review_required_message(len(undecided)))
     eligible = accepted_topics(topics)
     if not eligible:
         raise ValidationError(
@@ -368,9 +402,20 @@ async def enqueue_script_generation(
     # Enough evidence for the length asked for? Refused here, from counts alone, before a job or
     # any paid call exists: a script stretched over too little evidence can only repeat itself or
     # invent facts (domain.evidence_sufficiency).
+    keywords_word_limit = script_word_limit.limit_for_project(project.source_type)
     assessment = assess_evidence(
         supported_counts,
-        target_duration_ms=project.target_duration_ms,
+        # The length the script can actually have: the target, or - in Keywords Mode only - what
+        # the word limit allows. A PDF project has no word limit.
+        target_duration_ms=(
+            effective_target_ms(
+                project.target_duration_ms,
+                keywords_word_limit,
+                settings.SCRIPT_WORDS_PER_MINUTE,
+            )
+            if keywords_word_limit is not None
+            else project.target_duration_ms
+        ),
         max_claims_per_topic=settings.MAX_CLAIMS_PER_SECTION,
         ms_per_claim=settings.EVIDENCE_SECONDS_PER_CLAIM * 1000,
     )
@@ -1133,6 +1178,80 @@ def _closing_segment(
     )
 
 
+def _with_text(segment: ScriptSegmentDraft, text: str, settings: Settings) -> ScriptSegmentDraft:
+    """``segment`` with new wording and a length estimated from it (rule 5: whole milliseconds)."""
+    return replace(
+        segment,
+        narration_text=text,
+        estimated_duration_ms=round(count_words(text) / settings.SCRIPT_WORDS_PER_MINUTE * 60_000),
+    )
+
+
+def _truncate_to_word_limit(
+    segments: Sequence[ScriptSegmentDraft],
+    *,
+    limit: int | None,
+    closing_added: bool,
+    settings: Settings,
+) -> tuple[list[ScriptSegmentDraft], dict[str, object]]:
+    """The script's hard word limit (``domain.script_words``), applied last - after the writing,
+    the checks, the closing and the length fitting. With ``limit=None`` (any mode but Keywords
+    Mode) there is no limit: the script is returned untouched.
+
+    The first ``limit`` words are kept, in their original order, and everything after them is
+    removed: whole passages after the cut are dropped and the passage the limit falls in is cut
+    straight after its last kept word. Nothing is chosen, reordered, rewritten or added (the
+    owner's rule, 2026-11-06). A script already within the limit is returned as it is. The report
+    says what was removed; nothing is ever left over the limit.
+    """
+    if limit is None:
+        words = count_script_words([segment.narration_text for segment in segments])
+        return list(segments), {
+            "limit": None,
+            "words_before": words,
+            "words_after": words,
+            "within_limit": True,
+            "truncated": False,
+            "words_removed": 0,
+            "passages_removed": 0,
+            "cut_passage": None,
+            "closing_removed": False,
+        }
+    outcome = truncate_to_word_limit([segment.narration_text for segment in segments], limit)
+    kept = [
+        segment
+        if outcome.cut_passage != index
+        else _with_text(segment, outcome.texts[index], settings)
+        for index, segment in enumerate(segments[: len(outcome.texts)])
+    ]
+    return kept, {
+        "limit": limit,
+        "words_before": outcome.words_before,
+        "words_after": outcome.words_after,
+        "within_limit": outcome.words_after <= limit,
+        "truncated": outcome.truncated,
+        "words_removed": outcome.words_removed,
+        "passages_removed": outcome.passages_removed,
+        "cut_passage": outcome.cut_passage,
+        # The fixed closing is the last passage, so a cut script no longer has it.
+        "closing_removed": closing_added and outcome.truncated,
+    }
+
+
+def _any_topic_below(
+    segments: Sequence[Any], topics: Sequence[ProjectTopicRecord], floor_ms: int
+) -> bool:
+    """Whether some topic of the lesson has less estimated narration than ``floor_ms`` in the
+    saved passages (filed under it). A topic with none counts as below."""
+    time_of: dict[UUID, int] = {}
+    for segment in segments:
+        if segment.topic_id is not None:
+            time_of[segment.topic_id] = time_of.get(segment.topic_id, 0) + (
+                segment.estimated_duration_ms
+            )
+    return any(time_of.get(topic.id, 0) < floor_ms for topic in topics)
+
+
 def _claims_as_section(unit: _SectionUnit, settings: Settings) -> list[ScriptSegmentDraft]:
     """A section made of the topic's verified claims read out as they stand: one passage per claim
     (at most :data:`FALLBACK_CLAIMS_PER_SECTION`), each citing exactly its own claim. Plain, short
@@ -1745,10 +1864,57 @@ async def _generate_and_attach(
     ]
     accepted_count = len(topics) + len(no_evidence_ids)
     ceiling_ms = settings.MAX_RENDER_DURATION_MS * (100 - SCRIPT_CEILING_HEADROOM_PERCENT) // 100
+    # A script never holds more than MAX_SCRIPT_WORDS words (domain.script_words). The cut at the
+    # end (first MAX_SCRIPT_WORDS words, in order) is the guarantee, but the lesson is *planned* in
+    # the budget (domain.script_budget): when the limit is shorter than the project's target, the
+    # lesson is planned for the length the limit allows, with the opening and the closing reserved
+    # first, so the writer is asked for words that will be kept and the closing is not the first
+    # thing lost.
+    #
+    # That limit belongs to Keywords Mode only (owner, 2026-11-12): ``word_limit`` is ``None`` for a
+    # PDF project, which is then planned for its own target length, never cut or refused for its
+    # word count, and bounded by its page / size limits and the claim checks alone.
+    word_limit = script_word_limit.limit_for_project(project.source_type)
+    words_per_minute = settings.SCRIPT_WORDS_PER_MINUTE
+    word_limited = word_limit is not None and is_word_limited(
+        project.target_duration_ms, word_limit, words_per_minute
+    )
+    if word_limit is not None:
+        planned_target_ms = budget_planned_target_ms(
+            project.target_duration_ms, word_limit, words_per_minute
+        )
+        plan_tolerance = planning_tolerance(
+            project.target_duration_ms,
+            word_limit,
+            words_per_minute,
+            settings.SCRIPT_DURATION_TOLERANCE,
+        )
+    else:
+        planned_target_ms = project.target_duration_ms
+        plan_tolerance = settings.SCRIPT_DURATION_TOLERANCE
+    word_budget = (
+        plan_word_budget(
+            limit=word_limit,
+            opening_words=ms_to_words(
+                SELECTION_OVERHEAD_MS * (2 if general_knowledge else 1), words_per_minute
+            ),
+            closing_words=(
+                count_words(closing_text([topic.title for topic in topics]))
+                if settings.SCRIPT_FIXED_CLOSING
+                else 0
+            ),
+        )
+        if word_limit is not None
+        else None
+    )
+    reserved_words = word_budget.reserved_words if word_budget is not None else 0
     selection = None
     pace = 100
     if settings.TOPIC_SELECTION_ENABLED:
         overhead_ms = SELECTION_OVERHEAD_MS * (2 if general_knowledge else 1)
+        if word_limited:
+            # The opening and the closing cost what they really have in words.
+            overhead_ms = max(overhead_ms, words_to_ms(reserved_words, words_per_minute))
         # Technical wording is spoken more slowly than its word count suggests; the claims predict
         # by how much, so the topics kept also fit the ceiling at the cautious pace it is checked.
         pace = pace_percent(
@@ -1779,9 +1945,7 @@ async def _generate_and_attach(
             ],
             # The same budget the fitting below accepts (target plus tolerance), so selection
             # never omits a topic that fitting would have kept.
-            target_ms=selection_budget_ms(
-                project.target_duration_ms, settings.SCRIPT_DURATION_TOLERANCE
-            ),
+            target_ms=selection_budget_ms(planned_target_ms, plan_tolerance),
             min_topic_ms=settings.MIN_TOPIC_EXPLANATION_MS,
             overhead_ms=overhead_ms,
             max_topics=settings.MAX_SCRIPT_SECTIONS,
@@ -1826,10 +1990,20 @@ async def _generate_and_attach(
 
     # One section per topic at the standard floor when the target has the time for it, concise
     # below it, and sections shared by consecutive topics beyond that (domain.section_plan).
+    # The opening and the closing are not topics' sections: when the word limit bounds the lesson
+    # their words are taken off before the body is shared out (domain.script_budget).
+    section_target_ms = (
+        max(
+            settings.ABSOLUTE_MIN_SECTION_DURATION_MS,
+            planned_target_ms - words_to_ms(reserved_words, words_per_minute),
+        )
+        if word_limited
+        else planned_target_ms
+    )
     plan = plan_sections(
         [topic.id for topic in topics],
         claim_counts={topic_id: len(claims) for topic_id, claims in claims_by_topic.items()},
-        target_duration_ms=project.target_duration_ms,
+        target_duration_ms=section_target_ms,
         standard_floor_ms=settings.MIN_SECTION_DURATION_MS,
         absolute_floor_ms=settings.ABSOLUTE_MIN_SECTION_DURATION_MS,
         max_sections=settings.MAX_SCRIPT_SECTIONS,
@@ -1942,7 +2116,7 @@ async def _generate_and_attach(
     )
     length = decide_length_correction(
         estimated_total,
-        project.target_duration_ms,
+        planned_target_ms,
         settings.SCRIPT_DURATION_TOLERANCE,
         evidence_limited=evidence_limited,
     )
@@ -1950,7 +2124,7 @@ async def _generate_and_attach(
         await _report_progress(
             sessionmaker, job_id=job_id, base_payload=payload, stage="correcting_duration"
         )
-        factor = project.target_duration_ms / estimated_total
+        factor = planned_target_ms / estimated_total
         rescaled_units = [
             replace(unit, duration_ms=max(1, round(unit.duration_ms * factor))) for unit in units
         ]
@@ -2027,6 +2201,9 @@ async def _generate_and_attach(
     )
     if closing_added:
         segments = [*segments, _closing_segment(topics, settings)]
+    # The script as written and checked, before any length fitting removes a passage: what the
+    # report compares the saved script with.
+    words_written = count_script_words([segment.narration_text for segment in segments])
 
     # Never a script the renderer would have to refuse: one estimated over the longest video that
     # can be made (less a headroom for pauses and rounding) is shortened here, by whole passages,
@@ -2089,7 +2266,11 @@ async def _generate_and_attach(
         topic_floor_ms: int = 0,
         relax_above_ms: int | None = None,
         cautious: bool = False,
+        by_words: bool = False,
     ) -> tuple[list[ScriptSegmentDraft], list[dict[str, object]], bool]:
+        """Whole passages out until the total is within ``limit_ms``. With ``by_words`` the unit is
+        words, not milliseconds: ``limit_ms``, ``topic_floor_ms`` and ``relax_above_ms`` are then
+        word counts (the word budget, domain.script_budget)."""
         trim = trim_to_ceiling(
             [
                 PassageCost(
@@ -2098,7 +2279,9 @@ async def _generate_and_attach(
                         if segment.topic_id in section_of_topic
                         else segment.topic_id
                     ),
-                    duration_ms=_cautious_ms(segment)
+                    duration_ms=count_words(segment.narration_text)
+                    if by_words
+                    else _cautious_ms(segment)
                     if cautious
                     else segment.estimated_duration_ms,
                     explains=frozenset(
@@ -2114,7 +2297,7 @@ async def _generate_and_attach(
                     # The spoken general-knowledge notice is never cut.
                     removable=not (general_knowledge and position == 0),
                     time_shares=_time_shares(segment),
-                    floor_duration_ms=_quick_ms(segment) if cautious else None,
+                    floor_duration_ms=_quick_ms(segment) if cautious and not by_words else None,
                 )
                 for position, segment in enumerate(current)
             ],
@@ -2162,8 +2345,8 @@ async def _generate_and_attach(
         estimated_total = sum(segment.estimated_duration_ms for segment in segments)
         cautious_total = sum(_cautious_ms(segment) for segment in segments)
 
-    target_ms = project.target_duration_ms
-    fit_limit_ms = round(target_ms * (1 + settings.SCRIPT_DURATION_TOLERANCE))
+    target_ms = planned_target_ms
+    fit_limit_ms = round(target_ms * (1 + plan_tolerance))
     before_fit_ms = estimated_total
     target_trims: list[dict[str, object]] = []
     fitted_within = estimated_total <= fit_limit_ms
@@ -2183,6 +2366,47 @@ async def _generate_and_attach(
         )
         estimated_total = sum(segment.estimated_duration_ms for segment in segments)
         fitted_within = estimated_total <= fit_limit_ms
+
+    # The word budget (domain.script_budget): a script still over the limit is brought within it by
+    # whole passages, by the same rules as the other fitting - never a topic's last explanation or
+    # its definition, and never the closing (the last passage). Counted in words, the unit the
+    # limit is in, so nothing depends on a pace estimate.
+    words_before_budget = count_script_words([segment.narration_text for segment in segments])
+    topics_before_budget = topic_order([segment.topic_id for segment in segments])
+    budget_trims: list[dict[str, object]] = []
+    budget_floor_relaxed = False
+    if word_limit is not None and words_before_budget > word_limit:
+        segments, budget_trims, budget_floor_relaxed = _trimmed(
+            segments,
+            word_limit,
+            "scripts.trimmed_to_word_budget",
+            topic_floor_ms=ms_to_words(
+                settings.MIN_TOPIC_EXPLANATION_MS
+                if settings.TOPIC_SELECTION_ENABLED
+                else TOPIC_FLOOR_MS,
+                words_per_minute,
+            ),
+            relax_above_ms=word_limit,
+            by_words=True,
+        )
+    words_after_budget = count_script_words([segment.narration_text for segment in segments])
+
+    # The hard word limit, last: whatever the writer wrote and the fitting kept, the script that is
+    # saved is its first MAX_SCRIPT_WORDS words and nothing after them (domain.script_words). The
+    # count is made again from the stored text, and a script still over it is never saved. After the
+    # budget trim above this should find nothing to cut; when it does, the report says so.
+    segments, word_limit_report = _truncate_to_word_limit(
+        segments, limit=word_limit, closing_added=closing_added, settings=settings
+    )
+    words_final = count_script_words([segment.narration_text for segment in segments])
+    topics_cut = topics_without_text(
+        topics_before_budget, topic_order([segment.topic_id for segment in segments])
+    )
+    final_has_closing = bool(segments) and (
+        (closing_added and not word_limit_report["closing_removed"])
+        or has_closing(segments[-1].narration_text)
+    )
+    estimated_total = sum(segment.estimated_duration_ms for segment in segments)
     reindexed = [replace(segment, segment_index=index) for index, segment in enumerate(segments)]
     draft = ScriptDraft(
         title=outline_draft.title, segments=reindexed, estimated_duration_ms=estimated_total
@@ -2200,6 +2424,15 @@ async def _generate_and_attach(
         grounding=grounding,
         claim_texts=all_claim_texts,
     )
+    final_words = check_word_limit(
+        [segment.narration_text for segment in validated.segments], word_limit
+    )
+    if word_limit is not None and not final_words.within_limit:
+        raise JobError(
+            f"The script came to {final_words.word_count} words even after shortening, and the "
+            f"limit is {word_limit}. Nothing was saved; generate the script again, or accept "
+            "fewer topics."
+        )
     weak_citations = []
     for segment in validated.segments:
         coverage = weak_citation_coverage(
@@ -2244,13 +2477,23 @@ async def _generate_and_attach(
 
     await _report_progress(sessionmaker, job_id=job_id, base_payload=payload, stage="finalising")
 
-    attached = await scripts_repo.attach_draft(
-        session,
-        project_id=project_id,
-        script_id=script_id,
-        draft=validated,
-        llm_model=llm.model,
-    )
+    try:
+        attached = await scripts_repo.attach_draft(
+            session,
+            project_id=project_id,
+            script_id=script_id,
+            draft=validated,
+            llm_model=llm.model,
+            # Proven again on the stored text, inside the same SAVEPOINT: a script over the limit
+            # is never left behind as a draft, and the script it would replace is never
+            # superseded.
+            max_words=word_limit,
+        )
+    except ScriptTooLongError as exc:
+        raise JobError(
+            f"The saved script came to {exc.words} words, and the limit is {exc.limit}. "
+            "Nothing was kept; generate the script again."
+        ) from exc
     if attached is None:
         raise ConflictError(f"Script {script_id} is no longer pending; cannot attach a draft.")
 
@@ -2265,6 +2508,47 @@ async def _generate_and_attach(
         "duration_difference_ms": difference,
         "duration_difference_pct": round(difference / target * 100, 1) if target else 0.0,
         "correction_applied": correction_applied,
+        # The hard word limit (domain.script_words): the words the saved script holds, counted from
+        # its own text, and what was done to stay within the limit. ``word_limited`` says the
+        # limit, not the project's target, bounded the lesson's length (the target is left as it
+        # was set; ``planned_target_ms`` is the length the lesson was planned for).
+        "word_count": final_words.word_count,
+        "word_limit": {
+            **word_limit_report,
+            # What the writer produced, whichever cut removed it: ``words_before`` is the text
+            # before the budget trim, ``truncated`` says that any words were removed at all, and
+            # ``hard_cut`` that the last-resort first-N-words cut (not whole passages) had to run.
+            "words_before": words_written,
+            "words_removed": max(0, words_written - words_final),
+            "truncated": word_limit is not None
+            and (
+                (word_limited and words_written > words_final) or words_before_budget > words_final
+            ),
+            "hard_cut": word_limit_report["truncated"],
+            "word_limited": word_limited,
+            "planned_target_ms": planned_target_ms,
+            # The budget the lesson was planned inside (domain.script_budget), and what happened to
+            # the written text before the hard cut: whole passages taken out to fit it, and the
+            # words before and after. The hard cut above then normally finds nothing to remove.
+            "budget": {
+                "limit": word_budget.limit if word_budget is not None else None,
+                "opening_words": word_budget.opening_words if word_budget is not None else 0,
+                "closing_words": word_budget.closing_words if word_budget is not None else 0,
+                "body_words": word_budget.body_words if word_budget is not None else None,
+                "words_written": words_written,
+                "words_before_budget_trim": words_before_budget,
+                "words_after_budget_trim": words_after_budget,
+                "passages_trimmed": len(budget_trims),
+                "floor_relaxed": budget_floor_relaxed,
+            },
+            # Facts about the script as saved, not the plan: whether it ends in a closing, and
+            # the topics the cuts took out of the lesson entirely (ids and titles).
+            "conclusion_present": final_has_closing,
+            "topics_cut_ids": [str(topic_id) for topic_id in topics_cut],
+            "topics_cut": [
+                title_of_topic[topic_id] for topic_id in topics_cut if topic_id in title_of_topic
+            ],
+        },
         # The first pass's own length, before any correction: what the correction pass gained (or
         # not) is then measurable from the job's history rather than guessed.
         "first_pass_estimated_ms": first_pass_estimated_ms,
@@ -2312,7 +2596,14 @@ async def _generate_and_attach(
         # the largest value that still fits every topic in the target (down to
         # ``ABSOLUTE_MIN_SECTION_DURATION_MS``). The UI reads this flag to tell the reader the
         # lesson covers all accepted topics but at less depth than usual.
-        "concise_coverage": plan.concise,
+        # Judged on the script as saved, not on the plan: true when the plan was concise, or when a
+        # topic ended with less narration than a standard-depth section (the word budget makes
+        # that the usual case), or when a topic lost all of its narration to the cuts.
+        # ``planned_concise_coverage`` is what the plan alone said.
+        "concise_coverage": plan.concise
+        or bool(topics_cut)
+        or _any_topic_below(validated.segments, topics, settings.MIN_SECTION_DURATION_MS),
+        "planned_concise_coverage": plan.concise,
         "section_floor_ms": plan.floor_ms,
         # Whether some sections cover several consecutive topics (more topics than sections of the
         # absolute floor fit in the target, or than MAX_SCRIPT_SECTIONS), and how many sections.
@@ -2334,9 +2625,10 @@ async def _generate_and_attach(
                 "no_evidence": [topics_by_id[t].title for t in no_evidence_ids],
                 "min_topic_ms": settings.MIN_TOPIC_EXPLANATION_MS,
                 # The length selection planned against (target plus fitting tolerance).
-                "budget_ms": selection_budget_ms(
-                    project.target_duration_ms, settings.SCRIPT_DURATION_TOLERANCE
-                ),
+                "budget_ms": selection_budget_ms(planned_target_ms, plan_tolerance),
+                # True when the word limit, not the target, is what the selection planned against
+                # (domain.script_budget): the omissions are then "left out to fit the word limit".
+                "word_limited": word_limited,
                 "capacity": selection.capacity,
                 # How much slower than its words the claims' wording is expected to be spoken.
                 "pace_percent": pace,
@@ -2368,7 +2660,7 @@ async def _generate_and_attach(
         # longer. ``None`` when the length is as asked.
         "shortfall_reason": _shortfall_reason(
             short=validated.estimated_duration_ms
-            < target * (1 - settings.SCRIPT_DURATION_TOLERANCE),
+            < planned_target_ms * (1 - settings.SCRIPT_DURATION_TOLERANCE),
             evidence_limited=_evidence_limited(
                 {
                     str(claim_id)
@@ -2458,6 +2750,17 @@ async def list_scripts(
     return await scripts_repo.list_by_project(session, project_id, limit=limit, cursor=cursor)
 
 
+async def script_word_counts(
+    session: AsyncSession, *, project_id: UUID, scripts: Sequence[ScriptRecord]
+) -> dict[UUID, int]:
+    """The words of each script's stored narration (``domain.script_words.count_words``), for the
+    scripts that have any: a pending or failed script has no text and is left out."""
+    texts = await scripts_repo.narration_texts_by_script(
+        session, project_id=project_id, script_ids=[script.id for script in scripts]
+    )
+    return {script_id: count_script_words(parts) for script_id, parts in texts.items() if parts}
+
+
 async def assemble_script_detail(
     session: AsyncSession, *, project_id: UUID, owner_id: UUID, script_id: UUID
 ) -> ScriptDetail:
@@ -2466,7 +2769,7 @@ async def assemble_script_detail(
     for the segment->claim links, one for the claim records, whatever the
     segment count.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     script = await scripts_repo.get_by_id_for_project(session, script_id, project_id)
     if script is None:
@@ -2494,6 +2797,8 @@ async def assemble_script_detail(
 
     return ScriptDetail(
         script=script,
+        word_count=count_script_words([segment.narration_text for segment in segments]),
+        word_limit=script_word_limit.limit_for_project(project.source_type),
         segments=tuple(
             ScriptSegmentDetail(
                 segment=segment,
@@ -2523,13 +2828,19 @@ async def approve_script(
     but this keeps the "one active script" invariant self-healing), then
     audit-logs the approval.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     script = await scripts_repo.get_by_id_for_project(session, script_id, project_id)
     if script is None:
         raise NotFoundError(f"Script {script_id} not found.")
     if script.status != "draft":
         raise ConflictError(f"Only a draft script can be approved; this one is '{script.status}'.")
+    # A Keywords Mode script over the word limit is never approved, whenever and however it was
+    # written (a draft saved before the limit existed is still a draft): checked on the stored
+    # text. A PDF project's script has no word limit (domain.script_words.word_limit_for).
+    await script_word_limit.ensure_within_word_limit(
+        session, script_id=script_id, source_type=project.source_type, action="approved"
+    )
 
     await scripts_repo.supersede_active(session, project_id=project_id, except_id=script_id)
     approved = await scripts_repo.set_status(
