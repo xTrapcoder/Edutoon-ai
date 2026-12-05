@@ -15,8 +15,8 @@ stand-in.
 | Module 1 | `Welcome and the rules of the site` — `01a13ec3-651f-7960-8c5b-12fcfe272a8e` (640x360, 8 s, has a published assessment) |
 | Module 2 | `Emergency exits and lifting` — `01a13ec3-72d1-7b1a-8b45-620af49a5af8` (1280x720, 8 s, no assessment) |
 | Assessment (module 1) | 5 questions, pass threshold 70 % — so **4 of 5** is needed (3 of 5 is 60 % and fails; 4 of 5 is 80 % and passes) |
-| Employee | `durgesh200417+employee@gmail.com` — a **pending invitation**; no user, no enrolment yet |
-| Administrator | `durgesh200417@gmail.com` (existing) |
+| Employee | `<employee email>` — a **pending invitation**; no user, no enrolment yet |
+| Administrator | `<owner email>` (existing) |
 
 The two videos are real, tiny MP4s (H.264 + AAC) made with FFmpeg; the project, approved script and
 two render rows behind them were written directly (a full pipeline run needs a provider key). The
@@ -46,8 +46,8 @@ API=http://localhost:8000
 COURSE=01a13ec3-5762-75ae-87c2-c89762e078a2
 M1=01a13ec3-651f-7960-8c5b-12fcfe272a8e
 M2=01a13ec3-72d1-7b1a-8b45-620af49a5af8
-ADMIN_EMAIL=durgesh200417@gmail.com
-EMP_EMAIL=durgesh200417+employee@gmail.com
+ADMIN_EMAIL=<owner email>
+EMP_EMAIL=<employee email>
 TOKEN_SCRIPT=/c/Projects/Edutoon-ai-master/Edutoon-ai-master/apps/api
 
 tok() { (cd "$TOKEN_SCRIPT" && uv run python scripts/dev_clerk_token.py --email "$1" 2>/dev/null); }
@@ -72,7 +72,7 @@ area*.
 
 ## 3. Employee: sign up (browser)
 
-1. Open `http://localhost:3000/sign-up` and sign up with `durgesh200417+employee@gmail.com`.
+1. Open `http://localhost:3000/sign-up` and sign up with `<employee email>`.
 2. Clerk e-mails a verification code to your inbox; enter it. (That verification is what puts
    `email_verified: true` in the token, which the API requires to provision someone.)
 3. If Clerk refuses the sign-up (an instance restricted to invitations), create the user in the Clerk

@@ -181,7 +181,7 @@ current pipeline for each mode; the 4/8/10 `MAX_CLAIMS_PER_TOPIC` comparison; GP
 - The web app was talking to the QA API (:8000) - the "UI QA mode" banner and "Priya Nair" persona are the stub Clerk.
   The ~20 "demo" projects were **not** sample data: they were real rows earlier QA runs had created under the
   stand-in user `ui-qa@example.test` in the normal database (36 projects; the user's own 9 belong to
-  `durgesh200417@gmail.com` and were not touched). A fresh real user receives none (invitation required; every
+  `<owner email>` and were not touched). A fresh real user receives none (invitation required; every
   project list is scoped to its owner).
 
 ## B. Changes
