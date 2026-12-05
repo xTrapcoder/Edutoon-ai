@@ -8,6 +8,38 @@ detailed evidence of earlier rounds stays in `docs/requirements-checklist-2026-1
 Status vocabulary (the owner's): **Verified** · **Implemented but not fully verified** ·
 **Pending** · **Blocked**. "Verified" means a test or a measured real output, named in the row.
 
+## Navigation and current status (added 2026-11-12)
+
+A reading aid. It points at the records below and says where each topic's latest recorded status lives; it replaces none of them. Apart from this block and the paragraphs that begin "Historical note (added 2026-11-12)" or "Clarification (added 2026-11-12)", nothing in this file was edited. Where this block and a dated record differ, the dated record is the evidence.
+
+Labels: **Implemented** · **Verified** (always qualified by where: automated test, QA stack, real application or real Clerk) · **Partially verified** · **Pending verification** · **Blocked** · **Known limitation** · **Historical record**. They sit beside the owner's vocabulary above and the PASS / PARTIAL / FAIL / BLOCKED statuses of the acceptance table; they do not replace them. Implemented is not verified, a QA-stack pass is not a deployment check, and an API refusal is not proof that a page is protected by middleware.
+
+| Topic | Latest recorded status (as of 2026-11-12) | Start here | Older evidence |
+| --- | --- | --- | --- |
+| Project overview and architecture | Not covered in this file. Product, stack and layer rules are in `CLAUDE.md` and `apps/api/README.md`. | [Git and safety](#git-and-safety) | - |
+| Repository and version log | **Historical record.** At the start of the 2026-11-12 pass: HEAD `4ab1d5c`, 148 changed or untracked paths, branch `feat/pasted-text-source`. The [Git and safety](#git-and-safety) section gives HEAD `7018a13` as of 2026-11-01 (stale on that point). The [Versions](#versions) table is in order of writing, not strictly numeric (v13 is followed by v10; the duplicate v7 label was resolved on 2026-11-12, see the note under the Versions table). | [Versions](#versions) | [Git and safety](#git-and-safety) |
+| Acceptance (16 requirements) | Authoritative table: [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) (edited in place for v11 and v12). **PASS** 1, 4, 5, 7, 9, 10, 15, 16; 14 **PASS except listening**; 3 voice quality **PASS**, AGPL-3.0 licence decision **open**; **PARTIAL** 2, 6, 11, 13; **BLOCKED** 8; **FAIL** 12. | [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) | [v10 summary](#final-acceptance-summary---end-of-the-earlier-2026-10-31-session-v10---historical-the-v9-table-at-the-top-edited-in-place-for-v11-is-the-authoritative-one), [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table), [v6 table](#requirements-v6---historical-superseded-by-the-v9-table), [test matrix](#test-matrix-owners-20-scenarios) |
+| AI pipeline: grounding and coverage | **Partially verified.** Blocker B (source grounding) is closed for the splice class only; writer-added embellishment is a **known limitation** that lexical checks cannot separate from paraphrase. Blocker A (coverage report) is fixed for its three instances and not claimed complete. Both rest on a free local 7B judge; no person has checked a video against its source. | [Blockers](#blockers), [v11 addendum](#session-addendum---2026-10-31-final-completion-day-v11) | [Blocker B](#blocker-b---source-grounding-full-record-docsblocker-b-investigation-2026-10-31md), [Blocker A](#blocker-a---coverage-reporting-domaintopic_alignmenttopics_a_claim_teaches-domaintopic_coveragepy), [evening addendum (Modes A-C)](#session-addendum---2026-10-31-evening-mode-a-re-run-evidence-updates-modes-b-and-c-follow-below-as-they-finish) |
+| Three input modes and finished videos | **Partially verified** (row 6). All three modes produced valid, branded MP4s on 2026-10-31 (B and C regenerated as v2); on 2026-11-01 each played and downloaded byte-identically through the project page (v12). Keywords mode is an openly labelled, unverified general-knowledge lesson. Nobody has listened to or watched the outputs as a person (row 14). | [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) rows 6, 14 | [evening addendum (Modes A-C)](#session-addendum---2026-10-31-evening-mode-a-re-run-evidence-updates-modes-b-and-c-follow-below-as-they-finish), [Mode C v2 / Mode B v2](#mode-c-regenerated-v2-and-mode-b-v2) |
+| PDF and PDF + Keywords workflows | Same evidence as the row above (Modes A and C). The only PDF-specific dated records here are the 2026-10-31 runs and the upload checks below; the 2026-11-12 word-limit rule for these modes is recorded outside this file (next row). | [evening addendum (Modes A-C)](#session-addendum---2026-10-31-evening-mode-a-re-run-evidence-updates-modes-b-and-c-follow-below-as-they-finish) | [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table), [v6 table](#requirements-v6---historical-superseded-by-the-v9-table) |
+| Source upload restrictions (50 pages, 50 MB) | **Verified** (row 7): real QA API boundary checks, 2026-10-30, 15 of 15 as required, plus automated tests. **Known limitation:** the browser cannot count the pages of a PDF whose page tree is in a compressed object stream (the API still refuses it). This file holds no later dated record of upload rules. | [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) row 7 | [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table) row 7, [v6 table](#requirements-v6---historical-superseded-by-the-v9-table) row 7, [owner's decisions](#owners-final-decisions-2026-10-30) |
+| Script generation and word-limit rules | **Implemented and verified by automated tests (previously completed work, recorded 2026-11-12).** The 500-word limit (2026-11-06 / 11-07 records) applies only to Keywords Only (`source_type: topic`) since the owner's 2026-11-12 decision; PDF Only and PDF + Keywords have no fixed word limit and stay bounded by the 600 s ceiling and the claim checks (`CLAUDE.md`; `apps/api/README.md`). Evidence (21 tests, the 500 / 501-word boundary, PDF scripts of 522 to 1,500 words, mutation checks): [mode-aware word-limit record](#mode-aware-word-limit-verification-2026-11-12---previously-completed-work-recorded-here). That record is of earlier verification, not a run made for this file. Real-model quality of 500-word lessons: **pending**. | [keyword shape / 500 words](#keyword-shape-and-the-500-word-script-limit-2026-11-06) | [word budget](#the-word-budget-planning-inside-500-words-2026-11-07) |
+| Authentication and authorisation | Three separate statuses. (1) Current release configuration: `AUTH_MODE=anonymous` (`CLAUDE.md`, "Authentication mode", 2026-11-04). (2) API-level role authorisation in anonymous mode: **verified** on an isolated QA stack, 2026-11-12 (training routes). (3) Clerk mode: real sign-in, logout, refresh, expiry, real-account ownership and the Clerk-mode edge check (`auth.protect()`) are **Blocked / pending verification**; row 8 is BLOCKED and nothing in this file resolves it. Also owner-pending (v13): Clerk Restricted sign-up and real sign-in. | [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) row 8, [training access control](#training-navigation-and-access-control-2026-11-12) | [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table) row 8, [v6 table](#requirements-v6---historical-superseded-by-the-v9-table) row 8 |
+| Anonymous-mode access control | **Verified at the API layer** (2026-11-12). In anonymous mode the web middleware protects no route by design; the four training pages load for a visitor and the API answers 403 / 404. This is not evidence for Clerk-mode middleware. | [training pages, anonymous mode](#verified-training-pages-in-auth_modeanonymous-2026-11-12) | [training access control](#training-navigation-and-access-control-2026-11-12) |
+| Training administration and employee access | **Partially verified.** Verified (API layer, QA stack): a visitor gets 403 on the admin and employee list routes and 404 on course routes, including for a course that exists (marker course: create 201, visitor 404 byte-identical to a missing id, delete 204) - resource-enumeration protection. Not verified: Clerk mode, real employee and administrator sessions, a live assessment-editor screen. The sidebar entry was removed (discoverability only; pages and API remain). Known and not acted on: cosmetic redirect flicker (no code fix); one unreproduced `getComputedStyle` console error. QA residue: 7 anonymous user rows in `edutoon_qa` in total, append-only audit entries, 2 Redis idempotency keys that expire by themselves. The real application (:3000 / :8000) was untouched. | [existing course not reachable](#verified-an-existing-training-course-is-not-reachable-by-a-visitor-2026-11-12), [training pages, anonymous mode](#verified-training-pages-in-auth_modeanonymous-2026-11-12) | [training access control](#training-navigation-and-access-control-2026-11-12) |
+| UI and responsive layout | **Partially verified.** Button overflow: instances 1 and 2 fixed and measured in a browser; instance 3 is a defensive fix checked only on a replica and by a component test (no live screen); tests pin classes, not pixel widths; no shared-primitive refactor decided. | [button overflow](#button-overflow-root-cause-three-instances-and-one-defensive-fix-2026-11-12) | - |
+| Backend and frontend testing | Latest **reported** full-suite results (earlier project work, recorded 2026-11-12, not run for that record): backend 6,457 passed, 26 skipped; frontend 475 passed in 44 test files ([full-suite evidence 2026-11-12](#full-suite-evidence-2026-11-12)). **Newly executed at the end of 2026-11-12 (architecture hardening):** 6,514 passed, 26 skipped, exit 0, 23 min 01 s (run alone; an earlier run of the same suite on the same tree was interrupted at about 89 % with no summary and is not counted); 46 files, 515 tests passed, exit 0, twice in a row with the ordinary command (82.4 s and 78.1 s) (see the [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile)). **Earlier the same day (release-readiness follow-up):** 6,469 passed, 26 skipped, exit 0, 24 min 05 s (second full run of the day, run alone; the first took 16 min 40 s on the tree before this follow-up); 45 files, 492 tests passed, exit 0, run with `--maxWorkers=6`. **Runs with the default worker count failed** on this busy machine (about 22 % background CPU): three full runs gave 13, 9 and 12-14 failures, every one "Test timed out in 5000ms" and different tests each time; the 16 files involved, run alone, passed 208 of 208, and no timeout is counted as a pass. **Earlier in the same day (video-quality pass):** 6,469 passed, 26 skipped, exit 0, 16 min 40 s (full run, nothing else running; the log is kept in the session scratch folder). It includes the 21 tests of `test_word_limit_keywords_only.py` and the new limiter tests; 45 files, 479 tests passed (final run). Earlier full runs, made while the new download-profile test file was being written, failed in that file only: 1 failed on a selector that also matched the orientation text, then 2 and 3 failed on one-second timeouts under full-suite load; explicit timeouts fixed it and no other file failed in any run (same section). The v13 results (2026-11-03: API 6,221 passed, web 358 passed) are history. 2026-11-12 also saw a focused run of 464 passed, 1 skipped, 6 deselected, then the 6 separately, 6 passed; the slow-test optimisation is proposed, not implemented. | [full-suite evidence 2026-11-12](#full-suite-evidence-2026-11-12), [testing note](#testing-note-the-slow-50-page-pdf-upload-tests-2026-11-12) | [Versions](#versions) (v13), acceptance table row 16 |
+| Video output quality (size, encoding, audio) | **Implemented and verified by measurement; listening outstanding.** Final (`high`) 1920x1080, Preview 960x540, 30 fps, H.264 High level 4.0 / 3.1, AAC 22.05 kHz mono, narration peak-limited to -1.5 dBFS. Verified on real QA storyboards rendered to a scratch folder: technical checks, frames, audio levels, time and memory; horizontal and vertical (vertical logo, footer and margins checked on frames and by measurement; vertical hierarchy diagrams checked on 7 real scenes: drawn correctly, no fallback); an 8:58 lesson (147 s, 550 MB, 24.6 MB); **the GPU encoder is not used by the application (default `libx264`) and was no better at matched quality, so the default is unchanged**; **playback in a browser** (Chromium in the Claude app's browser pane, not the web app's own player) and automated tests. **Not verified:** a render of exactly 10:00, the queued job path at 1080p, browser playback of the GPU-encoded file, a human review of the vertical render at speed. **Listening: not performed (inconclusive).** **Known limitation:** sparse slides and repeated closing cards are template and content matters, not changed. The reference video was a Preview render; the card opens on Preview unless a Final exists (owner: keep preview-first). | [video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12), [release-readiness follow-up](#release-readiness-follow-up-2026-11-12-duration-copy-720p-wording-remaining-video-checks) | acceptance table rows 9, 10, 14 |
+| Target duration limit (10:00) | **Verified (automated tests, 2026-11-12).** The policy is unchanged: 1:00 to 10:00. The API is now the single source: `services/limits.py` supplies the number that project create and update enforce **and** that `GET /v1/limits` reports; the web app reads it (`useDurationRange`) for the length control, the wizard, the edit dialog and its notices, keeping one fallback (the shipped 1:00-10:00) only for when the answer cannot be loaded. Changing `MAX_RENDER_DURATION_MS` changes both what is refused and what the form offers, proved by tests that edit no web constant. **Owner decisions still open:** the database CHECK, API schema and domain still accept 1-60 minutes (only the service layer enforces 10:00). | [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile) | `apps/api/src/edutoon/services/limits.py`, `apps/web/lib/api/queries.ts` |
+| Render performance | **Measured (one storyboard, 2026-11-12).** 1080p of the 2:30 lesson takes about 47 s run one scene at a time: Pillow (scene set-up, drawing, bytes) about 31 %, RGB-to-YUV conversion and piping about 32 %, x264 about 35 %, audio and mux about 4 %; no single stage dominates, which is why NVENC (x264 only) saved nothing. A narrow optimisation is proposed, not made. | [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile) | [video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12) |
+| Known issues and limitations | **Known limitation** items: writer-added embellishment; local-judge reliability; low diagram yield (row 11); no genuine presenter (row 12, FAIL); the two training-page observations above; QA residue; slow upload tests. | [Blockers](#blockers), [acceptance table](#requirements---current-acceptance-table-v9-2026-10-31---the-only-current-one) | [v11 addendum](#session-addendum---2026-10-31-final-completion-day-v11), [testing note](#testing-note-the-slow-50-page-pdf-upload-tests-2026-11-12) |
+| Release readiness and pending verification | **Pending** (owner): Clerk sign-in and sign-up checks; listening to and watching the videos (still not done: no audio has been listened to by a person or by me); fact-check against sources; licensing (Piper, voice model AGPL-3.0, FFmpeg/x264, H.264/AAC - no legal clearance claimed); commit approval; pasted text as a mode (K6); regenerating the 937-word legacy script. This file declares no release-ready verdict. | [Blockers](#blockers) | [v10 summary](#final-acceptance-summary---end-of-the-earlier-2026-10-31-session-v10---historical-the-v9-table-at-the-top-edited-in-place-for-v11-is-the-authoritative-one) (owner decisions list) |
+| Historical verification and implementation records | **Historical record**, kept whole: [v6 table](#requirements-v6---historical-superseded-by-the-v9-table), [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table), [v10 summary](#final-acceptance-summary---end-of-the-earlier-2026-10-31-session-v10---historical-the-v9-table-at-the-top-edited-in-place-for-v11-is-the-authoritative-one), [evening addendum (Modes A-C)](#session-addendum---2026-10-31-evening-mode-a-re-run-evidence-updates-modes-b-and-c-follow-below-as-they-finish), [v11 addendum](#session-addendum---2026-10-31-final-completion-day-v11), [test matrix](#test-matrix-owners-20-scenarios), [owner's decisions](#owners-final-decisions-2026-10-30). | [Versions](#versions) | - |
+
+Update (added 2026-11-13): the "Target duration limit" row above, which calls the web limit a hand-copied constant, is superseded by the "Architecture hardening (2026-11-12)" record and by the [verification follow-up](#verification-follow-up-2026-11-13-duration-limit-diagrams-render-profile-interrupted-run): the length control now reads `GET /v1/limits`. The same section records that the backend run of 2026-11-12 that ended at about 89 % was ended by a Windows restart, not by a test, and gives the latest full-suite counts (backend 7,019 passed / 26 skipped; web 46 files / 515 tests passed). Nothing above was edited.
+
+Update (added 2026-11-16): the "Video output quality" row above (Final 1920x1080, Preview 960x540) and the "UI and responsive layout" row (sticky patterns not audited) are superseded: Final is 1280x720 / 720x1280 and Preview 640x360 / 360x640 at 30 fps ("Decision applied: 720p is the Final profile"), and the sticky layouts were audited on 2026-11-16. The latest full-suite counts are backend 7,020 passed / 26 skipped and web 520 passed. The close-out record, the external blockers and the list of unfinished items are in [Finalization report: quality and rendering work (2026-11-16)](#finalization-report-quality-and-rendering-work-2026-11-16).
+
 ## Versions
 
 | Version | When (IST) | What changed |
@@ -22,9 +54,24 @@ Status vocabulary (the owner's): **Verified** · **Implemented but not fully ver
 | v9 | 2026-10-31 11:30 | Final session: Diversification selection-budget fix, narration-derived diagrams, diagram-word grounding, voice approval pack, presenter decision, Clerk checks against the real instance. Stopped at 1.6 GB free on C:. See the v9 table. |
 | v11 | 2026-10-31 18:55 | Final completion day: Blocker B traced, reproduced and closed for the splice class (writer-added embellishment recorded as a separate named limitation, not a residual blocker), Blocker A fixed for its three instances (and the fix made the Mode A and C reports read incomplete), Mode C regenerated (v2) and Mode B regenerated (v2), licensing / Clerk / owner-review documents, all gates rerun (API 6,220 / web 354 / ruff / mypy / tsc / ESLint / build). See "Session addendum - 2026-10-31 final completion day (v11)" and the authoritative table below, edited in place. |
 | v12 | 2026-11-01 | Pre-HR-demo completion pass, no commit: **full API suite on the final tree 6,221 passed, 25 skipped, 0 failed; web 37 files, 358 passed**; ruff, ruff format, mypy, contract, tsc, ESLint and production build clean. Two defects found by using the app and fixed with tests: a coverage false positive from a one-word match (`topic_alignment`), and open registration on `/sign-up` (now invitation-only in the web app). Narration embellishment re-measured on 1,042 sentences, no rule adopted. Three videos re-validated (hashes unchanged; play and download byte-identical through the UI). Licensing re-verified; Clerk guide gains steps 9-10. See `docs/final-technical-report-2026-11-01.md`. |
+| v13 | 2026-11-03 | Closure verification, no commit: **full API suite 6,221 passed, 25 skipped, 0 failed, exit 0 (28 min 59 s); web 37 files, 358 passed**; ruff, format, mypy, tsc, ESLint and build clean (recorded before the tree changed). Blockers A and B re-run alone: 7 + 26 = 33 passed. Three videos re-validated (hashes unchanged, decode clean, branding pass). Normal stack started (API, web, worker, health ok); a keywords lesson was generated, validated, streamed, downloaded and played on the QA stack (not signed in on the normal app). Voice licensing re-assessed: AGPL-3.0 is the model file's licence and does not establish training-data rights. **Someone else began editing source files at 21:13 (keyword limit, Training nav): the contract is out of date and one app-shell test fails until that work is finished.** Owner-pending: Clerk Restricted sign-up and real sign-in, listening, licensing decision, commit approval. See `docs/final-technical-report-2026-11-03.md`. |
 | v10 | 2026-10-31 17:15 | Evening acceptance pass, evidence only (no code change, no commit): Blocker A gains the NAV instance; claims-pagination evidence; Mode A final MP4 validated and documented; **full API 6,174 passed / web 354 passed**; Mode B (keywords, 126.37 s) and Mode C (PDF + keywords, 179.90 s) run and technically validated; new finding C-1, adopted as Blocker B. Rows 6, 14, 16 updated in the v9 table; rows 2, 6 and 13 are PARTIAL. Later the same evening (documentation and gates only): Blocker B ranked first and separated from Blocker A, the grounding architecture described with its limits, Hybrid funds recorded as Blocker A's third instance, ruff / ruff format / mypy run and clean, final acceptance summary added. See "Session addendum - 2026-10-31 evening". |
 | v7 | 2026-10-30 23:30 | **Narration-time estimate calibrated** on 479 real passages (14 scripts): speech units (letters, abbreviation letters, digits), a cautious rate for the 600 s ceiling (1.04-1.14 times every measured script) and a quick rate for the 23 s minimum (never over any measured topic of 15 s or more). **Law Buddy v4** (same verified claims, calibrated code): MP4 **539.70 s**, 20 of 40 topics explained (17 full, 3 concise), 20 omitted and named, 18 of 20 topics >= 23 s measured. **Claim-pool fix** for the 23 s top-up (after v4; not in the v4 video). **Indian-English voice option** installed and pinned (AGPL-3.0, not the default, owner approval pending). **50-page / 50 MB real API checks: 15 of 15 as required.** **Final suites NOT run:** at 23:05 drive C reached 90 MB free (Windows grew `pagefile.sys` to 33.2 GB under memory pressure), the API suite crashed after 21 tests, and Docker's Postgres and Redis became unreachable (`runc: input/output error`). Owner action needed (Blockers, item 0). |
-| v7 | 2026-10-30 23:15 | **Law Buddy v4 finished and was inspected** (`apps/api/var/review/fresh-2026-10-29/pdf-long-law-buddy-v4.mp4`): ffprobe **539.70 s** (cap 600), H.264 High 1280x720 30 fps + AAC-LC mono 22.05 kHz, audio 539.684 s (A/V difference 16 ms), 16,191 frames, 0 black spans, full decode clean, logo diff 2.06-2.38 and footer diff 2.21-2.37 at 5 times (`scripts/verify_video_branding.py`), 12 further frames viewed (contact sheet `frames-law-v4/contact-sheet.png`). Timings: script 39 m 15 s (21:59:20-22:38:35), narration 36 s, **storyboard 22 m 22 s**, **render 51 s**. Coverage (`pdf-long-law-buddy-v4-coverage.json`): 40 topics, 20 explained (17 full, 3 concise), **20 omitted** (all "left out so every topic gets a real explanation within the target length"; none for lack of evidence), 0 off-topic, 0 concept mismatches; **18 of 20 topics >= 23 s measured; 2 below**: Development Environment Setup 17.1 s (script-time top-up found no unused claim: 3 given, 3 narrated; the topic was scripted **before** the claim-pool fix, so this artifact does not show whether the fix would have helped) and Backend Layer 21.7 s (**two of its passages, 12.0 s, were removed by the 570 s ceiling trim** - a duration-cap effect, not the claim pool; `ceiling_floor_relaxed` true). Full 50-page/50 MB matrix on the real QA API (row 7). Web suite **351/351**, web lint and `tsc` clean, ruff and mypy clean. **At ~23:05 the machine's disk filled (3 GB free before, 0 for a moment) during the 50 MB uploads; Docker's VM went read-only and the Postgres container stopped** - every database-backed step after that (API suite rerun, three-mode runs, v5) is **blocked until Docker Desktop is restarted and disk is freed**. |
+| v7 (23:15 checkpoint) | 2026-10-30 23:15 | **Law Buddy v4 finished and was inspected** (`apps/api/var/review/fresh-2026-10-29/pdf-long-law-buddy-v4.mp4`): ffprobe **539.70 s** (cap 600), H.264 High 1280x720 30 fps + AAC-LC mono 22.05 kHz, audio 539.684 s (A/V difference 16 ms), 16,191 frames, 0 black spans, full decode clean, logo diff 2.06-2.38 and footer diff 2.21-2.37 at 5 times (`scripts/verify_video_branding.py`), 12 further frames viewed (contact sheet `frames-law-v4/contact-sheet.png`). Timings: script 39 m 15 s (21:59:20-22:38:35), narration 36 s, **storyboard 22 m 22 s**, **render 51 s**. Coverage (`pdf-long-law-buddy-v4-coverage.json`): 40 topics, 20 explained (17 full, 3 concise), **20 omitted** (all "left out so every topic gets a real explanation within the target length"; none for lack of evidence), 0 off-topic, 0 concept mismatches; **18 of 20 topics >= 23 s measured; 2 below**: Development Environment Setup 17.1 s (script-time top-up found no unused claim: 3 given, 3 narrated; the topic was scripted **before** the claim-pool fix, so this artifact does not show whether the fix would have helped) and Backend Layer 21.7 s (**two of its passages, 12.0 s, were removed by the 570 s ceiling trim** - a duration-cap effect, not the claim pool; `ceiling_floor_relaxed` true). Full 50-page/50 MB matrix on the real QA API (row 7). Web suite **351/351**, web lint and `tsc` clean, ruff and mypy clean. **At ~23:05 the machine's disk filled (3 GB free before, 0 for a moment) during the 50 MB uploads; Docker's VM went read-only and the Postgres container stopped** - every database-backed step after that (API suite rerun, three-mode runs, v5) is **blocked until Docker Desktop is restarted and disk is freed**. |
+| v14 | 2026-11-12 | Documentation and video-quality pass, no commit: mode-aware word-limit evidence and the latest reported full-suite results recorded ([mode-aware word-limit record](#mode-aware-word-limit-verification-2026-11-12---previously-completed-work-recorded-here), [full-suite evidence 2026-11-12](#full-suite-evidence-2026-11-12)); the duplicate v7 label resolved (note below); the render output specification raised to 1920x1080 with a peak-limited narration ([video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12)). |
+| v15 | 2026-11-12 | Release-readiness follow-up, no commit: the wizard's "up to 30:00" copy corrected to the real 10:00 limit with regression tests; 720p wording in `CLAUDE.md` and `apps/api/README.md` updated to the 1080p / 540p profiles; remaining video checks run in isolated QA (browser playback, vertical, an 8:58 render, the GPU encoder); listening still outstanding. See the [release-readiness follow-up](#release-readiness-follow-up-2026-11-12-duration-copy-720p-wording-remaining-video-checks). |
+| v16 | 2026-11-12 | Architecture hardening, no commit: vertical hierarchy diagrams checked on real scenes (no fix needed) with 27 regression tests; the 10-minute limit now served by the API (`GET /v1/limits`) and read by the web app instead of a copied constant; Vitest capped at 6 workers; rendering stages profiled (no single dominant stage; Pillow is about a third). See the [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile). |
+| v17 | 2026-11-13 | Verification follow-up, no commit: the 10:00 limit is served by `GET /v1/limits` and proven by tests (loading, failure, fallback, no web copy); the 45-scene diagram result defined and regression-tested at both sizes; render profile recorded; the interrupted backend run traced to a Windows restart; full suites rerun (backend 7,019 passed, 26 skipped; web 46 files, 515 tests passed); records the overlap with a parallel session working on the same items. See the [verification follow-up](#verification-follow-up-2026-11-13-duration-limit-diagrams-render-profile-interrupted-run). |
+| v18 | 2026-11-13 | Audit follow-up (second pass), no commit: backend test counts reconciled exactly (+550 collected tests), the Windows restart incident documented from the event log, Vitest worker cap re-measured and kept, Prettier left unchanged, production build run, `/v1/limits` checked live on the QA API, the web app's own player checked with a real 1080p file. Corrects two numbers of v17. See the [audit follow-up](#audit-follow-up-2026-11-13-second-pass-test-counts-windows-restart-test-configuration-release-checks). |
+| v19 | 2026-11-13 | Third pass (QA and UI), no commit: the Script Studio's sticky Sections list overlapping the cards below it at 1024-1279 px fixed (one class change) with regression tests and a five-width browser check; a topic-by-topic wrap fix found by that check; the testing/restart rule added to `CLAUDE.md`; the queued 1080p render path verified end to end in an isolated clone; the vertical 1080p video checked in the web app's own player. See the [third pass](#third-pass-2026-11-13-script-page-overlap-qa-isolation-vertical-player-testing-rule). |
+| v20 | 2026-11-14 | Owner decision: 1080p is not mandatory. 720p against 1080p evaluated on the same real storyboard, horizontal and vertical (time, size, memory, readability, sharpness, compression, audio, playback in the app's player). Result: 720p meets the acceptance criteria and is **recommended as the default Final profile**, 1080p kept as an option; **no code changed, no video regenerated**, implementation awaits the owner's go-ahead. See the [profile evaluation](#final-profile-evaluation-720p-against-1080p-2026-11-14). |
+| v21 | 2026-11-14 | Owner: "Yes, drop 1080p". The render profile is now 1280x720 / 720x1280 (Final) and 640x360 / 360x640 (Preview), H.264 levels 3.1 / 3.0, `RENDERER_VERSION` `pillow-ffmpeg/8+zuari-ed47c275`; web copy, tests and docs follow; backend 7,020 passed / 26 skipped, web 47 files / 520 tests passed. 1080p is no longer produced; existing videos untouched. See [the applied decision](#decision-applied-720p-is-the-final-profile-2026-11-14). |
+| v22 | 2026-11-16 | Finalization, no commit: stored-video specification history, VMAF methodology and the no-projector decision recorded; the two verification scripts labelled; sticky layouts of `topics-view.tsx` and `settings-step.tsx` audited (no change needed); the 4 to 8 px overflow at 1024 px accepted; player audio path measured with sound enabled; 720p Final and Preview through the queued path and cache reuse verified in the isolated environment; full backend (7,020 passed, 26 skipped) and web (520 passed) suites and all gates run. **Quality and rendering finalization closed**; external blockers and unfinished items listed in the "Finalization report" at the end. |
+| v23 | 2026-11-16 | Diagram yield, no commit: narration-derived diagrams now also cover the division form ("divided into N parts: ...", "N main actors are identified: ...") and no longer accept a clause as a name; net +2 of 1,655 stored segments (2.7 % -> 2.8 %), 3 defective diagrams removed; `STORYBOARD_RULES_VERSION` 3; full backend suite 7,028 passed, 26 skipped. See "Diagram yield (2026-11-16)" at the end. |
+| v24 | 2026-11-16 | Presenter, no commit: the opt-in drawn presenter's mouth now follows the narration (speech-timed, not phoneme lip-sync; `domain/mouth_track.py`, `presenter/2`); off by default, byte-identical output without it; 29 new tests; full backend suite 7,057 passed, 26 skipped. Row 12 still not met as a lip-synced teacher. See "Presenter: a mouth timed to the narration (2026-11-16)" at the end. |
+| v25 | 2026-11-16 | Pasted-text mode, no commit: pasted text offered again as a fourth wizard card (the API path already existed; no API, migration or contract change); two stale "40,000 characters sampled" hints corrected; mock API gained the `sources/text` route; web suite 521 passed. Not run through the real stack. See "Pasted-text mode (2026-11-16)" at the end. |
+
+Historical note (added 2026-11-12): two rows above were both labelled v7. The row dated 2026-10-30 23:30 is the one the "Requirements - final status (v7, 2026-10-30 23:30)" table belongs to and keeps the plain label; the earlier row dated 2026-10-30 23:15 (Law Buddy v4 finished and inspected) is a checkpoint from the same day and is now labelled "v7 (23:15 checkpoint)". Only that label changed; dates and text are as written. The rows remain in the order they were written.
 
 ## Git and safety
 
@@ -32,6 +79,8 @@ Branch `feat/pasted-text-source`. Local commits `cf6c6b2`, `ff77402`, `d2c6868`,
 present (`git log`); nothing pushed or deployed. The working tree holds the previous (peer) session's
 topic-selection work plus the later sessions' changes, committed locally on 2026-10-31 as one commit (subject "feat: 50-page limit, 23 s topic floor, ..."); still **not pushed or deployed**. An unrelated untracked folder `Claude outputs/` was left out of the commit. **2026-11-01:** HEAD is `7018a13` (8 ahead of `origin/master`, nothing pushed); the voice WAV folders (`Claude outputs/`, `apps/web/public/qa-voice-samples/`) and the generated `apps/web/next-env.d.ts` are deliberately uncommitted; this session's edits are uncommitted too (list in `docs/final-technical-report-2026-11-01.md`). No database reset, no
 migration (head 0024), no `.env` edited (`.env.example` gained one line).
+
+Historical note (added 2026-11-12): the HEAD and working-tree description above is the state on 2026-11-01. At the start of the 2026-11-12 documentation pass `git rev-parse` gave HEAD `4ab1d5c` with 148 changed or untracked paths, and this file already carried 204 uncommitted inserted lines from earlier sessions (git's count against the LF copy in HEAD). That pass committed and pushed nothing; whether anything was pushed after 2026-11-01 is not recorded here.
 
 ## Requirements - CURRENT acceptance table (v9, 2026-10-31) - the only current one
 
@@ -63,6 +112,10 @@ PDF + keywords video and a PDF re-run on the very last code were **not** produce
 | 14 | Final MP4 quality | **PASS** except listening | `pdf-loans-final2-validation.txt`, `keywords-final3-validation.txt`: H.264 High L3.1 1280x720 30 fps and AAC-LC 22.05 kHz mono; clean decode; 0 black spans; A/V difference 16 ms and 7 ms; Range request 206 | nobody has listened; see the note below on code versions. **Newest MP4s, all validated 2026-10-31 (ffprobe, decode, black frames, logo, footer, A/V): Mode A 149.54 s (A/V video 149.533 / audio 149.542 s), Mode B 126.37 s (3 ms), Mode C 179.90 s (2 ms); 1280x720, 30 fps, H.264 High 3.1 + AAC-LC 22.05 kHz mono; 0 black spans; logo and footer diffs under 2.5 at five times each.** |
 | 15 | Repository safety | **PASS** | no push, deploy, reset or deletion; migration head unchanged (0024); QA data kept; commit is local only | disk at 1.6 GB is an operational risk (above) |
 | 16 | Final suites and report | **PASS** (v12: full API 6,221 passed, 25 skipped, 0 failed on the final tree, 2026-11-01; web 358 passed; all gates and the build clean) | **Rerun on the final tree, 2026-10-31 evening: full API suite 6,174 passed, 25 skipped, 0 failed (15 min 06 s); web 36 files, 354 passed, 0 failed (includes the 2 claims-pagination tests); `tsc --noEmit` clean (web and contracts); ESLint clean.** (Earlier, before the late small changes: API 6,101 passed, web 351.) | **v11 (final tree): API 6,220 passed / 25 skipped / 0 failed; web 354 passed; ruff check, ruff format --check, mypy (176 files), tsc, ESLint and `next build` all clean/succeeded; contract current.** (Prettier not run again by instruction; its 31 files are pre-existing CRLF / Markdown differences.) **Earlier note:** Python gates run 2026-10-31 evening: `ruff check .` all checks passed; `ruff format --check .` 426 files already formatted; `mypy src` no issues in 175 source files. **Prettier was not re-run on the owner's instruction**; its earlier 31 reported files are pre-existing CRLF / Markdown formatting differences outside this session's changes (see the addendum) and were not reformatted |
+
+Clarification (added 2026-11-12): row 8 and the real-Clerk checks recorded in the [v6 table](#requirements-v6---historical-superseded-by-the-v9-table) and [v7 table](#requirements---final-status-v7-2026-10-30-2330---historical-superseded-by-the-v9-table) concern **Clerk mode**. Since the owner's decision of 2026-11-04 the current release runs with sign-in switched off (`AUTH_MODE=anonymous`; `CLAUDE.md`, "Authentication mode"), where the web middleware protects no route and the API is the only gate. That change did not resolve row 8: real Clerk sign-in, logout, refresh, expiry and real-account ownership remain **BLOCKED** pending the owner at a browser with real Clerk keys, and nothing in this file establishes Clerk-mode middleware behaviour. The anonymous-mode API checks of 2026-11-12 are in [training pages, anonymous mode](#verified-training-pages-in-auth_modeanonymous-2026-11-12) and [existing course not reachable](#verified-an-existing-training-course-is-not-reachable-by-a-visitor-2026-11-12).
+
+Clarification (added 2026-11-12): every video size quoted in this file for a video made before 2026-11-12 (1280x720 for `high`, 640x360 for `low`, H.264 levels 3.1 and 3.0) is a true record of that file and stays as written. From 2026-11-12 the renderer produces 1920x1080 (`high`) and 960x540 (`low`); see the [video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12). The output-specification paragraph in `CLAUDE.md` ("at most 720p") and the rendering text in `apps/api/README.md` were not part of that change and still described 720p when that clarification was written; **both were updated later the same day** (see the [release-readiness follow-up](#release-readiness-follow-up-2026-11-12-duration-copy-720p-wording-remaining-video-checks)).
 
 **Note on code versions:** the PDF video was rendered before the duplicate-diagram guard and the recap and clause fixes (it shows the same
 "Types of loans" hierarchy in two sections); the keywords video was rendered before the clause-subject fix (its one diagram,
@@ -420,6 +473,8 @@ teach**. Blocker A stays **open**; rows 2 and 13 do **not** receive an unconditi
 ("Left out so that every topic in the lesson gets a real explanation within the target length"; `claims_given` 0), while its material - "Hybrid funds invest in a mix of shares and bonds." - is **narrated three times** (segments 11, 16 and 20) under the Types of mutual funds, Equity funds and Debt funds headings.
 **Three instances across three runs (Credit Score in PDF run 2, NAV in Mode A, Hybrid funds in Mode C) demonstrate a recurring coverage-reporting reliability problem**, not an isolated case. This supersedes the earlier wording "not counted as a numbered instance".
 
+Historical note (added 2026-11-12): the wording above that Blocker A is "open" or "not fixed", or that no fix was attempted, records the state when each instance was found. It was superseded by the v11 fix for these three instances, recorded in [Blocker A](#blocker-a---coverage-reporting-domaintopic_alignmenttopics_a_claim_teaches-domaintopic_coveragepy); the Blockers introduction already carries the v11 status. Blocker A is still not claimed complete.
+
 **BLOCKER B - unsupported statements judged `supported` (found in Mode C; adopted by the owner on 2026-10-31). v11: CLOSED for the splice class - the two exit-load statements and their class are blocked and tested; writer-added embellishment is a separate named limitation (see the addendum).** "This fee is a percentage of the fund's assets" was said of the exit load (the document says it of the
 expense ratio) and "Exit loads reduce the return..." (not in the document) both passed the local judge as `supported` and are in the Mode C narration and on screen. *(Original wording: "Open, not fixed"; superseded by the v11 fix.)* See the Mode C finding C-1. Row 13 stays PARTIAL because of the named limitation, and no video here is to be treated as verified without a person checking it against the source.
 
@@ -431,3 +486,1013 @@ expense ratio) and "Exit loads reduce the return..." (not in the document) both 
 2. **Indian-English voice** — no local en-IN voice; the one free candidate (Indic-TTS `en`, 1.43 GB + PyTorch) does not fit the 3.2 GB free on C (row 3).
 3. **Real Clerk sign-in** — needs the owner at the browser (row 8).
 4. **Listening and watching** — no person has listened to the narration or watched the outputs.
+
+Historical note (added 2026-11-12): item 2 was superseded. A genuine Indian-English voice (`en_IN-navgurukul_spicor-medium`) was installed and approved by the owner on 2026-10-31 (acceptance table row 3); what stays open is its AGPL-3.0 licence decision. Items 3 and 4 remain current in substance; for item 4, the owner listened to the A/B voice samples (row 3), but the narration of the finished videos has still not been listened to (row 14).
+
+## Keyword shape and the 500-word script limit (2026-11-06)
+
+Full write-up: `docs/keyword-shape-and-word-limit-2026-11-06.md`.
+
+Historical note (added 2026-11-12): this section and the next record the 500-word limit as applying to every script, and "done" for K3, K3b and B1-B9 describes that behaviour. Its scope was narrowed by the owner's decision of 2026-11-12 ("The word limit is Keywords Mode only", `CLAUDE.md` and `apps/api/README.md`): the limit binds only a Keywords Only project (`source_type: topic`); PDF Only and PDF + Keywords (`source_type: pdf`) have no fixed word limit and remain bounded by the duration ceiling (`MAX_RENDER_DURATION_MS`, 600 s) and the claim checks. The 50 MB / 50-page upload limits are unaffected. The records below were not edited and describe Keywords Only behaviour accurately; the verification evidence for the new rule (`apps/api/tests/test_word_limit_keywords_only.py`) is recorded in the [mode-aware word-limit record](#mode-aware-word-limit-verification-2026-11-12---previously-completed-work-recorded-here), as previously completed work.
+
+| # | Item | State |
+| - | ---- | ----- |
+| K1 | A keyword is at most 6 words, per entry, enforced in the web form and the API (400, `details.entries`) | done, tested both sides |
+| K2 | The refusal message names the entries to correct and points to uploading a PDF; nothing is truncated or dropped | done |
+| K3 | 500-word script limit kept as a **resource guard** (production default 500, tested un-overridden); no script over it saved as ready or approved | done |
+| K3a | The limit's last-resort enforcement is keeping the **first 500 words in order** (no rewriting). *Superseded in part on 2026-11-07:* planning now works inside the budget (see B1-B9), so that cut should rarely run | done, tested (domain, service, API) |
+| K3b | A script already stored over the limit (the 937-word Data Science draft) is kept as historical data and refused approval, narration, storyboard and render (409 `script_over_word_limit`); the web app shows "Over the 500-word limit — regeneration required" | done, tested; replacement only on the owner's request |
+| K4 | Documented: the 200 -> 500 keyword limit raised exposure to bulk paste, and the three-mode decision left Keywords Only as the only bulk field - a product-design consequence, not user error | done |
+| K5 | "Bock beer" content = expected result of malformed keyword input in a general-knowledge lesson; not a grounding defect, no new blocker | recorded |
+| K6 | Pasted text as its own mode again | **owner's decision**, not implemented |
+
+A shape rule cannot judge relevance: a six-word-or-shorter fragment ("Modern usage") is a legal keyword.
+
+## The word budget: planning inside 500 words (2026-11-07)
+
+Technical write-up: `apps/api/README.md`, "The word budget". Tests: `tests/test_script_budget.py`,
+`tests/test_script_budget_planning.py`, `tests/test_script_word_limit.py`, web `coverage-card.test.tsx`.
+
+Historical note (added 2026-11-12): the 500-word budget described here applies to Keywords Only projects since 2026-11-12; see the note under [keyword shape / 500 words](#keyword-shape-and-the-500-word-script-limit-2026-11-06).
+
+| # | Item | State |
+| - | ---- | ----- |
+| B1 | Planning uses the length the word limit allows (500 words = 222,222 ms at 135 wpm) with no tolerance, for topic selection, the section plan and the fit trim; the project's target is not changed | done, tested |
+| B2 | The opening and the real closing are reserved before topics share the body | done, tested |
+| B3 | Prioritisation = the existing deterministic `topic_selection`, run against the budget; omitted topics are named and their records untouched | done, tested |
+| B4 | Over the limit after writing: whole passages out (never a topic's last explanation, definition or the closing), then the first-500-words cut as the last resort | done, tested |
+| B5 | Coverage is read from the stored passages; topics left out for the word limit (by the plan or by the cut) are `omitted` with that reason, never `missing` or covered; `concise_coverage` is no longer the plan's flag | done, tested |
+| B6 | The API reports `word_count`, `word_limit`, `over_word_limit`, `word_limit_truncated`, `conclusion_present`, `topics_covered`, `topics_omitted`, `topics_omitted_for_word_limit` (contracts regenerated) | done, tested |
+| B7 | The script page shows "N of 500 words", conclusion, cut, covered / omitted counts and the omitted topics with the reason; "Script requires regeneration" for a legacy over-limit script | done, tested (unit) |
+| B8 | The legacy 937-word script is untouched and still cannot be approved, narrated, storyboarded or rendered; no job was created | unchanged, tested |
+| B9 | A test runs the production default (no override) | `test_the_production_default_of_500_words_is_what_runs_when_nothing_overrides_it` |
+
+**Not verified / owner decisions.** Real model quality of a lesson planned at 500 words (no provider key);
+real generation time and token cost (only stand-in call counts and requested lengths were compared);
+the Data Science project has 200 accepted topics - a regenerated 500-word script would teach about a dozen
+of them, which is the owner's call to make (nothing was regenerated); whether to keep the low-key
+omitted-topic notice or make it a prominent warning; no human has read a 500-word lesson.
+
+
+## Testing note: the slow 50-page PDF upload tests (2026-11-12)
+
+`tests/test_uploaded_sources_api.py::test_the_fifty_page_limit_is_counted_from_the_pdf_itself`
+(6 cases: 1, 10, 20, 49, 50 and 51 pages) and its neighbours build a fresh PDF with `make_pdf` inside
+every test. Measured on 2026-11-12 on its own, the six cases take about 35 s in total (the 1-, 10- and
+20-page cases took 3.5 s, 9.7 s and 19 s; the 49-, 50- and 51-page cases under 0.5 s each, so the cost is
+not simply the page count). While the machine was also running a second pytest session, the file stalled
+for many minutes, which is why a broader focused run was narrowed with `-k "not fifty_page_limit"` (464
+passed, 1 skipped, 6 deselected) and those six were then run separately (6 passed).
+
+**Proposed optimisation (not implemented):** generate each boundary PDF (1, 10, 20, 49, 50, 51 pages) once
+per test session in a session-scoped fixture and reuse the bytes, instead of regenerating them for every
+test. The bytes are immutable, so sharing them cannot couple tests. Measure first: the timings above
+suggest part of the cost may be first-use warm-up rather than generation. Do not run two backend test
+sessions at the same time.
+
+
+## Button overflow: root cause, three instances, and one defensive fix (2026-11-12)
+
+**Root cause.** The shared `Button` component (`apps/web/components/ui/button.tsx`) is `inline-flex ... whitespace-nowrap` by
+default. Two or more buttons placed in a plain `flex` row inside a narrow card therefore cannot wrap or shrink: their labels
+never break, the row keeps its full natural width and the last button runs past the card's edge (and, in the worst case, the
+page scrolls sideways). The same happens when a flex child lacks `min-w-0`. The cards that hold these rows sit in side
+columns that get narrow at some widths (for example a 208-224 px card at a 1024 px viewport), so the fault shows only at
+particular widths and is easy to miss at desktop size.
+
+**Three instances identified so far.**
+
+| # | Where | Row | Seen at | Fix | Kind |
+| - | ----- | --- | ------- | --- | ---- |
+| 1 | Storyboard panel (`components/script/storyboard-panel.tsx`) | Continue to Video + Regenerate storyboard | the reported screenshot; 320 px column, buttons ran about 113 px past the card | `flex flex-wrap` row, buttons `h-auto min-h-10 min-w-0 max-w-full flex-1 basis-52 whitespace-normal` | user-facing |
+| 2 | Instructions card (`components/workspace/instructions-card.tsx`) | Save instructions + Cancel | 1024 px viewport (224 px card): Cancel ended 48 px outside the card; fine at 768, 1280, 1366, 1648 and 375 | `flex gap-3` -> `flex flex-wrap gap-3` | user-facing |
+| 3 | Assessment editor (`components/training/assessment-editor.tsx`) | Add option + Remove question | 375 px modal (about 259 px inside a question's box): about 27 px too wide | `flex gap-2` -> `flex flex-wrap gap-2` | **defensive** (see below) |
+
+Each fix has a test that pins the wrapping classes on the buttons' shared parent (jsdom does no layout, so the tests guard the
+classes, not pixel widths). Real widths were measured in a browser for instances 1 and 2.
+
+**Instance 3 is a defensive fix, not a user-facing one - keep it distinct from 1 and 2.**
+- Training was removed from the sidebar (2026-11-04, "Authentication mode"). The training pages and API still exist and stay
+  protected by role (see "Training navigation and access control" below); removing the entry changed discoverability only. The
+  assessment editor is an administrator screen and has **no entry point in the normal product UI** today, so it is not
+  discoverable there.
+- The mock API used for UI QA has no training endpoints, so the screen could not be opened live. The overflow was measured on a
+  **replica** that used the editor's real class strings at the modal width measured on the real delete modal, and the fix is
+  covered by a **component test** (`training.test.tsx`, "Writing an assessment"). It has **not** been verified on a live,
+  user-accessible screen.
+- The fix is kept because it is a one-word class change that removes a real risk should training be offered again; instances 1
+  and 2 are the ones a person can hit today.
+
+**Possible prevention (not implemented, not decided).** A shared responsive action-row primitive (a wrapping flex row whose
+children default to `min-w-0` and may wrap their labels) or a carefully designed change to `Button`'s defaults could stop this
+class of fault recurring. Changing `whitespace-nowrap` globally is an architectural change that touches every button in the
+product (icon buttons and short labels rely on it), so it needs its own audit and visual regression pass first. **No refactor
+was made now;** each instance above was fixed locally.
+
+**Coverage of the audit.** Rows with two or more buttons were checked by source scan and a browser overflow check at 1024 px
+(script, storyboard, narration, video, topics, claims, new-project, projects and admin-training pages) and a shorter pass at
+375 px. Default and reachable states only; modals and transient states other than those named were read in code, not opened.
+
+
+Addendum (added 2026-11-13): **a fourth responsive finding, on the Script Studio page: the Sections list overlapped the cards below it at 1024 to 1279 px.** Seen first in the browser pane's screenshot (800 px wide in the screenshot's own coordinates, i.e. a **1024 CSS px** window: the pane's real width is 1024 and the screenshot is scaled to 800). **Root cause:** at the `lg` breakpoint the page is two columns (sections | script) and the right-hand cards drop below both, the first card starting in the sections column (`aside` is `lg:col-span-2`, three cards across); the sections list's column was `lg:sticky lg:top-24`, and a sticky box stays pinned at the top of the window until the end of its **grid container**, not of its row, so once the reader scrolled down to the cards the list stayed on top of the Approval and Video cards. From `xl` the cards have their own column, so nothing sits under the list; below `lg` the list is not sticky. **Fix:** `lg:sticky lg:top-24` -> `xl:sticky xl:top-24` in `components/script/script-studio.tsx` (one class change; `lg:self-start` kept). Full record in the [third pass](#third-pass-2026-11-13-script-page-overlap-qa-isolation-vertical-player-testing-rule).
+
+## Training navigation and access control (2026-11-12)
+
+The Training entry was removed from the main sidebar. The web app has two sets of training pages: the administrator pages `/admin/training` and `/admin/training/[courseId]`, and the employee pages `/learn` and `/learn/[moduleId]` ("My learning"). Both sets are covered by the route matcher in `middleware.ts` (`/admin(.*)` and `/learn(.*)`), which requires authentication at the edge in `clerk` mode only: with sign-in switched off (`AUTH_MODE=anonymous`, the current release) the middleware protects no route and the API is the only gate. Authentication is not authorisation: the admin training API additionally requires administrator authorisation, and the employee training API routes sit behind employee-role authorisation. Anonymous visitors are refused by the API layer, as verified by the referenced tests. Removing the sidebar entry changed discoverability, not authorisation.
+
+Existing tests that hold this (backend, `apps/api/tests`):
+- `tests/test_anonymous_access.py::test_a_visitor_has_no_administrator_or_employee_powers` - calls every route whose policy is administrator or employee (including the course, module and assessment routes) as a visitor and expects 403 (404 for the routes that name a course, module or assessment); it checks at least 30 routes.
+- `tests/test_anonymous_access.py::test_a_visitor_cannot_invite_people_or_make_themselves_an_administrator` - a visitor gets 403 on `POST /v1/admin/invitations` and `PATCH /v1/admin/users/{id}`, and `/v1/auth/me` still reports the role `anonymous`.
+- `tests/test_local_workspace.py::test_a_local_visitor_works_as_the_owners_projects_without_administration` - even when a local guest session works as an existing account's projects, its role is `anonymous` (never the owner's administrator role) and both `GET /v1/admin/users` and `GET /v1/training/courses` answer 403.
+
+
+### Verified: Training pages in `AUTH_MODE=anonymous` (2026-11-12)
+
+Cross-reference: this concerns the **current release, `AUTH_MODE=anonymous`** (CLAUDE.md, "Authentication mode (owner,
+2026-11-04)"). It does **not** change checklist row 8, "Authentication and session": **Clerk sign-in stays BLOCKED pending
+browser verification with real Clerk keys**, and nothing below exercises the Clerk-mode `auth.protect()` edge check.
+
+**How it was observed.** An isolated stack, no Clerk and no real data: the web app in a real anonymous-mode build
+(`NEXT_PUBLIC_AUTH_MODE=anonymous`, port 3003, its own build folder) against the real API with `AUTH_MODE=anonymous`
+(port 8002, no token patching, `LOCAL_WORKSPACE_OWNER_EMAIL` empty) on the QA database `edutoon_qa`. A fresh browser profile
+got a visitor session (`POST /v1/auth/anonymous` -> 201, role `anonymous`) and then opened each route directly. Both servers
+were stopped afterwards; the normal application (:3000 / :8000) and the `edutoon` database were not touched.
+
+| Route (visitor, anonymous mode) | Route accessibility (web) | Authentication | Backend role authorisation (API call the page makes) | What the visitor sees |
+| --- | --- | --- | --- | --- |
+| `/admin/training` | Loads: HTTP 200, page shell and the "Training" heading render | None required (the middleware lets every route through in anonymous mode) | `GET /v1/admin/training/courses?limit=100` -> **403** "This action needs an administrator account." | "We couldn't load the courses" (generic copy) with the "New course" button still on screen, then a client redirect to `/dashboard` (within the 6 s observed) |
+| `/admin/training/[courseId]` | Loads: HTTP 200, empty shell | None required | `GET /v1/admin/training/courses/{id}` -> **404** "Course not found." (the policy answers 404 for a course route, rule 9) | Blank page, then redirect to `/dashboard` |
+| `/learn` | Loads: HTTP 200, "My learning" heading renders | None required | `GET /v1/training/courses` -> **403** "This action is for employee accounts." | "We couldn't load your courses", then redirect to `/dashboard` |
+| `/learn/[moduleId]` | Loads: HTTP 200 | None required | `GET /v1/training/courses` -> **403** (the module view reads the course list) | "We couldn't load this module", then redirect to `/dashboard` |
+
+**The four things this separates.**
+- **Route accessibility:** all four routes load for a visitor. The page files are client views (they read only the id in the
+  address; no server-side data fetch). Loading a page is not access to data.
+- **Authentication:** in anonymous mode the web middleware protects no route (`middleware.ts`, `anonymous()`), so these pages
+  need no sign-in. The visitor's identity is the private session token the API issued. With no token at all the API answers
+  **401** "Missing Authorization header." on both training prefixes.
+- **Backend role-based authorisation:** this is the gate. The visitor's `anonymous` role is refused with 403 (404 where a route
+  names a course or module). The 403 bodies are fixed error messages only.
+- **Protected data access:** none observed. Every response a visitor received from a training route was an error envelope.
+  Limit of this evidence: the QA database holds no training rows (0 courses, 0 modules, 0 enrolments), so "no data came back"
+  rests on the status codes and error bodies, not on a marker row being withheld. An attempt to seed a marker course in the QA
+  database was declined by the permission system and was not retried.
+
+Historical note (added 2026-11-12): the limit in the last bullet (the QA database held no training rows, so "no data came back" rested on status codes and error bodies) was closed by the later record [existing course not reachable](#verified-an-existing-training-course-is-not-reachable-by-a-visitor-2026-11-12). That check used a marker course that existed: visitor 404 for the course and its modules, byte-identical to a missing id, and 403 for the admin and employee lists. Its scope is the API layer; the web page was not reloaded for it, and it does not establish Clerk-mode behaviour.
+
+**The redirect is a courtesy, not the security.** `AppShell`'s `useRoleRedirect` sends a visitor away from `/admin*` and
+`/learn*` once `/v1/auth/me` reports the role. In the sampled loads the training view had already mounted and made its API call
+(the 403 / 404 above) before the redirect, so a visitor briefly sees a generic error. This is a presentation matter, not an
+exposure: the refusal came from the API.
+
+**Not established.** No security breach was found, and none is claimed. Not verified: Clerk mode (edge authentication, real
+employee and administrator sessions on these pages), the exact milliseconds before the redirect, and one console error
+(`getComputedStyle ... parameter 1 is not of type 'Element'`, raised once from an `<anonymous>` evaluated-script frame on the
+first page load, not from a training route) that was not attributed. The generic "Something unexpected happened" copy shown for
+a 403 is an observation about wording only; no change was made.
+
+
+### Verified: an existing training course is not reachable by a visitor (2026-11-12)
+
+Closes the limit recorded above for `/admin/training/[courseId]`, where the QA database had no courses and the visitor's 404 could
+have come from an empty table. This time the course existed.
+
+**Method.** The supported QA launcher `apps/api/scripts/dev_qa_api.py` (QA stand-in administrator token, `AUTH_MODE=anonymous`,
+port 8002, `LOCAL_WORKSPACE_OWNER_EMAIL` blank), which opens `edutoon_qa` only. The administrator created one temporary marker
+course through the ordinary admin route; a fresh visitor session then asked for that exact id. No SQL was used to create, read or
+remove it, and no authorisation was changed. The normal application (:3000 / :8000) and the `edutoon` database were not used.
+The route's policy is `require_admin_for_course` (`api/policies.py`): any caller who is not an administrator gets the fixed
+`COURSE_NOT_FOUND` 404, by design (rule 9), so the expected visitor answer is **404, not 403**.
+
+**Evidence** (marker id `01a1d026-5c9f-7831-9c75-aa2107bca637`, title `QA-MARKER-COURSE-7731`; tokens not recorded):
+
+| # | Caller | Request | Status | Body |
+| - | ------ | ------- | ------ | ---- |
+| 1 | QA administrator | `POST /v1/admin/training/courses` (marker) | **201** | the course (status `draft`, 0 modules) |
+| 2 | QA administrator | `GET /v1/admin/training/courses/{id}` | **200** | the marker course, title and description present |
+| 3 | fresh visitor (`/v1/auth/me` role `anonymous`) | `GET /v1/admin/training/courses/{id}` | **404** | `{"error":{"code":"not_found","message":"Course not found."}}` |
+| 4 | same visitor | `GET /v1/admin/training/courses/{id}/modules` | **404** | same body |
+| 5 | same visitor | `GET /v1/admin/training/courses?limit=100` | **403** | `{"error":{"code":"forbidden","message":"This action needs an administrator account."}}` |
+| 6 | same visitor | `GET /v1/training/courses` (employee list) | **403** | `{"error":{"code":"forbidden","message":"This action is for employee accounts."}}` |
+| 7 | same visitor | `GET` an id that does not exist | **404** | same body as row 3 |
+| 8 | QA administrator | `GET` an id that does not exist | **404** | same body as row 3 |
+
+Rows 3, 7 and 8 are **byte-identical**, so a visitor cannot tell an existing course from a missing one. The marker's title and id
+appear in none of the visitor responses (0 matches in row 3's body). Conclusion: **the visitor is refused, and no course data is
+exposed, for a course that exists.** Scope: the API layer; the web page was not reloaded for this check (its earlier behaviour is in
+the section above).
+
+**Cleanup.** `DELETE /v1/admin/training/courses/{id}` as the administrator -> **204**; the administrator's `GET` then -> **404**
+and the administrator's list -> `{"items":[],"next_cursor":null}` (200). `edutoon_qa` then held 0 courses. Left behind, all in
+`edutoon_qa` or transient: four throwaway visitor user rows from this verification (7 `anonymous` users in total; not purged, the
+purge script was not run); the append-only `audit_logs` entries for the create and delete (they cannot be removed); and the
+idempotency keys the two mutating calls left in the shared Redis (they expire by themselves).
+
+**Process note.** An attempt to read the `edutoon` (normal) database's course count as a side check was refused by the permission
+system and not retried; it was outside this task's scope.
+
+**Open observations, kept separate and not acted on.**
+- **Uninvestigated console error.** `Uncaught TypeError: Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of
+  type 'Element'` was seen **once**, at the top of the browser console log for the first page load in the anonymous-mode check,
+  with only `<anonymous>` stack frames (no application source file). It has not been investigated and no attempt was made to
+  reproduce it, so its origin (application, browser extension or the inspection tooling) is unknown.
+- **Cosmetic issue: redirect flicker.** A visitor who opens a training route briefly sees the page's generic error state
+  ("Something unexpected happened") before `AppShell` redirects them to `/dashboard`. It is presentation only; the API refused the
+  request. Recorded as its own item; no code was changed.
+
+## Mode-aware word-limit verification (2026-11-12) - previously completed work, recorded here
+
+Recorded from the verification reported by the project work on 2026-11-12. **This is a record of previously completed verification, not a test run executed in the pass that wrote this section.** A collection check in the 2026-11-12 video-quality pass (`pytest --collect-only`) confirms the file holds **21 tests**; they were also part of that pass's full backend run, recorded separately in the full-suite section below, and passed there.
+
+Rule under test: the 500-word script limit binds only Keywords Only (`source_type: topic`). PDF Only and PDF + Keywords (`source_type: pdf`) have no fixed word limit
+(`domain.script_words.word_limit_for`; `CLAUDE.md`, "The word limit is Keywords Mode only"; `apps/api/README.md`). It supersedes the global wording in the two sections
+"Keyword shape and the 500-word script limit (2026-11-06)" and "The word budget: planning inside 500 words (2026-11-07)", which stay as written for Keywords Only.
+
+| Check | Reported result |
+| ----- | --------------- |
+| `apps/api/tests/test_word_limit_keywords_only.py` | 21 tests |
+| Keywords Only, a script of 500 words | allowed |
+| Keywords Only, a script of 501 words | blocked at approval, narration, storyboard and render |
+| PDF Only, scripts of 522, 800, 1,200 and 1,500 words | allowed when the duration requirements pass |
+| PDF + Keywords | the same mode-aware exemption from the fixed 500-word cap |
+| Mutation checks | reintroducing a global limit was detected |
+| Regression tests | caught the saved-script truncation issue |
+| Existing PDF projects | not regenerated or modified |
+
+Not established by this record: the command output of that earlier run, and anything about the real-model quality of a lesson. The 50 MB / 50-page upload limits are unaffected.
+
+## Full-suite evidence, 2026-11-12
+
+**Latest reported results (earlier project work, 2026-11-12; not run for this record):** backend **6,457 passed, 26 skipped**; frontend **475 passed, 44 test files**.
+They are the latest figures reported for the whole project and replace the v13 figures (2026-11-03: API 6,221 passed, 25 skipped; web 37 files, 358 passed) as the current
+reference; the v13 figures stay in the Versions table as history. They were not re-derived here.
+
+**Newly executed in the 2026-11-12 video-quality pass** (this pass changed the render size, the H.264 levels, the renderer version and the narration limiter; see the [video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12)):
+
+| What | Command (from `apps/api` unless stated) | Result |
+| ---- | --------------------------------------- | ------ |
+| Renderer and render-domain tests | `uv run pytest tests/test_domain_render*.py tests/test_renderer_*.py` | 653 tests: 650 passed, 3 failed on the first run (a level expectation and two tests of the new limiter that were rewritten); after the fixes `tests/test_renderer_engine.py` 20 passed and the other files were not rerun separately (the full suite below covers them) |
+| Render service and API tests | `uv run pytest tests/test_services_render.py tests/test_render_api.py` | 56 passed (after 4 size expectations were updated from 640x360 / 1280 to 960x540 / 1920) |
+| Web tests in the affected folders | `pnpm exec vitest run components/script components/wizard components/training components/workspace lib` (from `apps/web`) | 35 files, 411 tests passed |
+| Full backend suite | `uv run pytest -q` | 6,469 passed, 26 skipped, exit 0, 16 min 40 s (full run, nothing else running; the log is kept in the session scratch folder). It includes the 21 tests of `test_word_limit_keywords_only.py` and the new limiter tests |
+| Full web suite | `pnpm exec vitest run` (from `apps/web`) | 45 files, 479 tests passed (final run). Earlier full runs, made while the new download-profile test file was being written, failed in that file only: 1 failed on a selector that also matched the orientation text, then 2 and 3 failed on one-second timeouts under full-suite load; explicit timeouts fixed it and no other file failed in any run |
+| New web tests alone | `pnpm exec vitest run components/script/render-download-profile.test.tsx` | 4 passed |
+| Lint and types | `uv run ruff check src tests`, `uv run ruff format --check src tests`, `uv run mypy src` | API: ruff check all checks passed; ruff format 386 files already formatted; mypy no issues in 182 source files. Web: `tsc --noEmit` clean, ESLint clean and Prettier clean on the files changed |
+
+No test in this pass was skipped on purpose. Not run: browser tests, `make contracts-check`, the web production build and the full-project lint / Prettier. The backend and web suites were run one after the other, each alone on the machine, and the benchmark runs likewise.
+
+## Video quality: 1080p output and narration peak limit (2026-11-12)
+
+Evidence for every number below was measured on 2026-11-12 on this machine; scratch files and the benchmark scripts live in the session scratch folder, nothing was written to a database or a bucket.
+
+**What the reference video was.** The 75-second video supplied as the reference (640x360, 30 fps, H.264 High level 3.0 at about 36 kbps, AAC-LC 22.05 kHz mono at about 65 kbps) is an EduToon **Preview** render
+(`quality=low`): it carries the ZUARI FINSERV logo, topic badge and footer of this renderer. The web app's render selection opens on Preview unless a Final video already exists (`apps/web/components/script/use-render-selection.ts`, labelled "Preview - half size"), so a user who has not made a **Final** gets that size.
+It was not a quality target and its brand was **not** replaced: the logo and footer are the owner's earlier requirement (acceptance rows 9 and 10).
+
+**Baseline (code and measured files before the change).** Final: 1280x720, 30 fps, H.264 High level 3.1, CRF 20, preset medium, yuv420p, `+faststart`; AAC-LC 96 kbps mono 22.05 kHz (the narration's own format).
+Preview: 640x360, CRF 30, preset veryfast, level 3.0, AAC 64 kbps. Text and diagrams were drawn natively at that size (the layout code works in 1080-line units and scales), so the 720p picture was sharp but small.
+A 149.54 s Final of the Mode A project measured 5,132,769 bytes (video 178 kbps, audio 92 kbps). No silent fallback to a lower size was found: size, profile and level come from `domain.render.PROFILES` and are checked again on the finished file (`check_output`).
+**Audio finding (headroom, not audible damage):** the narration voice writes its speech normalised to exactly 0 dBFS (raw segments measured -0.000 dBFS peak), and the AAC encode can overshoot it. The five finished videos checked decoded to peaks of -0.09, -0.004, +0.035, -0.04 and -0.04 dBFS
+(a true peak of +0.7 dBTP on one). Loudness was -16.1 to -16.7 LUFS with a loudness range of 3.9 to 5.0 LU, so levels were consistent and nothing needed normalising. A sample-level count on the approved videos is under "Existing approved videos: audio check" below.
+
+**Changes made** (`apps/api/src/edutoon/domain/render.py`, `providers/renderer/ffmpeg_tools.py`; copy in `apps/web`):
+- Output size 1920x1080 / 1080x1920 for Final and 960x540 / 540x960 for Preview; H.264 level 4.0 for Final and 3.1 for Preview (the lowest valid levels, recomputed by the existing level check); `RENDERER_VERSION` `pillow-ffmpeg/7+zuari-ed47c275`, so every cached scene is re-rendered once.
+- The narration is peak-limited to -1.5 dBFS (`AUDIO_PEAK_CEILING_DBFS`, an `alimiter` in the final mux): on real narration the true peak went from +0.1 to -1.2 dBTP and the integrated loudness from -15.3 to -15.5 LUFS, with an identical duration. A -1.0 dBFS ceiling was tried first and left too little room for the encoder's overshoot on some signals.
+- The disk estimate per second of video was raised to 110,000 (Final) and 36,000 (Preview) bytes after measuring.
+- Web copy: orientation choices now say 1920 x 1080 / 1080 x 1920, the settings step says "up to 1080p", the training course form says "High (1080p)".
+- Not changed on purpose: CRF 20 (inside the 18-22 asked for), preset medium, 30 fps, yuv420p, `+faststart`, AAC at **22.05 kHz mono**. The voice produces 22.05 kHz mono; converting it to 48 kHz stereo would double the data without adding any quality, so the 48 kHz / stereo / 192 kbps starting figures were not adopted.
+
+**Measured result on a real storyboard.** The Mode A QA project (47 scenes, 26 narrated sections, 149.54 s) rendered by the real renderer into a scratch folder, reading its stored scenes and narration (read-only):
+
+| Validation | Result |
+| ---------- | ------ |
+| Size, aspect ratio | 1920x1080, 16:9 |
+| Frame rate | 30 fps, constant (4,486 frames) |
+| Video codec | H.264 High, level 4.0, yuv420p, BT.709 limited range, `+faststart` |
+| Video bitrate / CRF | CRF 20; average 271 kbps (6,884,496 bytes in all, against 5,132,769 at 720p: 1.34 times) |
+| Audio | AAC-LC, 22,050 Hz, mono, about 92 kbps |
+| Duration, sync | 149.542 s container; video 149.533 s, audio 149.542 s (9 ms, the same as the 720p file); `check_output` reported no problems |
+| Audio levels | integrated -16.2 LUFS (unchanged), loudness range 3.9 LU (unchanged), true peak -0.1 -> -1.3 dBTP, sample peak -0.09 -> -1.41 dBFS |
+| Decode | `ffmpeg -f null` clean; no black spans of 0.3 s or more |
+| Frames viewed | a topic title card, a one-sentence slide and the 25-frame contact sheet (title cards, bullet slides, a hierarchy diagram, topic and closing cards): text sharp at full size, no clipping, logo, badge and footer intact |
+| Time and memory | 40.9 s to render the 149.5 s video (39.4 s scenes, 1.1 s assembly); peak 543 MB of memory (renderer and FFmpeg together). A 60 s mixed-template benchmark: 720p 6.6 s and 345 MB, 1080p 12.7 s and 507 MB (1.9 times the time, 1.5 times the memory); Preview 2.5 s / 243 MB at 360p and 3.8 s / 272 MB at 540p |
+
+The first run measured 40.9 s and 543 MB; the repeated equal-input runs below gave 38.0 s and 530 MB. The estimate for a 10-minute video is in the benchmark paragraph below (an extrapolation, not a measurement), and the render still goes through the existing chunked, resumable job path with unchanged timeouts, limits and cancellation.
+
+**Benchmark: equal input, 720p against 1080p (measured, 2026-11-12, nothing else running).** The same real storyboard (Mode A QA project: 47 scenes, 26 narrated sections, 149.542 s, the same stored narration) was rendered read-only into a scratch folder with the real renderer on this machine (20 logical CPUs; the RTX 3050 Ti with 4 GB was not used, the encoder is `libx264` in software). The 720p rows reproduce the earlier specification inside the benchmark process only; the code in the repository is 1080p. CRF, preset, 30 fps, keyframe interval, AAC settings and the narration limiter are the same in every row. The CPU figure is the whole machine's average while the render ran.
+
+| Profile | Size | Encoding | Render time (scenes + assembly) | Output file | Peak memory | CPU (whole machine) |
+| ------- | ---- | -------- | ------------------------------- | ----------- | ----------- | ------------------- |
+| Final, previous | 1280x720 | x264 High 3.1, CRF 20, medium | 19.6 s and 19.8 s (two runs) | 5,136,486 bytes | 367-369 MB | 39-43 % |
+| **Final, now** | 1920x1080 | x264 High 4.0, CRF 20, medium | 38.0 s and 38.0 s (two runs) | 6,884,496 bytes | 530-531 MB | 46 % |
+| Preview, previous | 640x360 | x264 High 3.0, CRF 30, veryfast | 7.7 s | 2,046,481 bytes | 251 MB | 33 % |
+| **Preview, now** | 960x540 | x264 High 3.1, CRF 30, veryfast | 11.6 s | 2,473,259 bytes | 285 MB | 34 % |
+
+Measured ratios for Final: 1.94 times the render time, 1.34 times the file size, 1.44 times the peak memory. An earlier 60 s benchmark of synthetic mixed-template scenes agreed (6.6 s to 12.7 s, 345 to 507 MB, 1.39 to 1.87 MB). **Estimate for a 600-second lesson (not measured):** scaling this storyboard by 600 / 149.54 gives about 152 s of rendering and about 27.6 MB at 1080p (about 79 s and 20.6 MB at 720p); allowing 50 % more for busier content, about 230 s and 41 MB. The disk check uses 110,000 bytes per second (66 MB for 600 s) as its upper bound. Peak memory should stay near the measured 530 MB because scenes are encoded one at a time and assembly streams, but that was **not measured at 600 s**. A lesson of mostly still text is the cheap case; photographs, if they are ever added, would cost more.
+
+**Download path (traced 2026-11-12).** The video card (`apps/web/components/script/render-panel.tsx`) plays and downloads one video, the one for its selection (orientation and quality): `fetchRenderVideoUrl(..., selection.quality)` requests `GET .../render/video?orientation=&quality=`, and the **Download MP4** link saves that same blob as `video-<orientation>-<quality>.mp4`. The selection comes from `use-render-selection.ts`: it **opens on Final when a Final video exists** for the shape, **on Preview otherwise**, and the person's own choice always wins. So the default download is Final whenever a Final exists, and the Preview only when nothing but a Preview has been made or the person chose it. Starting on Preview is **intentional** (the hook's own comment, "It starts on the quick preview"; the existing test "stays on the quick preview when no Final video exists"; "Render preview" is the first action of the preview-first review workflow). **Not changed:** making Final the starting selection would turn every first render into a full-size render (now about twice as slow) and would reverse about fifteen existing tests of the preview-first workflow, so it was not done. **Owner decision (2026-11-12): keep preview-first.** The selection logic and its tests stay as they are. The card already shows the output's size beside the video ("960 x 540 ..."). **New regression tests** (`apps/web/components/script/render-download-profile.test.tsx`, 4 tests, asserting the video request's `quality` parameter and the saved file name): only a Preview exists -> `horizontal/low` and `video-horizontal-low.mp4`; a Final and a Preview exist -> Final opens and is fetched (`horizontal/high`, `video-horizontal-high.mp4`); Preview stays an explicit choice and the choice wins in both directions; nothing rendered -> no download link and no video request. Existing projects, videos and records were not touched.
+
+**Existing approved videos: audio check (2026-11-12, read-only on the artefacts).** **Listening: not performed. I cannot listen to audio, so audible clipping or distortion is INCONCLUSIVE by ear, and nobody has listened (acceptance row 14 still says so).** What was measured instead: the audio decoded to 32-bit float, counting samples above full scale (anything above 1.0 is hard-clipped when played as 16-bit PCM).
+
+| Video (existing, unmodified) | Peak | Samples over full scale | Samples within 0.1 dB of full scale | Longest clipped run |
+| ---------------------------- | ---- | ----------------------- | ----------------------------------- | ------------------- |
+| `modeA-enIN-final.mp4` | -0.09 dBFS | 0 | 1 | 0 |
+| `modeB-keywords-v2.mp4` | -0.00 dBFS | 0 | 3 | 0 |
+| `modeC-both-v2.mp4` | +0.04 dBFS (true peak +0.7 dBTP) | 3 of 4,063,440 (at about 57, 111 and 165 s) | 10 | 1 sample |
+| Mode A re-rendered with the limiter (scratch copy) | -1.41 dBFS (true peak -1.3 dBTP) | 0 | 0 | 0 |
+
+Reading: sustained clipping is **absent** in all three; Mode C has three isolated one-sample overshoots of under 0.05 dB, which is not expected to be audible, and these measurements indicate no distortion - but that is a measurement, not a listening result. Regenerating the three approved videos is **not justified** and was not done (regeneration needs an established audible defect and the owner's approval). **Where the limiter sits:** the narration WAV is assembled sample-exactly with no gain change (`assemble_narration_wav`), then the final mux runs `-af alimiter=limit=0.841:level=disabled:attack=5:release=50` ahead of `-c:a aac`. FFmpeg's verbose filter graph for the real mux command shows the order `pcm_s16le WAV -> auto_aresample (s16 to dbl) -> alimiter -> auto_aresample (dbl to fltp) -> aac encoder`, so the limiter works in double precision before the lossy AAC encode, and the real Mode A output decodes to a peak of -1.41 dBFS from a 0 dBFS source. The ceiling is **-1.5 dBFS (0.841)**, not the -1 dBFS first tried: -1 left too little room for the encoder's own overshoot on some signals.
+
+**Content-template observations (separate improvement items, not part of this encoding change and not started).** (1) *Sparse slides:* many slides carry one short sentence or two small bullets on a mostly empty 1080-line canvas, and some title cards leave the lower third empty (Mode A contact sheet; see also acceptance row 11). (2) *Repeated closing cards:* the same "That brings us to the end of this lesson" card appears twice in a row at the end of the Mode A video. (3) Diagram scenes are rare (one hierarchy in that video). Each needs its own measured fault and a template or storyboard change with tests; none was attempted.
+
+**Not verified, and not done.**
+- Playback in the web app's player and in a browser, a vertical 1080x1920 render of a real storyboard (covered only by the engine test), the GPU encoder at 1080p, a 10-minute render, memory at 10 minutes, and anyone listening to or watching the result.
+- The 720p wording in `CLAUDE.md` and `apps/api/README.md`, and the wizard copy "Videos from 1:00 up to 30:00" (the cap is 10:00; not part of this change).
+- Final as the render card's starting selection: **decided, not wanted** (owner, 2026-11-12: keep preview-first); nothing pending.
+
+Update (added later on 2026-11-12): the playback, vertical, long-render and GPU items listed above as not verified, the 720p wording and the wizard's "up to 30:00" copy were dealt with afterwards; results in the [release-readiness follow-up](#release-readiness-follow-up-2026-11-12-duration-copy-720p-wording-remaining-video-checks). Still outstanding: anyone listening, a render of exactly 10:00 and the queued job path at 1080p. The question whether Final should be the starting selection was decided by the owner: keep preview-first.
+
+## Release-readiness follow-up (2026-11-12): duration copy, 720p wording, remaining video checks
+
+All checks below were run on 2026-11-12 on this machine. Renders went to a scratch folder through the real renderer, reading the QA project's stored scenes and narration; nothing was written to a database or a bucket, no application server was started, and the real application (:3000 / :8000) and its database were not touched.
+
+### 1. Duration limit: where "30:00" was shown, and what was checked
+
+- **The mismatch:** one line, the "Video" entry of "How these settings are used" in the create-project wizard (`apps/web/components/wizard/settings-step.tsx`), said "Videos from 1:00 up to 30:00 are supported". Nothing else offered 30:00: the length box and slider already stopped at 10:00. The line is now built from `MIN_DURATION_MS` and `MAX_SUPPORTED_DURATION_MS` (`lib/generation-settings.ts`), so it cannot disagree with the control. Two stale texts were corrected too: a comment in `apps/api/src/edutoon/core/config.py` ("30 minutes today") and the "Duration" paragraph of `apps/api/README.md`.
+- **One limit, five enforcement points (read, not changed):** the web control (`MAX_SUPPORTED_DURATION_MS` = 600,000 ms; the slider's `max` and the typed-length check); the API on project create and update (`services/projects.py`, 400 `details.reason = target_too_long` at `MAX_RENDER_DURATION_MS`, 600,000 ms); script enqueue (`services/scripts.py`: "longer than the longest video that can be made today"); the planner and estimator, which plan under the same ceiling with a headroom; and the render, which refuses a plan over it and checks the finished file again (`domain.render.check_output`).
+- **How the form behaves:** the length control refuses a value outside 1:00 to 10:00, shows why in an alert and keeps the last supported value, so the wizard never holds an unsupported length; `settingsErrors` is a second gate before the review step.
+- **New regression tests:** in `apps/web/components/wizard/create-project-wizard.test.tsx` (5 tests): the copy states 10:00 and never 30:00; typing 10:01, 30 or 0:59 shows the alert, marks the box invalid and the project is created with the last supported length, never the typed one (between 1:00 and 10:00); choosing 10 creates a project of exactly 600,000 ms. In `apps/web/lib/generation-settings.test.ts` (8 cases): 601,000, 660,000, 1,800,000, 3,600,000 and 3,600,001 ms are refused with "longer than 10:00 are not supported yet", 59,000 and 0 ms as too short, and exactly 1:00 and 10:00 are accepted. **Mutation check:** with the web constant raised to 30 minutes 13 of the 59 tests in those two files failed; the constant was restored and all 59 passed again. The API side is covered by tests that already existed and were run again: `tests/test_projects_api.py` (create refuses 601,000 ms up to 60 minutes; update refuses 600,001 ms and keeps the stored value), `tests/test_repositories_projects.py`, `tests/test_script_ceiling.py` and `tests/test_services_render.py` (47 passed in the targeted run of the first two files).
+- **Owner decisions, reported separately and not changed:** (a) the database CHECK, the API schema and `domain.generation_settings` still accept 1 to 60 minutes; the 10:00 ceiling is enforced in the service layer, so a direct caller of a lower layer is not stopped there; (b) the web limit is a hand-copied constant of `MAX_RENDER_DURATION_MS`, a setting the API can change; if the setting is changed the constant must be changed with it, and exposing the limit through the API would remove that risk (a contract change).
+- Historical note (added 2026-11-12, later): point (b) above, the web limit being a hand-copied constant, was resolved the same day: the web app now reads the limit from the API (`GET /v1/limits`); see the [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile). Point (a) is unchanged and remains an owner decision.
+
+### 2. Stale 720p wording
+
+`CLAUDE.md` (the "Output specification" paragraph and the Phase 10 paragraph) and `apps/api/README.md` (the "Video rendering" opening, the content-box note, the `RENDERER_VERSION` line, the Encoding table, the frame-rate paragraph, the "Superseded" note and the "Duration" paragraph) now state Final 1920x1080 / 1080x1920 (level 4.0), Preview 960x540 / 540x960 (level 3.1), the -1.5 dBFS narration limiter and `pillow-ffmpeg/7+zuari-ed47c275`. Measurements made at 720p (for example the 2026-10-07 deck table) were left as they were and are labelled as history. Both files are still CRLF with no mixed endings. No rendering capability was claimed that was not run: the sections above say what was measured.
+
+### 3. Remaining video validation
+
+| Check | What was run | Result |
+| ----- | ------------ | ------ |
+| Browser playback, 1080p | the Mode A MP4 (149.54 s, 1920x1080) served by a throwaway local server with `Range` support (stopped afterwards) into the built-in browser pane (Chromium) | `canPlayType` for H.264 High 4.0 + AAC-LC: "probably"; `videoWidth` x `videoHeight` 1920 x 1080; duration 149.542 s; ready state 4; no media error; played 2.46 s in 2.5 s with 0 of 72 frames dropped; seek to 100 s played on; pause held; the audio decoded in the browser to 149.54 s, 22,050 Hz, mono, peak -1.41 dBFS |
+| Browser playback, other files | the vertical file and the 8:58 file, same method | 1080x1920, 149.542 s, seek to 120.5 s, 0 of 123 frames dropped; 1920x1080, 538.267 s, seek to 431.5 s, 0 of 123 frames dropped; no media errors |
+| Vertical 1080x1920 | the Mode A storyboard, orientation `vertical`, `high` | supported by the pipeline: 45.6 s to render, 534 MB peak, 6,834,736 bytes, H.264 High 4.0, 1080x1920, decode clean, `check_output` no problems; a frame viewed (title card, logo, badge and footer in place, nothing clipped) |
+| Long render (measured) | the QA "law buddy" approved script (130 scenes, 130 distinct scenes rendered, narration 538.260 s = **8:58**, 90 % of the ceiling), real renderer, `libx264`, 1080p `high`, written to a scratch folder | **render time 146.8 s** (141.7 s scenes + 4.1 s assembly); **output 24,646,865 bytes**; **1920x1080, 30 fps constant** (16,148 frames); encoder **`libx264`** (High 4.0, CRF 20, preset medium, yuv420p); **peak memory 550 MB** (renderer and FFmpeg together); whole-machine CPU 46 % (20 logical CPUs); **sync:** container 538.267 s, video 538.267 s, audio 538.260 s (7 ms); `check_output` no problems; full decode with `ffmpeg -f null` clean; browser playback: 1920x1080, 538.267 s, seek to 431.5 s, 0 of 123 frames dropped, no media error; audio -15.7 LUFS, true peak -1.1 dBTP |
+| Same 8:58 input at 720p | the same run with the previous specification reproduced inside the benchmark process | 78.2 s, 381 MB, 18,315,790 bytes. So 1080p costs **1.88 times** the time, 1.44 times the memory and 1.35 times the bytes, the same ratios as on the 2:30 lesson (1.94, 1.44, 1.34) |
+| 600-second estimate (not measured) | scaling the 8:58 run by 600 / 538 | about 164 s, 27.5 MB, memory near the measured 550 MB; the 10:00 render itself was **not run** (no stored storyboard of that length exists and none was invented) |
+| GPU encoder | `h264_nvenc` on the Mode A storyboard at 1080p | **not used by the application** (the configured encoder is `libx264`); it works when forced, and a matched-quality comparison found no advantage: see section 3b |
+| Not run | a render of exactly 10:00; the queued job path (chunk upload, database) at 1080p; the web app's own player with a 1080p file; browser playback of the NVENC file | not verified |
+
+Limits of the playback test: the page was a bare `<video>` element served over HTTP, not the web app's blob-URL player; the element was muted and the audio was decoded in memory, so nothing was heard; one browser engine on one machine.
+
+### 3b. GPU encoder: available, not used, and not better
+
+- **Is it used? No.** `RENDER_VIDEO_ENCODER` is a setting with the default `libx264` (`core/config.py`); `apps/api/.env` and the process environment do not set it (checked: the loaded setting is `libx264`), so the application renders on the CPU. The selection is `services/render.py` (`encoder=settings.RENDER_VIDEO_ENCODER` into the plan) -> `ChunkSpec.encoder` -> `ffmpeg_tools.video_encoder_args`. `h264_nvenc` is installed in this machine's FFmpeg and the RTX 3050 Ti Laptop (4 GB) is present, but **availability does not enable it**; the NVENC renders below exist only because the benchmark process forced the setting. Each file records its encoder (`Lavc ... libx264` / `Lavc ... h264_nvenc`).
+- **What the earlier NVENC run was:** a compatibility and rough-timing run only (45.5 s, 10.2 MB, High 4.0, `check_output` clean). It did not compare quality. The comparison below does.
+- **Method (measured, 2026-11-12):** the same Mode A storyboard (47 scenes, 149.54 s), same 1920x1080, 30 fps, GOP 60, no B-frames, same limited-range BT.709 yuv420p and narration. NVENC's own quality setting is not CRF: the code maps it as `-cq = CRF + 1` with `-preset p5 -tune hq -rc vbr -b:v 0`, so CRF 20 is **not** assumed equivalent to NVENC `cq` 21. A near-lossless reference (`libx264` CRF 4, preset veryfast, 13,357,969 bytes) was rendered, and each candidate was scored against it with FFmpeg's PSNR and VMAF (`libvmaf`, every 10th frame). The machine had about 22 % background CPU load, so the times are noisy (libx264 also read 38 s earlier in the day).
+
+| Encode | Encoder settings | Render time | File size | PSNR vs reference | VMAF vs reference | CPU (whole machine) |
+| ------ | ---------------- | ----------- | --------- | ----------------- | ----------------- | ------------------- |
+| **Production** | `libx264`, CRF 20, preset medium, High 4.0 | 47.5 s and 46.9 s | 6,884,496 bytes | 52.5 dB | 96.2 | 47-49 % |
+| NVENC cq 15 | `h264_nvenc`, p5, hq, VBR, cq 15 | 45.6 s | 15,172,177 bytes | 62.1 dB | 97.4 | 35 % |
+| NVENC cq 18 | same, cq 18 | 46.6 s | 11,805,674 bytes | 60.3 dB | 97.4 | 35 % |
+| NVENC cq 21 (the code's mapping of CRF 20) | same, cq 21 | 47.7 s and 46.2 s | 10,232,833 bytes | 56.2 dB | 97.1 | 33-37 % |
+| NVENC cq 24 | same, cq 24 | 46.9 s | 9,180,636 bytes | 51.5 dB | 96.4 | 35 % |
+
+- **Reading:** at matched quality (production VMAF 96.2 / PSNR 52.5 dB against NVENC cq 24 VMAF 96.4 / PSNR 51.5 dB) NVENC needed **about a third more bytes** (9.18 MB against 6.88 MB); the code's own mapping (cq 21) is higher quality than production but 49 % larger. Render time is **no better** (about 46 s either way here: the compositor, not the encoder, is the bottleneck, as `apps/api/README.md` already said); only the CPU load drops (about 35 % against 48 %).
+- **Visual comparison:** the same frames (a title card, a bullet card and a hierarchy diagram, at 13 s, 36 s and 100 s) were cropped at 2x from the reference, the production encode, NVENC cq 21 and NVENC cq 24: the text edges, the card border and the gradient are indistinguishable by eye at that zoom, so the difference is in the bytes and the metrics, not in anything visible.
+- **Decision:** no reliable improvement, so **`libx264` stays the default and its profile is unchanged**; nothing was changed in the code for this. NVENC remains a manual option. Not tested: NVENC with the web player, NVENC on the 8:58 lesson, other presets, or any machine other than this one.
+
+### 3c. Vertical 1080x1920: branding (acceptance rows 9 and 10)
+
+The 1080x1920 render of the Mode A storyboard (149.54 s, 47 scenes) was inspected visually and by measurement; a successful encode or decode was not taken as proof.
+
+- **Frames looked at:** nine frames at 1.0, 8, 20, 36, 60, 85, 100, 125 and 148.5 s (opening card, bullet and one-sentence slides, title cards, the closing card) as a contact sheet, and the top and bottom strips of the closing frame at 1:1 pixels. The logo, the topic badge and the footer wave are in place on every one; nothing touches them.
+- **Logo (row 9):** the supplied ZUARI FINSERV plate is 262 x 111 px (aspect 2.36, the same as in the horizontal render), at x 788, y 24: 30 px from the right edge and 24 px from the top, fully inside the frame and at full opacity. It is drawn from the same file at the same pixel size as in 1920x1080 (sizes follow the frame's short side, 1080 in both), so it is not stretched; its wordmark proportions look normal at 1:1. The repository's own check (`scripts/verify_video_branding.py`, logo difference from the original plate) read 1.98 to 2.02 at five times (limit 12), and the same script read 1.96 to 2.04 on the horizontal render.
+- **Footer (row 10):** the curved blue / red / lime footer is 119 px high, 6.2 % of the vertical frame (11.0 % of the horizontal one: the same pixels over a taller frame, by design), spans the full width and matches the drawn footer (difference 1.99 to 2.04 by the script; mean difference in the footer band 3.1 over 30 frames, which is video noise at its sharp edges).
+- **No overlap and safe margins (30 frames, one every 5 s, measured):** the lowest content pixel is at row 1,699 and the footer starts at row 1,801, a clearance of at least **102 px**; the content box the layout is given is 922 x 1,640 px at (79, 148), ending 13 px above the footer; content spans columns 54 to 1,023, so the margins are at least 54 px on the left and 57 px on the right of a 1,080 px frame (the card's own soft shadow included); the first content row is 173, below the logo plate (which ends at row 135) and the badge. Nothing was found in the footer band or the logo band.
+- **Result:** rows 9 and 10 are satisfied by the vertical render as far as these frames show. **Limits:** one storyboard (text-only scenes and one hierarchy diagram; the vertical diagram layout was not among the frames sampled) and no human review of video playing at speed. No layout code was found to be at fault and none was changed. The only observation is cosmetic and by design: the content card in vertical leaves a large empty area for short text (the sparse-slide item below).
+- Historical note (added 2026-11-12, later): the limit above that no vertical diagram layout was sampled was closed by the [architecture hardening](#architecture-hardening-2026-11-12-vertical-diagrams-one-duration-limit-vitest-workers-render-stage-profile), which renders every real hierarchy diagram at 1080x1920 and checks it.
+
+### 4. Audio listening
+
+**Outstanding.** I cannot listen to audio, so no audible-quality claim is made. The measurements recorded in the [video quality record](#video-quality-1080p-output-and-narration-peak-limit-2026-11-12) stand (decoded peaks, true peaks, loudness, the limiter's position before the AAC encode): they say clipping is not indicated, not that the narration sounds right. The three approved videos were not touched or regenerated; a person still has to listen to them (and to a limited re-render if the owner wants one) before audible quality is called verified.
+
+### 5. Test results (this follow-up)
+
+| What | Command | Result |
+| ---- | ------- | ------ |
+| Targeted API duration tests | `uv run pytest tests/test_projects_api.py tests/test_repositories_projects.py -k "target or duration or too_long or ceiling"` | 47 passed, 98 deselected |
+| Targeted web tests | `pnpm exec vitest run components/wizard lib/generation-settings.test.ts` (from `apps/web`) | 6 files, 122 tests passed |
+| Full backend suite | `uv run pytest -q` (alone) | 6,469 passed, 26 skipped, exit 0, 24 min 05 s (second full run of the day, run alone; the first took 16 min 40 s on the tree before this follow-up) |
+| Full web suite | `pnpm exec vitest run` (alone, after the backend suite finished) | 45 files, 492 tests passed, exit 0, run with `--maxWorkers=6`. **Runs with the default worker count failed** on this busy machine (about 22 % background CPU): three full runs gave 13, 9 and 12-14 failures, every one "Test timed out in 5000ms" and different tests each time; the 16 files involved, run alone, passed 208 of 208, and no timeout is counted as a pass |
+| Lint and types | `ruff check src tests`, `ruff format --check src tests`, `mypy src`; `tsc --noEmit`, ESLint and Prettier on the changed web files | API: `ruff check` all checks passed, `ruff format --check` 386 files already formatted, `mypy src` no issues in 182 files. Web: `tsc --noEmit` exit 0; ESLint exit 0 and Prettier clean on the changed folders and files |
+
+### 6. Where this leaves release readiness
+
+Done and evidenced here: the duration limit is consistent and tested; the documentation matches the 1080p / 540p profiles; 1080p plays in a browser, vertical works, an 8:58 lesson renders in 147 s, the GPU encoder works when forced but is not the application's encoder and gave no advantage at matched quality (section 3b); the vertical render's logo, footer and margins were checked on frames and by measurement (section 3c). **Not done:** a human listening check, a render of exactly 10:00 and the queued job path at 1080p, browser playback through the web app's own player, real Clerk sign-in (unchanged, acceptance row 8), the content-template improvements (sparse slides, repeated closing cards), and the owner decisions in section 1.
+
+## Architecture hardening (2026-11-12): vertical diagrams, one duration limit, Vitest workers, render-stage profile
+
+All measurements below were taken on 2026-11-12 on this machine (20 logical CPUs, about 22 % background CPU load from other applications). Renders and profiles read a QA project's stored scenes and narration and wrote to a scratch folder only; no database or bucket was written and no approved video was regenerated.
+
+### 1. Vertical 1080x1920 diagrams (VERIFIED)
+
+- **Which scenes:** the QA database holds 45 distinct scenes that carry a structured diagram: 20 process flows, 15 labelled components, 7 hierarchies, 3 comparisons. All 45 were drawn with the real compositor at 1920x1080 and at 1080x1920 (90 frames), with the paint step instrumented to tell a drawn diagram from the text fallback: **all 90 were drawn as diagrams; none silently fell back to text.**
+- **The hierarchies, looked at (7 scenes, both orientations, contact sheets):** vertical is an indented outline in reading order with elbow connectors from each parent's trunk; horizontal is one row per level with parents centred over their children. Labels and detail lines are legible, nothing is clipped, and the logo, topic badge and footer are clear of every diagram.
+- **Measured (the 7 hierarchies):** vertical diagrams are 920 px wide (85 % of the 1,080 px frame, x 80 to 1,000, so 80 px side margins) and 361 to 752 px high (19 to 39 % of 1,920), centred; they start below the logo band (which ends at row 135) and end far above the footer (row 1,801); type is at the layout's maximum scale (140 %), the smallest label 39 px (horizontal: 29 to 43 px). One horizontal diagram (a long label, "Means investing in different") is drawn at 92 % type by the layout's own fitting rule.
+- **Verdict:** the diagrams fit and are correct; **no layout change was made** (nothing to fix). One observation, not acted on: a vertical diagram uses only a fifth to two fifths of the height because its type is already at the maximum scale; using the rest is a template decision, not a fault.
+- **Regression tests:** `apps/api/tests/test_renderer_real_hierarchies.py`, 27 tests: three real stored hierarchies (a three-way split, a nested tree with detail lines, a two-level tree with details) x both orientations at the production sizes: drawn as a diagram, not the fallback; one connector per child; inside the frame with 60 px side margins and clear of the logo and the footer; every painted pixel between the logo band and the footer lies inside the diagram's bounds (and its soft shadow) with a clear gap above the footer; every label at least 26 px; horizontal is rows of siblings with centred parents, vertical is an indented outline. **Mutation check:** forcing the text fallback failed 27 of 27; restored, 27 passed. A detail worth knowing: a layout's coordinates are in the content box's own frame, which is offset from the picture's origin in a horizontal video (here by 125 x 78 px) and equal to it in a vertical one; the first version of the test compared the two and failed.
+- **Not verified:** the 38 non-hierarchy diagrams were checked only for "drawn, not fallback", not looked at one by one; diagrams in motion (their step-by-step reveal) were not viewed; the scenes come from QA projects.
+
+### 2. The 10-minute limit has one source: the API (VERIFIED by tests)
+
+- **Before:** the web app kept `MAX_SUPPORTED_DURATION_MS = 10 * MS_PER_MINUTE`, a hand copy of the API's configurable `MAX_RENDER_DURATION_MS`; there was no public configuration endpoint of any kind.
+- **Now (policy unchanged: 1:00 to 10:00):**
+  - **API:** `services/limits.py` computes the longest target as `min(MAX_RENDER_DURATION_MS, MAX_TARGET_DURATION_MS)` (never more than the schema and database hold) and the shortest from the domain; `_check_target_duration` (project create and update) now calls that same function, so what is enforced and what is reported cannot differ. `GET /v1/limits` (`api/routers/limits.py`, `LimitsResponse`) returns exactly two integers, `min_target_duration_ms` and `max_target_duration_ms`: no setting, key or address; read-only, any signed-in role (administrator, employee, visitor), 401 without a token; added to the route-policy map as "authenticated". The contract gained this one additive route and schema (`make contracts` equivalent run; `export_openapi.py --check` is current).
+  - **Web:** `getLimits` and `useDurationRange` (`lib/api/queries.ts`; cached five minutes, one retry) give a `DurationRange`; `durationRangeFrom` refuses an answer that makes no sense (not whole numbers, not positive, maximum below minimum). `FALLBACK_DURATION_RANGE` in `lib/generation-settings.ts` is now the only place the web app writes the number, used only until the answer arrives or if it cannot be loaded; the API enforces its own limit regardless and says so clearly. The helpers `isValidDurationMs` and `durationProblem` and the wizard's `settingsErrors` take the range as an argument. Consumers: the length control (slider, labels, messages), the wizard's help text and its step check, the edit-settings dialog, the "target over the maximum" notice, and the script support notice (which receives the number from the script view as a prop). The dev QA mock API answers the route too.
+- **Unchanged on purpose:** service-layer enforcement (a longer target is still refused with `target_too_long`), the schema and database range (1 to 60 minutes), the script-enqueue guard and the render ceiling (they still read `MAX_RENDER_DURATION_MS` directly), the Keywords Only word limit.
+- **Tests:** API `tests/test_limits_api.py`: the shipped answer; a changed setting (5:00, 7:30, 20:00) changes both what is reported and what create accepts at the boundary and refuses one second over; a setting above 60 minutes is capped; two roles may read it, no token is refused. Web: the length control follows a reported 5:00 and 20:00 with no constant edited (`components/settings/duration-limit-from-api.test.tsx`), falls back to 1:00-10:00 and still works when the endpoint answers 500, ignores a nonsensical answer; the wizard says "up to 20:00" and creates a 15:00 project, or says 5:00 and never submits 7:00; the over-limit notice speaks of the reported maximum; `durationRangeFrom` and the helpers are tested with ranges of 5:00, 10:00 and 20:00.
+- **If the configuration cannot be loaded:** the form behaves as the product does (1:00 to 10:00) and nothing breaks; if the API's real limit were lower, a too-long choice is refused by the API with its own message.
+- **Limits and owner decisions:** until the answer arrives the fallback is shown, so a project whose target is between the fallback and a larger API limit could see the over-limit notice flash briefly; if an operator set the API maximum below the 5:00 default the wizard would show its alert until a shorter length is chosen; the database, schema and domain still accept 1 to 60 minutes (the earlier owner decision, unchanged).
+
+### 3. Vitest workers (VERIFIED)
+
+- **Evidence:** the suite passed at the default worker count when the machine was quiet (479 tests in 67 s), but three full default runs on the busy machine failed 13, 9 and 12 to 14 different tests, every one "Test timed out in 5000ms" and each passing alone; with `--maxWorkers=6` it passed (492 of 492). Vitest starts about one jsdom worker per logical core (20 here), which oversubscribes the CPU and memory.
+- **Change:** `apps/web/vitest.config.mts` sets `maxWorkers: Math.min(6, availableParallelism())` with a comment giving the reason and the measurement. **No global timeout was raised**; the 5 s default stands, and the only longer timeouts are the explicit per-test ones on the new multi-step wizard tests.
+- **Result with the ordinary command** `pnpm exec vitest run`, run alone: 46 files, 515 tests passed, exit 0, twice in a row with the ordinary command (82.4 s and 78.1 s).
+
+### 4. Where the render time goes (MEASURED, one storyboard)
+
+The Mode A storyboard (47 scenes, 4,512 frames, 149.5 s) at 1920x1080, libx264 CRF 20 preset medium, rendered one scene at a time. Each stage was timed separately; the FFmpeg stages were timed by feeding it frames that had already been drawn, so drawing and encoding are not mixed.
+
+| Stage | Time | Share of the 47.5 s real run |
+| ----- | ---- | ---------------------------- |
+| Scene set-up (`SceneCompositor` construction: layout, fonts, background copy) | 6.3 s | 13 % |
+| Pillow drawing (`frame()`), 583 distinct frames at 9.1 ms | 5.3 s | 11 % |
+| Frame to bytes (`tobytes`) | 3.2 s | 7 % |
+| **Pillow side, total** | **14.8 s** | **31 %** |
+| Pipe and RGB-to-YUV conversion by FFmpeg (measured with no encoder, 4,512 frames of 6.2 MB) | 15.3 s | 32 % |
+| x264 encoding (fed run 31.9 s minus the conversion-only run) | 16.6 s | 35 % |
+| Narration WAV assembly | 0.03 s | 0 % |
+| Limiter and AAC encode of the whole narration | 1.0 s | 2 % |
+| Final mux (copy of the video stream) | about 1 s (the assembly step measured 1.1 s in earlier runs) | 2 % |
+| Real engine, all scenes (drawing and encoding as the application runs them) | 47.5 s | 100 % |
+
+- **Reading:** the stages add up (14.8 + 31.9 = 46.7 s) to the measured 47.5 s, so within a scene they run almost one after the other: a scene's few distinct frames are drawn first and FFmpeg then consumes the rest. **No single stage dominates; Pillow compositing is not the main bottleneck** (only 583 of 4,512 frames are drawn, 87 % are reused; inside Pillow, `Image.paste` is 3.2 s, `copy` 1.2 s and `tobytes` about 3 s of a profiled 7.9 s). FFmpeg takes two thirds, half of that in the colour conversion, not in x264. This explains why the NVENC and x264 runs both took about 47 s: NVENC replaces only the x264 third, not the conversion or the drawing.
+- **Cold start (measured):** the background 448 ms, the logo plate 11 ms, the footer under 1 ms: once per process, negligible. FFmpeg's process start costs about 52 ms a scene, 2.4 s of the 47.5 s.
+- **Proposed, narrowly, not implemented (an estimate, not a measurement):** the conversion runs on all 4,512 frames though 3,929 are repeats of a frame already converted. Converting each distinct frame once (feeding a pre-converted yuv420p frame, or one frame per still run and letting FFmpeg repeat it after the conversion) could save most of the 15.3 s, up to about a quarter of the render time. It would change how frames reach the encoder, so it needs a `RENDERER_VERSION` bump, the existing frame-count and duration tests, and a before/after comparison of the output; nothing else (renderer rewrite, encoder change) is suggested by these numbers.
+- **Caveats:** one storyboard; the machine was busy; the drawing figures include the profiler's overhead; the application renders two scenes at once (`RENDER_CONCURRENCY` = 2), so a real job's wall time is shorter than this one-at-a-time harness.
+
+### 5. Test results
+
+| What | Command | Result |
+| ---- | ------- | ------ |
+| Targeted | `pytest tests/test_limits_api.py tests/test_route_policies.py tests/test_projects_api.py` 166 passed; `pytest tests/test_renderer_real_hierarchies.py` 27 passed; `vitest run components/wizard components/settings components/workspace/target-over-limit.test.tsx components/script lib` all passed | see the run lines in the sections above |
+| Full backend suite | `uv run pytest -q` (alone) | 6,514 passed, 26 skipped, exit 0, 23 min 01 s (run alone; an earlier run of the same suite on the same tree was interrupted at about 89 % with no summary and is not counted) |
+| Full web suite | `pnpm exec vitest run` (alone, after the backend suite) | 46 files, 515 tests passed, exit 0, twice in a row with the ordinary command (82.4 s and 78.1 s) |
+| Lint and types | ruff, mypy, tsc, ESLint, Prettier (changed files only) | API: ruff check all checks passed, ruff format 392 files already formatted, mypy no issues in 185 files, `export_openapi.py --check` current. Web: `tsc --noEmit` exit 0, ESLint exit 0; Prettier clean on the changed files except `target-over-limit.tsx`, which is a CRLF working copy (clean with `--end-of-line auto`, as before) |
+
+### 6. Status of the four items
+
+- **Vertical diagrams: VERIFIED** (rendered, inspected, measured, 27 tests, mutation-checked). Not verified: the other 38 diagrams by eye, diagrams in motion.
+- **One duration source: VERIFIED by automated tests** (API and web, including changing the limit with no constant edited). **Partially verified in a browser:** the running web app against the running API was not exercised in this pass.
+- **Vitest workers: VERIFIED** on this machine (see section 3); other machines were not tried.
+- **Render-stage profile: VERIFIED as a measurement** of one storyboard; the optimisation is a proposal and **NOT VERIFIED** (not built).
+
+## Verification follow-up (2026-11-13): duration limit, diagrams, render profile, interrupted run
+
+Everything below was run on 2026-11-13 on this machine. Nothing was committed, pushed, reset or flushed; no database or bucket was written (the diagram, yield and profiling queries were read-only). Logs, the profiling script and its raw output are kept in `apps/api/var/evidence-2026-11-13/` (git-ignored, like the earlier logs in `apps/api/var/`). No product source file was changed in this pass; it added tests, one fixture and this record.
+
+### 0. Concurrency disclosure: a second session worked on the same items at the same time
+
+While this pass was running, **another Claude session (the one that wrote the "Architecture hardening (2026-11-12)" record above) was resuming the same four items on the same working tree**: its own transcript shows a backend run 19:56-20:19, two web runs 20:19:30-20:22:18, lint and type checks to about 20:23 and its edit of this file at about 20:23 (all IST), against this pass's work from about 19:58. Consequences, stated so no number is read as cleaner than it is:
+- **This pass's first two profiling runs (20:14-20:19) ran while that session's full backend suite was running**; their timings are pessimistic (the 20 to 31 % "background load" measured before them most likely came from it, not from OneDrive or a browser as first assumed). They were **repeated on a quieter machine after it finished** (runs 3 and 4 in section 3), and all four are reported.
+- **This pass's final backend run (started 20:19:26) overlapped the first three minutes of that session's web test runs.** It passed with no failure, but it was not alone for that time. The web run of this pass (20:46:47) and everything after it ran after the other session had finished, with only an idle development stack (API, web dev server and workers, started by a third session) present.
+- The other session's counts (backend 6,514 passed, web 515 passed) were taken on the tree **before** this pass's added tests existed, which is why this pass's backend total (7,019) is higher; both are real runs of different trees. This pass first wrote its section, noticed the other session's section had appeared in the file meanwhile, reverted its own insertion and wrote it again after the other's, so nothing of the other record was altered.
+
+### 1. Backend duration limit: `GET /v1/limits`
+
+- **What it returns, and where the number comes from.** `GET /v1/limits` (`api/routers/limits.py`) answers `{min_target_duration_ms, max_target_duration_ms}`. The maximum is `services.limits.max_target_duration_ms()` = `min(MAX_RENDER_DURATION_MS, MAX_TARGET_DURATION_MS)`, read from the settings on **every call**, so a changed setting is a changed limit. Create and update of a project (`services.projects`) refuse a longer target with the same function; script enqueue (`services/scripts.py`), the render's plan check and its finished-file check (`services/render.py`, `domain.render.check_output`) read `MAX_RENDER_DURATION_MS` itself. Shipped value: 60,000 to 600,000 ms. **Known difference, by design:** if `MAX_RENDER_DURATION_MS` were set above 60 minutes the endpoint would still report 60 minutes (what the schema and the database can store) while the render would allow more.
+- **Backend tests (`tests/test_limits_api.py`, 13 tests, 5 of them added; `tests/test_anonymous_access.py`, 1 added).** The shipped policy is exactly 60,000 / 600,000; for limits of 5:00, 7:30 and 20:00 the reported maximum is **accepted** by project create and **one second more is refused** with `target_too_long` carrying that same number; the same at-limit / over-limit pair on project **update**; the reported maximum equals `get_settings().MAX_RENDER_DURATION_MS` for 5:00 and 10:00; a render limit of three hours is reported as 60 minutes; administrators, employees and (in `test_anonymous_access.py`) anonymous visitors may read it, a caller with no token gets 401, a suspended account 403.
+- **Nothing secret or internal is exposed.** The response model has exactly two integer fields and `extra="forbid"` (asserted from the model, and the live answer is asserted to hold exactly the two keys for each role); the generated contract (`packages/contracts/openapi.json`) describes `LimitsResponse` with only those two required fields. The route needs a signed-in session; it carries no setting name, address, key or path.
+- **Web app: no copy of the number.** `lib/api/queries.ts: useDurationRange()` reads `GET /v1/limits`; the length control, the wizard, the script view, the edit-settings dialog and the over-limit notice all take the range from it. The only literal is the fallback `FALLBACK_DURATION_RANGE` (1:00 to 10:00) in `lib/generation-settings.ts`, used **only** while the answer is loading or cannot be used.
+- **Frontend tests that change the backend value and nothing else** (`components/settings/duration-limit-from-api.test.tsx`, 16 tests, 11 of them added in this pass; the wizard and `target-over-limit` tests already did the same through their own screens): the server answers 5:00 -> slider `max`, the helper text and the refusal message all say 5:00 and 10:00 appears nowhere; a 7-minute entry is refused that the shipped 10:00 would allow; the server answers 20:00 -> 15 minutes is accepted with no alert; **loading** (a response delayed 200 ms: the control is usable on the fallback at once, then follows the answer); **error** (HTTP 500, and a network failure: usable on the fallback, a 9-minute entry accepted, 11 refused with "longer than 10:00"); **bad answers** (no answer, strings, fractions, a maximum below the minimum, a zero maximum, a negative minimum, missing fields) all fall back, a sensible answer passes through; a **source guard** that reads every non-test file under `app`, `components` and `lib` and requires that only `lib/generation-settings.ts` contains `600_000`, `10 * MS_PER_MINUTE` or `MAX_SUPPORTED_DURATION` (it first failed on `3_600_000` in `lib/format.ts`; the pattern was tightened to whole numbers, not the test weakened).
+- **Mutation check:** with `useDurationRange` changed to ignore the answer (`durationRangeFrom(undefined)`), the three affected test files failed 8 of 36 tests; the file was restored byte for byte (hash checked) and passes again.
+- **Not exercised:** the running application (`:3000` / `:8000`): the route was exercised through the real FastAPI application in the test suite, not by a request to a live server (that would have needed a session on the real database).
+
+### 2. Diagram rendering: what the 45-scene result means
+
+**What it is.** `apps/api/tests/data/real_diagram_scenes.json` holds **45 scenes copied unmodified from the QA database** (`edutoon_qa`, table `script_segment_scenes`, 2026-11-12; all 45 ids were found there again on 2026-11-13): 20 process flows, 15 labelled-component sets, 7 hierarchies and 3 comparisons, on the `labelled_diagram` (33) and `split_text_illustration` (12) templates, from 17 scripts of 14 projects (35 scenes of approved scripts, 10 of superseded ones), 1.6 to 8.2 s long. They are **the scenes that carry a structured `visual`** - 45 of the 48 such scenes stored in that database (the other three, a process flow, a labelled-components set and a hierarchy, were not in the earlier selection; why is not recorded; they were drawn ad hoc on 2026-11-13 in both orientations and also draw as diagrams, so all 48 draw). The "Architecture hardening (2026-11-12)" record above, section 1, is the earlier measurement of the same 45 scenes (90 frames, all drawn); this section says what that means and turns it into tests. **So "45 of 45 render as diagrams in both orientations" means: every diagram-eligible scene that exists can be laid out and painted as a diagram at 1920x1080 and 1080x1920 without falling back to text. It is not a yield: it says nothing about how many diagram scenes a video contains**, because these scenes were selected for having a diagram.
+
+**What a typical video contains (the existing yield measurements, preserved, plus a read-only recount made today).** Acceptance row 11 still stands as written (6 of 793 scenes of one real lesson; Mode A 3 of about 36; keywords 1 of 30; the newest runs 1, 0 and 0 drawn). Stored scenes that carry a structured visual, counted on 2026-11-13 (`apps/api/var/evidence-2026-11-13/yield2.py`, read-only):
+
+| Database | Scripts | Scenes | Scenes with a visual | Approved scripts | Approved scenes | With a visual | Approved scripts with at least one | Median / most per approved script |
+| -------- | ------- | ------ | -------------------- | ---------------- | --------------- | ------------- | ----------------------------------- | --------------------------------- |
+| `edutoon_qa` | 36 | 1,781 | 48 (2.7 %) | 25 | 907 | 37 (4.1 %) | 13 of 25 | 1 / 6 |
+| `edutoon` (the normal app) | 32 | 1,386 | 61 (4.4 %) | 31 | 1,319 | 56 (4.2 %) | 21 of 31 | 1 / 12 |
+
+Reading: about **4 % of a lesson's scenes carry a diagram; the median approved script has one; 12 of the 25 QA scripts and 10 of the 31 normal-database scripts have none**. These counts are of stored specifications (a visual that failed structural validation is dropped before storage and is not counted; a stored one could still fall back at render time, which none of the 48 did). The yield is limited by what the writer and the storyboard produce, not by the renderer.
+
+**Regression tests (`tests/test_renderer_real_diagram_scenes.py`, 496 tests, 49 s; plus the existing `test_renderer_real_hierarchies.py` for three more real hierarchies).** For each of the 45 scenes, at 1920x1080 **and** 1080x1920, through the real compositor: it is drawn as a diagram, not the text fallback; its bounds stay inside the frame (40 px side margin), below the logo and above the footer; no box lies outside the diagram's bounds, none overlaps another and no connector runs through a box (`check_layout`); the body of the frame is painted, with a clear gap of at least a quarter of the footer's height above the footer; every text holds its role's minimum size (`ROLE_SPECS`) **at the content box's scale** and nothing is set below 20 px; both orientations say the same words in the same number of boxes (lines wrap differently). The fixture's composition is itself asserted (45 unique ids, four kinds, two templates).
+- **A finding made while writing them:** the layout's size contract is in the content box's reference scale (the box is about 0.87 of the 1080 reference in a horizontal frame), so a 30-reference-pixel label is 26 px on screen and a 24-pixel detail line 21 px. My first threshold (26 px for every text) failed on three horizontal `split_text_illustration` scenes with 24 px detail lines; the test was corrected to state the real contract rather than the code changed. This is a **design observation, not a defect fix**: secondary detail lines in a half-width panel are smaller than a viewer might like; no change was made.
+- **Mutation checks:** enlarging the diagram region by 400 px made the footer-clearance test fail; making the visual layout always return `None` (always the text fallback) failed 495 of 496; the source was restored byte for byte after each (hash checked).
+- **Limits.** One database, mostly short labels; the frames were checked by measurement, not by a person watching them play. The earlier visual inspection (a frame of the vertical hierarchy, 2026-11-12) is in section 3c of the release-readiness follow-up above.
+
+### 3. Render profiling
+
+- **Purpose and rule.** Find where a 1080p render's time goes. No optimisation was made, no encoder was switched, and nothing here is a reason to: the default stays `libx264`, CRF 20, preset medium (the NVENC comparison of 2026-11-12, section 3b of the release-readiness follow-up, found no advantage). The one optimisation the "Architecture hardening" record proposes (converting each distinct frame once) is an unmeasured estimate there and was **not adopted or tried** here.
+- **Input.** QA project `01a19144-fe10-758d-a704-b80c5d25ea73`, script `01a19153-b94c-7d64-8609-f406692a8741` (Mode A, en-IN): **47 unique scenes, 4,512 frames, 149.5 s at 1920x1080, 30 fps, horizontal, `high`**, its stored scenes and narration read from the QA database and storage (read-only), renderer `pillow-ffmpeg/7+zuari-ed47c275`. Of the 4,512 frames only **583 are distinct** (3,929 are repeats of the previous frame, drawn once and re-sent).
+- **Machine and environment.** Intel Core i7-12700H (14 cores, 20 logical), 15.7 GB RAM, Windows 11 Home (10.0.26300), Python 3.12.4, Pillow 12.3.0, FFmpeg 9.0.2 (gyan.dev full build, `libx264`), uv 0.12.18; the GPU was not used. **Load: runs 1 and 2 shared the machine with another session's full backend test suite (whole-machine CPU 20 to 31 % before them); runs 3 and 4 followed once it had finished, at 8 to 23 % (an idle development stack and ordinary desktop programs).**
+- **Method** (`profile_stages.py`, kept with all four outputs): for every scene, in one process, one scene after the other - (a) construct the compositor; (b) draw each distinct frame (`SceneCompositor.frame`) and convert it to bytes (`tobytes`), timed, under `cProfile` for the drawing part; (c) feed the same frame bytes to FFmpeg twice - once with the application's own chunk command (**pipe + RGB-to-YUV + x264**) and once with a command that applies the same colour filter and discards the result (`-f null`; **pipe + RGB-to-YUV only**), so **x264's own cost is the difference** of the two (an estimate by subtraction); (d) run the real `PillowFfmpegRenderer.render_chunk` for the same scene (drawing and encoding as the application does it); finally the narration assembly and the limiter plus AAC encode.
+
+| Stage (seconds) | Run 1 (shared) | Run 2 (shared) | Run 3 (quieter) | Run 4 (quieter) |
+| --------------- | -------------- | -------------- | --------------- | --------------- |
+| Pillow: scene set-up + drawing 583 frames + `tobytes` | 17.11 | 11.26 | 15.65 (6.59 + 5.80 + 3.26) | 15.77 (6.67 + 5.62 + 3.48) |
+| Pipe + RGB-to-YUV conversion (4,512 raw frames of 6.2 MB, about 28 GB through the pipe) | 18.48 | 15.14 | 13.52 | 13.73 |
+| x264 encoding (by subtraction) | 14.64 | 16.61 | 15.40 | 15.01 |
+| **Sum of the three stages** | **50.23** | **43.01** | **44.57** | **44.51** |
+| Share: Pillow / pipe + conversion / x264 | 34 / 37 / 29 % | 26 / 35 / 39 % | **35 / 30 / 35 %** | **35 / 31 / 34 %** |
+| Real engine, same scenes, end to end | 55.59 | 43.30 | 44.60 | 45.70 |
+| Narration assembly; limiter + AAC encode | 0.14; 1.21 | 0.01; 1.08 | 0.09; 0.90 | 0.15; 0.99 |
+
+- **Inside the drawing time (`cProfile`; run 1 in full, 9.27 s of profiled time):** `Image.paste` 3.69 s (40 %), the raw encoder behind `tobytes` 2.10 s (23 %), `copy` 1.51 s (16 %), `bytes.join` 1.23 s (13 %); drawing a distinct frame cost 7 to 11 ms. Runs 3 and 4 give the same ranking.
+- **Conclusion (kept to what was measured).** **Pillow drawing/handling, the RGB-to-YUV conversion with its pipe, and x264 each account for roughly one third of the render time**: 30 to 35 % each on the quieter runs 3 and 4 (which agree with each other to within a point), 26 to 39 % on the shared runs 1 and 2. Audio work is about 2 % of the total. The sum of the stages was about equal to the real engine's wall time (44.5 s against 44.6 and 45.7 s), so **no benefit from overlapping drawing and encoding was seen**. **Caveats:** x264's figure is a subtraction; `cProfile` slows the drawing it wraps; one storyboard (text-heavy, 13 % distinct frames), one orientation, one machine; a lesson with more distinct frames would shift weight towards Pillow. The earlier "Architecture hardening" profile (47.5 s real run: 31 / 32 / 35 %) agrees. **Not done, on purpose:** any change to drawing, piping, pixel format, the encoder, preset or CRF - there is no measurement here that justifies one.
+
+### 4. The interrupted backend run of 2026-11-12 ("exit code 4" at about 89 %)
+
+Date note (third pass): the run was started at 22:43 and ended at 23:01 on **2026-11-12**; it was noticed and investigated on 2026-11-13, which is why it is sometimes called the November 13 incident. It is the supporting incident for the testing/restart rule in `CLAUDE.md`.
+
+- **What was recorded.** On 2026-11-12 the third full backend run of the day (`uv run --offline pytest -q -p no:cacheprovider`, in the background, log redirected to a file followed by `echo "exit $?"`) was reported by the harness as "failed with exit code 4" at 23:01:26 IST, 17 min 47 s after it started (22:43:39). The log was kept unchanged as `apps/api/var/evidence-2026-11-13/pytest-2026-11-12-interrupted-by-restart.log` (same SHA-256 as the original).
+- **Facts from the log.** It ends in the middle of a progress line, after `[89%]` and 65 more results; **5,897 results had been printed (out of 6,495 tests - corrected in the audit follow-up below: about 6,540), every one a pass, no F or E**; it contains **no pytest summary line and no `exit N` line**. The `echo "exit $?"` after pytest never ran, so the shell that wrapped pytest ended **before** pytest did. The two earlier runs that day ended normally (`6469 passed, 26 skipped`, `exit 0`, 16 min 40 s and 24 min 05 s).
+- **Cause (confirmed by correlation, not by reading the exit code).** The Windows System log (`windows-events-2026-11-12-2240-2307.txt`, same folder) records **event 1074 at 23:01:25: `StartMenuExperienceHost.exe` initiated a restart of the computer on behalf of the user (reason "Other (Unplanned)", type restart)** - one second before the harness reported the task as ended. The machine shut down at 23:02:28 and started again at 23:02:38, then restarted twice more (23:03:52, after TrustedInstaller logged "Operating System: Upgrade (Planned)", and 23:05:12, started by winlogon), i.e. a Windows update cycle. Every process on the machine, including the test run and its parent shell, was ended by the restart.
+- **Why "exit code 4" and why 89 %.** Pytest's own exit code 4 means a command-line usage error, raised while it starts up and reads its arguments, not 17 minutes into a run - and pytest never returned at all (no summary, no `exit` line). **The 4 is therefore not pytest's exit code**: it is the status the background-task harness assigned to a task whose process tree was killed by the restart. **What is not established:** how the harness derives the value 4 (it is not documented anywhere I could read); that is recorded as unknown, not guessed. The 89 % is simply how far a roughly 25-minute run had got in 17 min 47 s.
+- **Cross-check.** The parallel session's own transcript shows it saw the same notice, treated the run as not run and re-ran the suite (6,514 passed, 23 min 01 s) without establishing a cause; the Windows event log is what establishes it.
+- **Classification.** **Interrupted, not passed and not failed**: no test failed, and 598 of 6,495 had not run (corrected in the audit follow-up below: about 640 of about 6,540 had not run). It was never counted as a pass; the counts quoted for 2026-11-12 come from the two complete runs. Re-running the whole suite on 2026-11-13 (section 5) supersedes it; the cause is the operating system's restart, not the code.
+
+### 5. Final verification (2026-11-13)
+
+All commands from `C:\Projects\Edutoon-ai-master\Edutoon-ai-master`; logs in `apps/api/var/evidence-2026-11-13/` (`pytest-full-2026-11-13.log`, `vitest-full-2026-11-13.log`, `gates-2026-11-13.log`).
+
+| What | Command (directory) | Exit | Result | Duration |
+| ---- | ------------------- | ---- | ------ | -------- |
+| Full backend suite | `uv run pytest -q -rs -p no:cacheprovider` (`apps/api`); **not alone for its first ~3 minutes** (the other session's web runs, section 0) | 0 | **7,019 passed, 26 skipped, 0 failed** (skips: 24 in `test_domain_visual_layout.py` "too large for a half region by design", 1 "one-time session token must not be cached", 1 "this system does not allow creating symbolic links") | 1,618.98 s (26 min 59 s), started 20:19:26 |
+| Full web suite | `pnpm exec vitest run` (`apps/web`), after the backend suite, with no other test run active, **no worker flag** | 0 | **46 files, 515 tests passed, 0 failed, 0 skipped** | 82.43 s (20:46:50 - 20:48:13) |
+| JS/TS lint | `pnpm lint` | 0 | clean | - |
+| Type check (web and contracts) | `pnpm typecheck` | 0 | `tsc --noEmit` clean in both | 10 s |
+| Python lint | `uv run ruff check .` (`apps/api`) | 0 | all checks passed | < 1 s |
+| Python format | `uv run ruff format --check src tests` | 0 | 392 files already formatted | < 1 s |
+| Python types | `uv run mypy src` | 0 | no issues in 185 source files | 4 s |
+| Web formatting | `pnpm exec prettier --check` on the 77 changed or untracked web files | 1 | 74 clean; **3 flagged only because their working copies are CRLF** (`components/workspace/target-over-limit.tsx`, `lib/generation-settings.ts`, `next.config.ts`; the other session flagged only the first, having checked fewer files); with `--end-of-line crlf` all three pass (exit 0) and were not rewritten, per the line-ending rule in `CLAUDE.md` | - |
+| API contract | `make contracts-check` | 127 | **`make` is not installed on this machine**, so the target could not run as written. Its three recipe lines were run instead: `uv run python scripts/export_openapi.py --check` (exit 0, committed contract matches the API), `pnpm --filter @edutoon/contracts generate` (exit 0; the three contract files' hashes before and after are identical), and `git diff --exit-code -- packages/contracts` (**exit 1**: the contract files carry uncommitted changes against the index - the `/v1/limits` and word-limit work - which is a statement about uncommitted work, not about staleness; nothing was staged or committed) | - |
+
+- **Web suite and workers.** The run used the repository's own configuration: `apps/web/vitest.config.mts` caps Vitest at `min(6, availableParallelism())` workers, with the reason in the file's comment and in the "Running tests" rules of `CLAUDE.md`. No `--maxWorkers` option was passed; the earlier record's "run with `--maxWorkers=6`" is superseded by this documented configuration. Machine load was 20 to 30 % background, as in section 3; no test timed out.
+- **New tests in this pass:** `test_renderer_real_diagram_scenes.py` 496, `test_limits_api.py` 13 (5 added), `test_anonymous_access.py` 1 added, `duration-limit-from-api.test.tsx` 11 added; the full-suite totals rose from 6,469 passed / 26 skipped and 492 web tests (2026-11-12 runs) to 6,514 / 26 and 515 (the other session, before these tests existed) and to 7,019 / 26 and 515 here; 6,514 + 496 + 5 + 1 = 7,016, so 3 of the 7,019 are not accounted for by the tests added here (not itemised; resolved in the audit follow-up below: they are 3 meta-tests parametrised per test file).
+- **Temporary edits to source files during this pass** (mutation checks; each restored byte for byte, hash checked, before any final suite was run): `providers/renderer/compositor.py` and `lib/api/queries.ts`. They were on disk for seconds each while the other session's backend suite was running; that suite had imported the Python modules at collection and its web run came later, so neither should have been affected, and both passed (not separately proven).
+- **Not run:** the Next.js production build, browser tests, the full-project Prettier (only changed files, for the line-ending reason in `CLAUDE.md`), a request to the live `:8000` API.
+
+### 6. Outstanding and unverified (unchanged unless stated)
+
+- **Still unverified, as before:** anyone listening to or watching the videos; real Clerk sign-in; invitation email delivery; real-model quality of any lesson; licensing (Piper, the voice model's AGPL-3.0, FFmpeg's GPL build, H.264 / AAC); a render of exactly 10:00 and the queued render path at 1080p; browser playback through the web app's own player.
+- **New this pass, to be aware of:** the cause of the harness's "exit code 4" value is unknown (the Windows restart that ended the run is confirmed); `make` is not installed, so `make contracts-check` has not been run as such; the diagram yield is about 4 % of scenes and the profile comes from one storyboard on a machine under 20 to 30 % background load; detail lines in a half-width diagram panel are 21 px on screen at 1080p (design observation, unchanged).
+- **Files changed by this pass:** new `apps/api/tests/test_renderer_real_diagram_scenes.py` and `apps/api/tests/data/real_diagram_scenes.json`; edited `apps/api/tests/test_limits_api.py`, `apps/api/tests/test_anonymous_access.py`, `apps/web/components/settings/duration-limit-from-api.test.tsx` (all three untracked in git already); `docs/master-checklist.md` (this section, one row in the Versions table and one paragraph under the navigation table); evidence under `apps/api/var/evidence-2026-11-13/` (git-ignored).
+
+## Audit follow-up (2026-11-13, second pass): test counts, Windows restart, test configuration, release checks
+
+Scope: an audit of open points, no feature work and no optimisation. Evidence files are in `apps/api/var/evidence-2026-11-13/` (git-ignored). Nothing was committed, pushed or deleted; one QA database row was touched and put back (section 4, "Side effect"). **No release-ready verdict is given here.**
+
+### 0. Working-tree protection
+
+Checked before editing: the other Claude session's transcript (`4fc851b3...`) had last written at 20:27 and no other session's transcript was newer than 20:04 (this one excluded); the only processes were the Claude desktop app (restarted 21:12, which also ended the development stack: API, web dev server and workers were not running during this audit) and an unrelated OpenAI Codex runtime process, which was not observed editing anything. The only file modified in the preceding 45 minutes was this checklist (by the previous pass). Files touched by this audit: this file only; source and tests were not edited. Test and build commands ran one at a time.
+
+### 1. Backend test counts reconciled (exact)
+
+**Method.** `uv run pytest --collect-only -q -p no:cacheprovider` (7,045 collected: 7,019 passed + 26 skipped; node ids kept in `pytest-collect-only-2026-11-13.txt`). Every full run's total collected was derived independently from its own progress lines (pytest prints `progress * 100 // total` after each 72 results, so only one total fits every line): that gives an exact total for any log that ran to the end and a narrow range for an interrupted one. Parametrised ids were attributed by name.
+
+| Run | Logged result | Collected total (derived from the log's percentages) |
+| --- | ------------- | ---------------------------------------------------- |
+| 2026-11-12 20:45 and 21:52 (baseline, two runs) | 6,469 passed, 26 skipped | **6,495** (both) |
+| 2026-11-12 22:43, ended by the Windows restart | no summary | **6,538 to 6,545** (5,897 results printed, all passes) |
+| 2026-11-13 19:56, the parallel session | 6,514 passed, 26 skipped | **6,540** |
+| 2026-11-13 20:19, this pass | 7,019 passed, 26 skipped | **7,045** |
+
+**Correction of the previous record.** The interrupted run did not have 6,495 tests: it was a later tree with about 6,540, so **about 640 (641 to 648), not 598, had not run** when the restart ended it. The 5,897 printed results and the cause are unchanged. The two sentences in section 4 above are annotated, not rewritten.
+
+**The +550 between baseline (6,495) and now (7,045), by name:**
+
+| Source of the added tests | Own tests | Meta-tests that gained one parameter per new file | Total |
+| ------------------------- | --------- | ------------------------------------------------- | ----- |
+| `test_renderer_real_diagram_scenes.py` (this pass) | 496 | 3 (2 in `test_isolation_of_test_assertions`, 1 in `test_provider_mocked_labelling`) | 499 |
+| `test_renderer_real_hierarchies.py` (earlier pass, 22:39) | 27 | 3 | 30 |
+| `test_limits_api.py` (8 from the earlier pass, 22:23; 5 added in this pass) | 13 | 3 | 16 |
+| New source modules `api/routers/limits.py`, `api/schemas/limits.py`, `services/limits.py` | - | 4 (`test_architecture_rules`: rule 2 once, rule 3 three times) | 4 |
+| `test_anonymous_access.py` (this pass) | 1 | - | 1 |
+| **Total** | **537** | **13** | **550** |
+
+The "48 left over" of the earlier summary (550 - 502) is therefore: the 27 hierarchy tests and their 3 meta-tests (30), the 8 limits tests that existed before this pass and their 3 meta-tests (11), the 4 architecture-rule parameters for the three new `limits` source modules, and the 3 meta-tests of the diagram file: 30 + 11 + 4 + 3 = **48**. The three tests that the previous record called "not accounted for" are the diagram file's meta-tests. **Clarification (added in the third pass):** the 13 meta-tests are not written test functions: `test_architecture_rules.py`, `test_isolation_of_test_assertions.py` and `test_provider_mocked_labelling.py` are parametrised over the repository's own file lists (every source module, every test module), so each new source or test file **expands them dynamically** by one or more parameters at collection time. They are real, separately reported tests and they count in the 7,019 / 7,045; they are why adding a file changes the total by more than the tests written in it. **Cross-checks that close:** baseline 6,495 + 45 (27 + 3 + 8 + 3 + 4) = the parallel session's 6,540; 6,540 + 499 + 5 + 1 = 7,045. `test_route_policies.py` was edited at 22:23 but its count did not change. The only test files modified after the baseline run (by modification time) are `test_route_policies.py`, `test_renderer_real_hierarchies.py`, `test_limits_api.py`, `test_anonymous_access.py` and the diagram test and fixture. The parallel session changed no backend test file in between.
+
+**Frontend (separate).** Baseline of 2026-11-12: 45 files, 492 tests (as recorded then; not re-derived). Now: **46 files, 515 tests** (report `vitest-results-2026-11-13.json`; run with the default and JSON reporters, exit 0, 70.19 s). Difference +1 file, +23 tests: **+11 exact** (`duration-limit-from-api.test.tsx`, 5 -> 16, mine) and **+5 exact** (the same file's first version, new in the earlier pass: this is the +1 file); the remaining **7** were added to five existing files edited at 22:30 to 22:34 in the earlier pass (`wizard-model.test.ts`, `lib/generation-settings.test.ts`, `generation-settings-fields.test.tsx`, `support-check-notice.test.tsx`, `create-project-wizard.test.tsx`, `target-over-limit.test.tsx`; counts now 36, 48, 8, 14, 16, 4) and are **derived by subtraction, not itemised**: no per-file baseline counts were retained, and git compares with HEAD, not with the baseline run. `vitest list` is not usable for counts here (it reports 438: it does not expand `it.each`). The backend and frontend totals are never added together.
+
+### 2. The Windows restart of 2026-11-12 (incident note)
+
+**Confirmed facts (System event log, retained as `windows-events-2026-11-12-2240-2307.txt`; re-read in full on 2026-11-13).** Times IST.
+
+| Time | Event | What it says |
+| ---- | ----- | ------------ |
+| 13:44:32 | Windows Update client id 43 | installation of **KB5132061, the 2026-11 Security Update (26300.9974)** started |
+| 14:01:33 | Servicing id 4 | "A reboot is necessary before package KB5132061 can be changed to the Installed state" - the machine ran about 9 hours with this restart pending |
+| **23:01:25** | **User32 id 1074** | **`StartMenuExperienceHost.exe` initiated a restart on behalf of user `DESKTOP-MM26799\durge`; reason "Other (Unplanned)", code 0x0, type restart** (the harness reported the test run's task ended one second later) |
+| 23:02:28 / 23:02:38 | Kernel-General 13 / 12 | shutdown, then start |
+| 23:03:40 | User32 id 1074 | **`TrustedInstaller.exe`** initiated a restart for **"Operating System: Upgrade (Planned)"** (code 0x80020003): the servicing stack finishing the update |
+| 23:04:32 / 23:04:50 | Servicing id 2 / Update client id 19 | KB5132061 and its feature-metadata package **successfully installed** |
+| 23:04:58 | User32 id 1074 | `winlogon.exe` initiated a **shutdown** (code 0x500ff); the machine stayed off until 08:39:13 on 2026-11-13 (boot time unchanged since; the Claude app's 21:12 restart was not a Windows restart) |
+
+**Was Windows Update responsible?** Partly, and the log separates the two parts. *Confirmed:* a Windows Update cumulative update had been waiting for a restart since 14:01; the second and third shutdowns (23:03:40, 23:04:58) were the servicing stack completing it. *Confirmed:* the **first** restart, the one that ended the test run, was initiated from the **Start menu in the signed-in user's session**, not by the update orchestrator or a scheduled task. *Not established (hypotheses):* whether the Start-menu action was "Update and restart" or plain "Restart" (the event does not distinguish them; the update being finished during that very restart makes the first more likely); who clicked it; and whether any restart deadline was involved (the UpdateOrchestrator operational log does not exist on this machine, so its scheduled-restart entries could not be read).
+
+**Windows restart configuration (read-only; nothing was changed).** Active hours (`HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings`): **07:00 to 01:00** (18 hours); 23:01 is inside them, which is consistent with a manual restart rather than an automatic one. No Windows Update policy keys are set (`Policies\Microsoft\Windows\WindowsUpdate` and `...\AU` are absent: no "no auto-restart with logged-on users" or deadline policy). Build now 26H2, 26300.9974 (the installed update). No pending-restart flag is set now.
+
+**Consequence and handling.** The interruption was caused by an operating-system restart, not by a test or the code (section 4 above). Nothing was reconfigured; if long runs are to be protected, the owner can decide to set a restart policy or to check for a pending restart (Settings -> Windows Update, or the `RebootRequired` key, absent now) before starting a 25-minute run. That is a recommendation, not an applied change.
+
+### 3. Test configuration decisions
+
+**Vitest workers: the documented cap is kept.** `apps/web/vitest.config.mts` sets `maxWorkers` to `min(6, availableParallelism())` (20 here), with its reason in a comment and in the "Running tests" rules of `CLAUDE.md`. Measured today, each variant once, full suite, same tree:
+
+| Condition | Workers | Result | Duration |
+| --------- | ------- | ------ | -------- |
+| Quiet machine (CPU 12 to 16 %) | 20 (`--maxWorkers=20`) | **515 / 515 passed** | 66.7 s |
+| Quiet machine | 6 (the configured default, plain `pnpm exec vitest run`) | **515 / 515 passed**, three runs: 70.2 s, 82.4 s (this pass), 78.1 s (parallel session) | 70 to 82 s |
+| Six busy-loop processes (whole-machine CPU 45 to 53 %) | 20 | **3 failed, 512 passed**: two 5-second timeouts (`create-project-wizard.test.tsx` "optional instructions" and `canonical-host.test.ts`) and one assertion failure (a typed project title read back as "Mutu" in `create-project-wizard.test.tsx` while the machine was starved of CPU) | 93.4 s |
+| Same load | 6 (default) | **515 / 515 passed** | 106.3 s |
+
+Reading: on an idle machine the cap costs 4 to 15 seconds and is not needed; under load the uncapped default fails (two 5-second timeouts and one half-typed input) in tests that pass alone (the same failure class recorded on 2026-11-12, three runs of 9 to 14 failures), and the cap passes. One run per cell, so this is **evidence, not a statistical result**; it is the same conclusion as the earlier three-run record. **Decision: keep the cap, keep the default 5-second timeout, no flag needed.** The ordinary command `pnpm exec vitest run` is the verification command. (The busy-loop processes were stopped afterwards; none remains.)
+
+**Prettier: no configuration change.** `.prettierrc.json` (single quotes, semicolons, width 100, trailing commas) has no `endOfLine`, so Prettier 3's default `lf` applies; `.editorconfig` says `end_of_line = lf`; `.gitattributes` says `* text=auto eol=lf`; `core.autocrlf` is `true` on this machine. In the index 543 files are LF in both index and working copy, **102 are LF in the index and CRLF in the working copy**, 1 is mixed (`docs/requirements-checklist-2026-10-27.md`, historical, untouched) and 5 are binary or empty. So the **committed convention is LF** and CRLF exists only in local working copies (git normalises them on commit, as the warnings in every `git diff` say). `endOfLine: auto` was considered and **rejected**: it would contradict `.editorconfig` and `.gitattributes`, and it would stop `format:check` from flagging CRLF at all, hiding exactly the drift the rule in `CLAUDE.md` guards against; it would not preserve anything that is not already preserved by the rule "keep a file's own endings". For a CRLF working copy the check is `pnpm exec prettier --check --end-of-line auto <files>` (as used on the three files flagged last pass, all clean). No file was reformatted in this audit.
+
+### 4. Release checks run (and not run)
+
+| Check | Result |
+| ----- | ------ |
+| **Production build** `pnpm --filter @edutoon/web build` (the development `.next` folder was set aside and restored afterwards; the build output was removed; `next-env.d.ts` is rewritten by the dev server, and was restored byte for byte) | **exit 0.** Next.js 15.5.25, compiled in 12.7 s, lint and type check passed, 9 of 9 static pages, 18 routes, middleware 92.4 kB, first-load JS 102 kB shared; one webpack cache-size warning. Built with the environment present (`.env.local`: placeholder Clerk keys), so it shows the code compiles and bundles, **not** that Clerk works. Log: `next-build-2026-11-13.log` |
+| **`GET /v1/limits` against a running API** | **The normal API (:8000) was not running** (the development stack had ended with the app restart at 21:12), and it was **not started**: against the real database a first request creates an anonymous visitor row, and its workers would take queued jobs. The check was run against the **QA API (:8001, the same code, database `edutoon_qa`)**: no token -> 401 `unauthorized`; administrator and employee stand-in tokens -> **200 `{"min_target_duration_ms":60000,"max_target_duration_ms":600000}`**, exactly the two fields, equal to the configured `MAX_RENDER_DURATION_MS` = 600000; a wrong token -> 401; `POST` -> 405. Record: `limits-live-qa-2026-11-13.txt`. **The :8000 process itself is unverified.** |
+| **The web app's own player with a valid 1080p video** | Run in the built-in browser against the **web app (development, UI-QA build on :3000, `.next-qa`)** and the **mock API** (no database), which served a real 1080p MP4 made by the real renderer from the Mode A storyboard (6,884,496 bytes, byte-identical to the render of 2026-11-12: the renderer is deterministic). Through the page's own buttons (narrate, storyboard, **Final**, Render video) the Script Studio video card loaded it through its normal blob-URL path: **1920 x 1080, 149.542 s, `canPlayType` "probably", played 2.58 s in 3.0 s, 151 frames with 0 dropped, seek to 100 s landed at 101.95 s and kept playing, pause held, download link `video-horizontal-high.mp4`**. Not verified: sound (the element was muted; nobody listened), the real API's `Range` stream at 1080p, the vertical file in the app's player (rendered and decoded earlier, not loaded here). One observation, not investigated: in the pane's default width (about 800 px) the Sections list and the Approval card text overlapped on this page; at 1280 px there was no overlap |
+| **Queued 1080p render path** | **Not run, deliberately.** The only isolated environment is the QA stack, and (a) any worker claims the oldest queued job first - a leftover `extract_claims` job from 2026-11-04 sits in `edutoon_qa` - so a render could not be run without also running that job against a local model, and (b) every approved QA script already has a stored horizontal output, so a new render would overwrite or sit beside approved evidence videos. Safe options need an owner decision (clear or cancel that job, or a throwaway project) |
+| Clerk sign-in, invitation delivery, human audio and video review, a render of exactly 10:00 | **Not tested; remain unverified** |
+
+**Side effect of the QA check, disclosed.** Starting the QA worker (to see whether a render could run) claimed that one leftover queued `extract_claims` job (`01a1a73e-7226-7af9-8b2e-73213a56c579`, created 2026-11-04) at 16:21:48 UTC and set it `running`. The worker was stopped within a few minutes (it ran only until the job was noticed), nothing had been produced (no result, no error, no claims, no audit rows; the only row changed since 16:00 UTC in any of seven checked tables was this one), and the row was put back by a guarded `UPDATE` to `queued`, `attempts` 0, `started_at` NULL (the repository's documented manual procedure for a stale job). **`updated_at` could not be restored** (a trigger sets it): it now reads the restoration time. Scripts: `sidefx.py`, `restore_job.py` in the evidence folder. The QA API was started a second time without a worker for the `/v1/limits` check, which writes nothing.
+
+### 5. Remaining blockers and unverified items
+
+- **Blockers for any release claim:** nobody has listened to or watched the videos as a person; real Clerk sign-in and invitation email delivery; licensing (Piper and its voice model's AGPL-3.0, FFmpeg's GPL build, H.264 / AAC); fact-checking against sources; the owner decisions listed under Blockers.
+- **Unverified here:** the normal application on :3000 / :8000 (not running; not started); `/v1/limits` on that process; the queued render path at 1080p; a render of exactly 10:00; real-model lesson quality; `make contracts-check` as such (`make` is not installed; its three steps were run in the previous pass).
+- **Open decisions for the owner:** a leftover queued job in `edutoon_qa` that blocks safe QA renders; whether to set a Windows restart policy; the committed CRLF/LF drift in working copies (a local-checkout matter, no change made).
+- **Files changed by this audit:** `docs/master-checklist.md` only (this section, one version row, three clarifying annotations in the previous section). Evidence files added under `apps/api/var/evidence-2026-11-13/` (git-ignored). One QA database row restored (section 4).
+
+## Third pass (2026-11-13): script-page overlap, QA isolation, vertical player, testing rule
+
+Scope: a QA and UI pass, no features and no optimisation. Before editing the tree was inspected: no other Claude session had written since 20:27 (the newest transcript was this one); the only extra process was the unrelated OpenAI Codex runtime; the only files modified in the previous 90 minutes were this checklist and files this pass was about to touch. Nothing was committed, pushed or deleted; no database was reset and Redis was not flushed.
+
+### 1. The script-page overlap (fixed)
+
+- **Reproduction (before the fix, browser pane, real layout, 1024 px).** Measured with `getBoundingClientRect` while scrolling: at scroll 0 the Sections list is at y 956 to 1344 and the cards start at y 1760 (no overlap); at scroll 1500 the list is pinned at y 96 to 484 and **overlaps the Approval card**, and at scroll 1900 and 2400 it overlaps **the Video card**. The screenshot showed the list drawn over the cards. (The "800 px" of the report is the screenshot's coordinate frame; the window was 1024 CSS px.)
+- **Why not at other widths.** Below 1024 px the page is one column and the list is not sticky (`lg:` classes do not apply) - checked at 800, 768 and 375 px. From 1280 px (`xl`) the cards are in their own right-hand column, so a sticky list has nothing under it. Only 1024 to 1279 px is affected.
+- **Root cause.** See the addendum to the responsive-layout record above: a sticky box is constrained by its grid container, and at `lg` the cards sit under the list's column.
+- **Fix** (`apps/web/components/script/script-studio.tsx`, with a comment saying why): the list's column is `lg:self-start xl:sticky xl:top-24` instead of `lg:sticky lg:top-24 lg:self-start`. The 1280 px layout is unchanged (still sticky; verified by measurement and by a test).
+- **A second finding from the same check, fixed.** At 1024 px the Topic coverage card is 208 px wide and its topic-by-topic list clipped text: **4 descendants extended up to 30 px past the card inside the scrolling list, 26 elements reported horizontal overflow** (a topic title and its badge were forced onto one row). `components/script/coverage-card.tsx`: the row is now `flex flex-wrap ... gap-x-2 gap-y-1` and the title `min-w-0 break-words`; afterwards 0 spills.
+- **Regression tests (fail on the old layout).** `components/script/script-layout.test.tsx` (4 tests; jsdom has no layout, so they pin the rule that prevents the bug): at no breakpoint (`lg`, `xl`) may the list be sticky while the cards are placed under its column (`<bp>:col-span-2`); the wide layout keeps `xl:sticky`, `xl:top-24` and `xl:col-span-1`; the single-column layout has no unprefixed sticky. **Before the fix 2 of the 4 failed** (the `lg` rule and the `xl:sticky` expectation); after, 4 of 4 pass. `components/script/coverage-card.test.tsx` gained 1 test (the row wraps in a narrow card): failed before (`flex-wrap` missing), passes after.
+- **Viewport results after the fix** (real browser, the Computer Networks project of the mock API; the probe scrolls the page in ten steps and checks the sticky list against every card, horizontal overflow of the page, clipped text and elements beyond the window):
+
+| Width | Sections list | Overlap with a card | Page horizontal overflow | Elements beyond the window | Clipped or spilling text |
+| ----- | ------------- | ------------------- | ------------------------ | -------------------------- | ------------------------ |
+| 1280 (`xl`) | sticky (kept) | none | none | 0 | none (one intentional line-clamp) |
+| 1024 (`lg`) | static | **none** (was: Approval and Video cards) | none | 0 | 0 spills, 0 list overflow (was 4 and 26); visible, unclipped 4 to 8 px overflow of the "Project settings" heading and one definition list inside their cards remains |
+| 800 | static | none | none | 0 | none (one intentional line-clamp) |
+| 768 | static | none | none | 0 | none (one intentional line-clamp) |
+| 375 (mobile emulation) | static | none | none | 0 | none |
+
+- **Limits.** One page (the Script Studio of an approved script, with the mock API's data), one browser engine; the same sticky pattern exists in `topics-view.tsx` (a card) and `settings-step.tsx` (an aside) and was **not audited**. The tests pin classes, not pixels.
+
+### 2. The testing / restart rule
+
+Added to `CLAUDE.md`, "Running tests - rules": never restart, shut down or sleep the machine, or let it be restarted, while a long test run, render or database operation is in progress; check for a pending Windows restart first; do not change Windows Update policies or system settings without the owner's decision. The existing sequential-run rule is unchanged and sits directly above it. The supporting incident is the interrupted run described in section 4 of the verification follow-up above. No Windows setting was touched.
+
+### 3. The stale QA job, and an isolated queued-render environment
+
+- **The job was not touched.** `edutoon_qa` job `01a1a73e-...` (`extract_claims`, created 2026-11-04) is still `queued`, `attempts` 0, `started_at` NULL (checked after the tests).
+- **Why the QA stack cannot be used:** any worker claims the oldest queued job first; the QA launchers hard-code `edutoon_qa`.
+- **What was built instead (isolation that can be guaranteed, all in scratch files, nothing in the repository).** (a) `CREATE DATABASE edutoon_audit_render TEMPLATE edutoon_qa` - a copy made while `edutoon_qa` had zero connections (a read of the source); in the **clone only** the single queued job was removed, so a worker on the clone has nothing unrelated to claim (the clone is a separate database: it cannot see the original's `jobs` table). (b) Redis logical database 14 instead of 0. (c) `BUCKET_OUTPUTS` and `BUCKET_SEGMENTS` pointed at two new scratch buckets (`edutoon-audit-render-outputs`, `edutoon-audit-render-segments`), and **every storage client in the audit processes refuses any write, copy or delete outside those two buckets** (reads of the existing narration audio are allowed). (d) A throwaway API on :8011 accepting only the stand-in token, and a worker, both started from the same `audit_env.py` which asserts the clone, the Redis database and the buckets before anything runs.
+- **The guard earned its keep.** The first attempt failed: the render uploads its scene chunks to the **segments** bucket (`BUCKET_SEGMENTS`), which I had not redirected; the guard refused the chunk uploads (`AUDIT GUARD refused upload_file on bucket edutoon-segments`, many times in that first log, which was overwritten by the restart), so nothing reached the development bucket and the job ended `failed` in the clone. After adding the second scratch bucket the run succeeded with 0 refusals.
+- **Verified after the run:** `edutoon_qa` unchanged (the same single row touched since 16:00 UTC, the earlier restoration; no new render output, chunk, scene or audit row); the original buckets' newest objects are older than the test (`edutoon-uploads` 112, `edutoon-assets` 0, `edutoon-segments` 4,883, `edutoon-outputs` 80 objects); the scratch buckets hold 47 and 1 objects. The clone and the two scratch buckets were **left in place** (not dropped; removal is the owner's call: `DROP DATABASE edutoon_audit_render` and the two buckets).
+
+### 4. The queued 1080p render path, end to end (verified in the isolated clone)
+
+Mode A project `01a19144-fe10-758d-a704-b80c5d25ea73`, script `01a19153-b94c-7d64-8609-f406692a8741` (47 scenes, 26 sections, 149.5 s), **vertical, Final**, through the real HTTP API and the real worker:
+- `GET .../render` before: blockers none; estimate 47 chunks to render, 1080 x 1920, 30 fps. `POST .../render` with an `Idempotency-Key` -> **202 Accepted**, job queued.
+- The worker claimed it, rendered 47 of 47 scene chunks (progress 12 -> 40 -> 67 -> 96 %), assembled and published: **job `succeeded` after 41 s** (22:20:11 to 22:20:52), attempts 1.
+- Output record: 1080 x 1920, 30 fps, 149,542 ms, 6,834,736 bytes, renderer `pillow-ffmpeg/7+zuari-ed47c275`, encoder `libx264`, **current**.
+- `GET .../render/video` with `Range: bytes=0-1023` -> **206 Partial Content**, `content-range: bytes 0-1023/6834736`, `accept-ranges: bytes`, `video/mp4`. The full download (200, `content-disposition: attachment; filename="video-vertical-high.mp4"`) is **byte-identical (same SHA-256) to the vertical file rendered directly by the renderer** earlier: the queued path adds nothing and loses nothing. `ffprobe`: H.264 High level 4.0, 1080 x 1920, 30 fps, AAC-LC 22,050 Hz mono, 149.541995 s; a full decode (`ffmpeg -f null`) is clean. Copy kept as `queued-vertical-high-1080x1920.mp4` in the evidence folder.
+- **Not covered:** the horizontal queued render (it would have replaced the existing 720p output row of that script in the clone and attempted to delete its object in the original bucket - blocked by the guard, but not worth exercising); the cache-reuse path on a second render; a failure or cancellation mid-run; the real `edutoon_qa` and `edutoon` stacks.
+
+### 5. The vertical 1080p video in the web app's own player
+
+Through the Script Studio's video card (development UI-QA web build on :3000, mock API serving the real vertical file; the page's own buttons: narrate, storyboard, **Vertical**, **Final**, Render video): the player loaded it through its normal blob-URL path. **1080 x 1920, 149.542 s, `canPlayType` "probably", no media error; played 2.86 s in 3.0 s; seek to 120 s landed at 121.95 s and kept playing; pause held; download link `video-vertical-high.mp4`; no page overflow.** Dropped frames: **3 of 161** over the first 3 s including the seek (start-up and seek), and **0 of 179** over a further continuous 6 s (5.96 s of video). The video is drawn at 159 x 282 px in the card. Not verified: sound (muted; nobody listened); human review of the picture at speed; the player against the real API (the Range stream itself was verified in section 4 with curl).
+
+### 6. Still not verified, and not claimed
+
+Human audio and video review; a render of exactly 10:00 (the longest real render so far is 8:58, scratch); Clerk sign-in and invitation delivery; licensing (Piper and its voice model, FFmpeg's GPL build, H.264 / AAC); the normal application on :3000 / :8000 (not running; not started); the sticky patterns in `topics-view.tsx` and `settings-step.tsx`.
+
+### 7. Test and gate results (this pass)
+
+| What | Command | Exit | Result |
+| ---- | ------- | ---- | ------ |
+| Full web suite | `pnpm exec vitest run` (`apps/web`), alone, no flags | 0 | **47 files, 520 tests passed** (515 + 4 layout + 1 coverage), 82.3 s |
+| New and changed tests alone | `vitest run components/script/script-layout.test.tsx components/script/coverage-card.test.tsx` | 0 | 20 passed (2 of the layout tests failed against the old layout) |
+| Lint | `pnpm lint` | 0 | clean |
+| Types | `pnpm typecheck` | 0 | clean |
+| Prettier | `pnpm exec prettier --check` on the four changed files | 0 | clean |
+
+The backend suite was **not rerun**: no backend file changed in this pass (the last full run, 7,019 passed / 26 skipped, stands for the unchanged backend). The production build was **not rerun** after the two class changes. Files changed: `apps/web/components/script/script-studio.tsx`, `apps/web/components/script/coverage-card.tsx`, `apps/web/components/script/coverage-card.test.tsx`, `apps/web/components/script/script-layout.test.tsx` (new), `CLAUDE.md`, `docs/master-checklist.md`; evidence in `apps/api/var/evidence-2026-11-13/` (git-ignored). One earlier QA row restoration (the second pass) is unchanged.
+
+## Final profile evaluation: 720p against 1080p (2026-11-14)
+
+**Question (owner, 2026-11-14):** 1080p is not a requirement; the goal is clear, sharp, readable educational video. Does 720p (1280 x 720 / 720 x 1280) meet the acceptance criteria as the standard Final profile? **Method:** one real storyboard (QA project `01a19144-fe10-758d-a704-b80c5d25ea73`, script `01a19153-b94c-7d64-8609-f406692a8741`, Mode A, 47 scenes, 26 sections, 149.5 s), rendered by the real renderer in both sizes and both orientations (read-only inputs, scratch outputs), same code, same `libx264` CRF 20 preset medium, same narration. The 720p files reproduce the previous Final specification in-process (`LEGACY_720`: 1280 x 720, H.264 level 3.1); the repository code is unchanged and is 1080p. Nothing was regenerated: no stored video, record or database row was touched. Raw data, scripts and crops: `apps/api/var/evidence-2026-11-13/resolution-720-vs-1080/` and the files next to it (git-ignored). Machine as in the render-profiling section (i7-12700H, 20 logical CPUs, 15.7 GB); each render ran alone, two runs each, 8 to 14 % background load.
+
+### Result in one table (render, size, memory: measured, two runs each)
+
+| | Horizontal 1080p | Horizontal 720p | Vertical 1080p | Vertical 720p |
+| --- | --- | --- | --- | --- |
+| Render time (scenes + assembly) | 37.1 s, 38.6 s | **19.3 s, 20.1 s** | 37.2 s, 37.6 s | **19.6 s, 20.3 s** |
+| Peak memory (renderer + FFmpeg) | 533, 543 MB | **361, 355 MB** | 527, 538 MB | **376, 375 MB** |
+| File size | 6,884,496 B | **5,136,486 B** | 6,834,736 B | **5,108,193 B** |
+| Video bitrate | 271 kbps | 178 kbps | 268 kbps | 176 kbps |
+| Whole-machine CPU while rendering | 42.5, 45.3 % | 39.3, 42.9 % | 42.3, 43.3 % | 39.4, 42.8 % |
+
+720p is **1.9 times faster, 25 % smaller and uses 32 % less memory**; the two runs agree to within about 4 %. (The longest real lesson rendered so far, 8:58, took 146.8 s at 1080p and 78.2 s at 720p, 24.6 against 18.3 MB: section 3 of the release-readiness follow-up. A 10:00 render is not measured: about 152 s and 27.6 MB at 1080p, about 80 s and 20.6 MB at 720p by scaling, an estimate.)
+
+### Acceptance criteria
+
+1. **On-screen text readable at normal playback size - met, with one soft spot.** Smallest text drawn in the 45 real diagram scenes at 720p (every scene drawn as a diagram at both sizes, no text fallback): horizontal **16 px** (the secondary "detail" line; labels 19 px or more, points and relations 21 px, headings 27 px, subjects 30 px, the median scene's smallest text 22 px); vertical 18 px (median 26 px). At 1080p the same figures are 24 / 34 px and 27 / 39 px. Titles and bullet slides are larger still. **The soft spot is the 16 px secondary detail line and the small footer and badge text at 720p**; they are legible in the crops but are the first thing to give out on a small screen. Machine reading agrees: OCR (RapidOCR) on 19 frames per video every 8 s at each native size found the same number of lines (horizontal 104 and 104; vertical 117 and 116), mean confidence 0.977 against 0.975 (horizontal) and 0.979 against 0.971 (vertical), and the same words (word-level F1 between sizes 0.969 and 0.972); the differences are in how the logo wordmark and the topic badge were segmented, not in body text.
+2. **Diagrams, labels, connectors, illustrations sharp and distinguishable - met.** Crops of real process flows, hierarchies, comparisons and labelled sets at both sizes (horizontal and vertical): boxes, step numbers, arrows and connector lines stay distinct at 720p. Layout is computed at the real pixel size, so a 720p diagram may wrap a label differently from the 1080p one (seen: "Data analysis" on one line at 1080p, two at 720p); the content is the same and nothing overlaps or clips.
+3. **No noticeable pixelation, blur, stretching or compression artefacts - met at the size the file is made for; softer when upscaled.** *Compression:* 720p at CRF 20 against a near-lossless 720p render (CRF 4, same frames): PSNR 51.9 dB, SSIM 1.000, VMAF 96.4 (lowest 92.7) - the same class as the 1080p figures recorded on 2026-11-12 (52.5 dB, VMAF 96.2), so CRF 20 adds nothing visible at 720p. *Sharpness by display size (the player's own scaling simulated: bicubic up, Lanczos down, 13 frames each):* shown **at or below 1280 px wide** a 720p file is as sharp as 1080p scaled down to the same size (it carries 1.20 to 1.25 times the high-frequency detail of the downscaled 1080p frame, edge rise one pixel or less in both); shown **full screen on a 1080p display** the 720p file is upscaled 1.5 times and carries about **0.35 of the native 1080p high-frequency detail, edges about 2 px against 1 px**: visibly softer in the side-by-side crops (title card, bullet card, diagrams), still legible and free of blocking or ringing. That is the one real quality cost of 720p.
+4. **Audio clear and synchronised - met, unchanged.** Decoding the audio stream of all four files gives the **same MD5** (8a4d56b0...): the narration is bit-identical at both sizes (AAC-LC 22.05 kHz mono, limiter at -1.5 dBFS unchanged, -16.2 LUFS, peak -1.3 dBFS in both). Stream durations are identical (video 149.533 s, audio 149.542 s, the same 9 ms as before); full decodes are clean. Audio settings were not touched.
+5. **Smooth playback in the actual application player - met.** The web app's own Script Studio video card (development UI-QA build, mock API serving each real file through the page's own buttons, normal blob-URL path), all four files: 12 s of continuous playback each = 359 frames with **0 dropped**, seek in 22 to 41 ms, start in 2 ms or less, `canPlayType` "probably", no media error (the earlier 1080p horizontal and vertical checks agree). The card shows the video at about **159 x 89 CSS px (198 x 112 device px)** horizontal and 159 x 282 (198 x 353) vertical in the pane used here, i.e. **far below 720p: inside the application the two sizes are indistinguishable**; resolution matters only for downloaded files and full-screen viewing.
+6. **Representative horizontal and vertical videos at intended display sizes - done as above:** horizontal and vertical, at the in-app card size, in a 1280 px window (720p native against 1080p scaled down) and full screen on a 1080p display (1080p native against 720p scaled up), for title cards, bullet slides, process flows, hierarchies, comparisons and labelled sets.
+
+### Measurements that were tried and not used
+
+Full-reference VMAF, PSNR and SSIM of 720p against 1080p gave VMAF 23 to 42, PSNR about 24 dB, SSIM 0.96 (files kept in `vmaf-metrics/`). They are **not a quality verdict**: layout is computed at the real pixel size, so text and boxes sit at slightly different sub-pixel positions in the two sizes, and a pixel-aligned metric punishes crisp text edges for a shift nobody sees. The crops, OCR, the sharpness measure and the CRF 4 comparison above are what the conclusion rests on.
+
+### Recommendation
+
+**Make 720p the default Final profile; keep 1080p as an option.** It meets all six criteria; it halves render time, cuts file size by a quarter and memory by a third, and it is indistinguishable from 1080p wherever the product shows video itself. The costs, stated plainly: full-screen on a 1080p-or-larger display (a projector in a training room, for instance) 720p is visibly softer; and the smallest secondary text is 16 px. If videos will be projected, 1080p as an explicit "Full HD" choice covers that case. **Not verified:** any human judging the videos (nobody has watched them as a person), sound, other storyboards (this one is text and shape heavy; a lesson with photographs would compress differently), other machines, real classroom displays.
+
+### What it would take (not done; needs the owner's go-ahead)
+
+- **Smallest change, no migration:** set `_FULL_SIZE` in `domain/render.py` to 1280 x 720 / 720 x 1280, `high` level 3.1 (and `low` follows at 640 x 360, level 3.0), lower `ESTIMATED_VIDEO_BYTES_PER_SECOND` to the 720p figures, bump `RENDERER_VERSION` (a one-time cache invalidation; stored videos and records stay as they are), change the web copy ("1280 x 720") and the size expectations in the render tests. This **removes** 1080p.
+- **Keeping 1080p optional:** the quality vocabulary is `low` / `high`, enforced by `ck_render_chunks_quality` and `ck_render_outputs_quality` (migration 0016) and by the `Quality` literal, `PROFILES`, the web selector and the generated contract. A third quality (for example `full`, 1920 x 1080) needs **one new migration widening those two CHECK constraints** (text columns, not enums), a third profile, a third choice in the Video card with its estimate, a contract regeneration and tests. It is a bounded change, not a redesign: chunks are already fingerprinted by quality, so 720p and 1080p renders would never mix.
+- Neither is started. Existing approved videos are not regenerated either way. `CLAUDE.md`'s "Output specification" still says 1080p until the owner decides.
+
+## Decision applied: 720p is the Final profile (2026-11-14)
+
+Owner's answer to the recommendation above: **"Yes, drop 1080p."** 1080p is removed, not kept as an option (no third quality, no migration). Nothing is committed; no database, bucket, stored video or record was touched; existing 1080p videos are kept and not regenerated (they stay playable; a new render of the same script is made at 720p).
+
+**What changed.**
+- `apps/api/src/edutoon/domain/render.py`: `_FULL_SIZE` 1280x720 / 720x1280 (so `high` = 1280x720 and `low` = 640x360 / 360x640, the pre-2026-11-12 sizes); H.264 level **3.1** for `high` (exactly at the level's frame-size and macroblock-rate limits, the lowest valid) and **3.0** for `low`; `ESTIMATED_VIDEO_BYTES_PER_SECOND` back to 80,000 / 27,000 (measured 34 and 14 KB/s on the real storyboard, the same margin as before); `RENDERER_VERSION` **`pillow-ffmpeg/8+zuari-ed47c275`** (a one-time cache invalidation: every scene is re-rendered once). CRF 20, preset medium, 30 fps, the narration limiter and every audio setting are unchanged. The unit-converting layout code was already written in 1080-line reference units and scales, so no layout code changed.
+- Web copy: orientation hints "1280 x 720 / 720 x 1280" (`lib/render.ts`), "up to 720p" (create-project settings step), "High (720p)" (training course form), `apps/web/README.md`.
+- Tests: pinned chunk fingerprints regenerated for the bump (`test_domain_render.py`, with the documented-bump note and a renamed version test); output-size, level and file-check tests rewritten for 720p (`test_domain_render_output_spec.py`, with a new "level 3.0 is too low for 720p30" test, which is the +1 in the backend count); engine, service and API tests expect 640x360 / level 3.0 for the preview and 1280 for Final; the real-diagram (496) and hierarchy (27) regression tests now run at the **production 1280x720 / 720x1280 frames** with pixel thresholds scaled (smallest text 15 px, measured minimum 16; side margin 40 px) and still pass for all 45 real scenes with no text fallback; web fixtures and four web tests carry the new sizes.
+- Docs: `CLAUDE.md` (output specification, Phase 10 paragraph, history), `apps/api/README.md` (Phase 10 overview, encoding table, frame-rate paragraph, superseded note). Measurement tables made at 1080p or 720p in earlier passes are kept as history.
+
+**Verification (this pass; each command alone).**
+
+| What | Command | Result |
+| ---- | ------- | ------ |
+| Real render with the new defaults | `qa_render_readonly.py` on the Mode A storyboard, both orientations | plan 1280x720, 47 chunks, `check_output` **no problems**, H.264 High **level 3.1**, 23.7 s / 365 MB (horizontal) and 23.4 s / 371 MB (vertical); **both files are byte-identical (same SHA-256) to the 720p files of the evaluation** |
+| Full backend suite | `uv run pytest -q -rs -p no:cacheprovider` (`apps/api`) | exit 0, **7,020 passed, 26 skipped**, 16 min 47 s (7,019 before: +1 new level test; the same 26 skips) |
+| Full web suite | `pnpm exec vitest run` (`apps/web`) | exit 0, **47 files, 520 tests passed**, 77 s |
+| Lint, types, format, contract | `pnpm lint`, `pnpm typecheck`, `ruff check .`, `ruff format --check src tests`, `mypy src`, `export_openapi.py --check`, Prettier on the changed web files | all exit 0 (ruff format 392 files; mypy 185 files; the contract is current: it holds no size) |
+
+Logs: `apps/api/var/evidence-2026-11-13/pytest-full-720p-2026-11-14.log` and `gates-720p-2026-11-14.log`.
+
+**Not done / not verified.** The web app's video card was not re-checked in a browser after the copy change (the player had already been verified with the same 720p files in the evaluation); a render through the queued path at the new profile was not re-run (the real renderer and its output check were); `scripts/verify_phase10.py` / `verify_phase11.py` (manual measurement scripts) still mention the old sizes; no person has watched or listened to the videos; the two caveats of the evaluation stand (softer when shown full screen on a 1080p display; the smallest secondary text is 16 px).
+
+## Documentation and verification maintenance after the 720p decision (2026-11-14)
+
+Documentation and manual-script changes only. The rendering profile, the renderer, the database, stored videos, assets and the evidence folders were not touched; nothing was committed or pushed.
+
+### Stored video specification history
+
+Which renderer specification produced which stored video. **Basis:** the dates and values come from `git log` on `apps/api/src/edutoon/domain/render.py` (`_FULL_SIZE`, `FPS`, `RENDERER_VERSION`) and from this file's earlier sections; the "probed" column is what `ffprobe` reported for the 80 MP4 files kept under `apps/api/var/` (git-ignored, local only), read on 2026-11-14 with nothing modified. The date of a file is its file-system modification time. **Not inspected:** the videos held in object storage (MinIO) and the database rows that point to them. No stored artifact other than those 80 files was individually checked, so an era is a documented specification, not a per-file guarantee.
+
+| Era | Dates | `RENDERER_VERSION` | Final (`high`) | Preview (`low`) | Frame rate, H.264 level | Probed in `var/` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1. Original 1080p (Phase 10 and 11) | 2026-09-29 to 2026-10-07 | `pillow-ffmpeg/1` to `/4` | 1920x1080 / 1080x1920 | 960x540 / 540x960 | 30 fps until 2026-09-29, **60 fps** from 2026-09-30 (commit `b092cd9`); level 4.0 Final / 3.1 Preview at 30 fps, 4.2 / 3.2 at 60 fps | 12 files, all as described: `phase10-verification/` (6, 2026-09-29, 30 fps) and `phase11-verification/` (6, 2026-09-30, 60 fps) |
+| 2. 720p acceptance (Final 1280x720, Preview 640x360) | 2026-10-07 to 2026-11-12 | `/5` (2026-10-07), `/6+zuari-ed47c275` (2026-10-28, branding) | 1280x720 / 720x1280 | **640x360 / 360x640** | 30 fps; level 3.1 Final, 3.0 Preview (Preview level documented, not probed) | 67 Final files (2026-10-07 to 2026-11-03: `samples/`, `review/`), all 1280x720, 30 fps, level 3.1. **No Preview file (640x360) is kept in `var/`**: that size is documented, not probed |
+| 3. Temporary 1080p | 2026-11-12 to 2026-11-14 | `pillow-ffmpeg/7` (working tree only; never committed) | 1920x1080 / 1080x1920 | 960x540 / 540x960 | 30 fps; level 4.0 Final (Preview level not recorded) | 1 file: `evidence-2026-11-13/queued-vertical-high-1080x1920.mp4`, 1080x1920, 30 fps, level 4.0. The 1080p files of the 720p-against-1080p evaluation were scratch renders and are not kept as MP4s |
+| 4. Current: 720p Final | from 2026-11-14 | `pillow-ffmpeg/8+zuari-ed47c275` | 1280x720 / 720x1280 | 640x360 / 360x640 | 30 fps; level 3.1 Final / 3.0 Preview | none kept in `var/` (the verification renders were scratch outputs; the 720p ones were byte-identical to the evaluation's) |
+
+Reading the table:
+
+- Eras 2 and 4 share one size specification. Their videos differ in `RENDERER_VERSION`, so a scene cached in era 2 is re-rendered once under era 4; a stored video is never changed.
+- Era 1 (1080p, the first Phase 10 and 11 outputs) is not among the four eras named in the request, but it is real and the probe confirms it.
+- Videos made in eras 1 and 3 are kept and stay playable; they are not regenerated. A new render of the same script is made at the current profile.
+- Anything outside the 80 probed files is unverified until probed. `ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate,level` on the object itself is the check.
+
+### VMAF methodology: why the direct 720p-against-1080p scores are not a verdict
+
+The four full-reference comparisons of a 720p render against the 1080p render of the same storyboard (`apps/api/var/evidence-2026-11-13/resolution-720-vs-1080/vmaf-metrics/`: `H_window1280.json` 35.4, `H_fullscreen1080p.json` 23.4, `V_window720.json` 41.9, `V_fullscreen1080p.json` 31.1 mean VMAF over 449 frames each; per-frame minimum 0.0) are **excluded from the quality verdict**. The reasons:
+
+1. **The two videos are not the same picture.** Each size is rendered independently by the compositor, which computes layout at the real pixel size. Text, boxes, connectors and badges therefore land on slightly different positions, and wrapping can differ (one label on one line at 1080p, two at 720p). They are two layouts of one content, not one image at two resolutions.
+2. **VMAF, PSNR and SSIM are pixel-aligned.** They compare each pixel with the pixel in the same place. A text edge that sits a fraction of a pixel away, or a word that has wrapped differently, is scored as heavy damage although a viewer sees nothing wrong. The metric measures the layout difference, not compression or sharpness loss.
+3. **Scaling does not repair this.** One file was scaled to the other's size before comparison, so the scaling filter adds its own error on top of the sub-pixel shift. The low scores say nothing about how good either file looks.
+
+What the verdict does rest on: the **same-size** comparison of CRF 20 against a near-lossless CRF 4 render at 720p (`crf20_vs_crf4_720.json`: VMAF 96.4 mean, 92.7 lowest, PSNR 51.9 dB), the side-by-side crops, OCR of the same frames at both sizes, the high-frequency sharpness measure, the frame-drop and seek checks in the application's player, and the audio MD5 (section "Final profile evaluation: 720p against 1080p", criteria 1 to 6).
+
+**Preserved as they are:** the four direct-comparison files above, `render-matrix-720-vs-1080.json`, `diag_cmp.py`, `side.py` and the crops stay in place and keep their designation "tried and not used". `crf20_vs_crf4_720.json` is the only file in that folder used as evidence.
+
+### Product decision: 1080p and projector output are excluded
+
+1080p output, and a projector-oriented Full HD profile in particular, **was considered and intentionally excluded** (owner, 2026-11-14: "Yes, drop 1080p"; see "Decision applied" above). No third quality exists and no migration was made. The current Final profile (1280x720 / 720x1280, 30 fps) is meant for viewing in the application, in a browser or full window on a laptop-class display. It is **not** specified or verified for projectors or other large or full-screen displays: the evaluation measured it as visibly softer when upscaled to 1080p full screen, and its smallest secondary text is 16 px. Nothing in the product, its copy or this file should be read as supporting projector use. If that need appears, it is a new owner decision (the bounded change is described under "What it would take").
+
+### The manual verification scripts
+
+- `apps/api/scripts/verify_phase10.py`: no resolution constants; it reads sizes from `edutoon.domain.render` and `ffprobe`. A note at the top of its docstring now states which profile it verifies and that its earlier figures are historical.
+- `apps/api/scripts/verify_phase11.py`: one obsolete constant, the 1920x1080 / 1080x1920 frame size in `visual_costs()`, is now read from `render_domain.output_size(orientation, "high")` (1280x720 / 720x1280 under the current profile). Its docstring says that earlier cost figures were measured at 1080p, are kept unchanged and are not comparable with a new run. Both scripts now warn that a re-run overwrites files of the same name in their `var/` output folder.
+- Neither script is part of the test suite and neither was run end to end here: a full run needs Postgres, MinIO and a Piper voice, writes to the database and storage, and would overwrite the preserved outputs. They were checked for syntax, lint and format, and `visual_costs()` was exercised on its own. This closes the earlier note that they "still mention the old sizes".
+
+## Finalization report: quality and rendering work (2026-11-16)
+
+Written at the owner's request to close the current quality and rendering work and return to the product roadmap. No application code, migration, database row, stored video or asset was changed in this pass; nothing was committed or pushed. The 720p decision was not reopened and no resolution profile was added.
+
+**Concurrency check before editing.** One peer session was listed ("EduToon AI local browser setup", idle); it had started the normal application (web :3000, API :8000, two workers), which was left running and untouched. No pytest, vitest or render process was running when the suites below started. A Windows "pending file rename" registry value exists (it is not by itself a pending restart); the machine last booted 2026-11-13 and was not restarted during any run.
+
+### 1. What was completed
+
+| Item | Result |
+| --- | --- |
+| Stored-video specification history | Done, in "Documentation and verification maintenance after the 720p decision" above (80 MP4 files probed; MinIO objects and database rows not inspected). |
+| Historical assumptions in `verify_phase10.py` / `verify_phase11.py` | Done (above): no resolution constant remains; docstrings label the 1080p history and warn that a re-run overwrites the old output folder. |
+| Why direct 720p-against-1080p VMAF was excluded | Done (above); the raw files are untouched and still "tried and not used". |
+| No separate projector-oriented 1080p profile | Recorded (above) and in `CLAUDE.md`, "Output specification". |
+| Sticky layouts in `topics-view.tsx` and `settings-step.tsx` | **Audited, no change needed** (section 2). |
+| The 4 to 8 px unclipped overflow at 1024 px | **Remeasured, unchanged, accepted** (section 3). |
+| The video player's audio path with sound enabled | **Verified as far as a machine can** (section 4); listening is not verified. |
+| 720p Final and Preview, both orientations | Verified (sections 5 and 6). |
+| Queued rendering and cache reuse | Verified at the current profile in the isolated environment (section 5). Failure recovery: automated tests only. |
+| Duration limit consistent between backend and frontend | Verified by tests (section 7). |
+
+### 2. Sticky layout audit: `topics-view.tsx` and `settings-step.tsx`
+
+**Method.** Real browser (the UI-QA web build against the mock API, development only; the mock served an existing 720p sample read-only). A probe scrolled each page in ten steps and, at every step, compared the sticky element's rectangle with every other card on the page, and checked page-level horizontal overflow and descendants spilling out of the sticky element. Widths 1280, 1024, 800 and (settings step) 375 CSS px.
+
+**Why the Script Studio bug cannot occur here (source reading).** That bug needed a sticky column with a card placed *under* it in the same grid (`col-span-2`). Neither screen has one: `topics-view.tsx` line 393 is a two-column grid whose only items are the sticky "Topic hierarchy" card and the detail pane (the card is also capped at `100vh - 8rem` with its own inner scroll); `settings-step.tsx` is a two-column grid whose only items are the settings fields and the sticky "How these settings are used" aside. A sticky box is bounded by its grid area, so with no item beneath it, it cannot overlap one.
+
+| Screen | Width | Sticky element | Overlap with a card | Page horizontal overflow | Spilling descendants |
+| --- | --- | --- | --- | --- | --- |
+| Topics (Computer Networks, mock data) | 1280 | sticky, top 96 px | none | none | 0 |
+| Topics | 1024 | sticky, top 96 px, 622 px tall; its bottom stayed inside the grid at every scroll step | none | none | 0 |
+| Topics | 800 | none (single column below `lg`) | none | none | n/a |
+| Settings step (wizard step 2) | 1280 | `aside`, sticky | none | none | 0 |
+| Settings step | 1024 | `aside`, sticky | none | none | 0 |
+| Settings step | 800 / 375 | none | none | none | n/a |
+
+**Conclusion: no change made.** The wizard was taken to step 2 with a generated one-page PDF; nothing was submitted, so no project was created. **Limits:** one project's mock data, one browser engine; the existing tests pin classes, not pixels. No new test was added for these two screens because neither has the structure that caused the bug.
+
+### 3. The accepted 4 to 8 px overflow at 1024 px
+
+Remeasured on the Script Studio page (Computer Networks, 1024 px, the "Project settings" card, 208 px wide): descendants report `scrollWidth` exceeding `clientWidth` by **8 px** (the card heading and its wrapper) and **4 px** (one definition list and its wrapper). Nothing is clipped: the card and every ancestor have `overflow: visible`, and the overflowing text ends **20 to 82 px inside** the card's right edge (the 4 to 8 px is the width the text could use but does not need). Page-level horizontal overflow: none. **This is unchanged from the 2026-11-13 record and is accepted as a known, harmless limitation.** No fix was attempted.
+
+### 4. The video player's audio path, sound enabled
+
+**Method.** The Script Studio's own Video card, development UI-QA build, mock API serving an existing real 720p MP4 (`apps/api/var/samples/workplace-safety-induction-720p30.mp4`, made 2026-10-07, read-only). Narrate, storyboard and "Render preview" were driven through the page's own buttons; the player was started with a real click (a user gesture); the page's own `<video>` was then sampled for four seconds through a Web Audio analyser fed from the element's captured stream.
+
+**Observed.** `muted` false and `volume` 1 by default; one audio track; the clock advanced 4.18 s in about 4 s; **non-silent, speech-shaped signal** (RMS 0.002 to 0.38, with the quiet gaps between phrases at about 0.002 to 0.007, peaks up to 0.95); 58,619 bytes of decoded audio and 108,563 of decoded video; no media error; paused cleanly. **Not verified:** that sound comes out of the speakers (no loudspeaker or listener was involved), and any human judgement of the narration. The sample is from before the -1.5 dBFS limiter, so its 0.95 peak says nothing about current files (the limiter is covered by the engine tests below and by the earlier measurement of -1.3 dBFS peak).
+
+### 5. Video rendering: current 720p profile, queued path, cache reuse (isolated environment)
+
+**Environment** (the one built on 2026-11-13 and left in place): clone database `edutoon_audit_render`, Redis logical database 14, scratch buckets `edutoon-audit-render-*`, a throwaway API on :8011 and one worker; every storage write or delete outside the two scratch buckets is refused. **Guard refusals this run: 0 (API) and 0 (worker); worker errors: 0.** Both processes were stopped afterwards (only those; the normal application was not touched). The clone and buckets remain for the owner to drop. QA project `01a19144-fe10-758d-a704-b80c5d25ea73`, script `01a19153-b94c-7d64-8609-f406692a8741` (47 scenes, 26 sections, 149.542 s), through the real HTTP API (`Idempotency-Key`, 202, polling `GET .../render/progress`) and the real worker, real FFmpeg:
+
+| Render | Estimate before | Job | Output (ffprobe, full decode clean) |
+| --- | --- | --- | --- |
+| Vertical **Final** | 720 x 1280, 47 to render, 0 reusable | succeeded, 18.3 s, attempts 1 | 720 x 1280, 30 fps constant, H.264 High **level 3.1**, AAC-LC 22,050 Hz mono, 149.541995 s, 5,108,193 bytes, renderer `pillow-ffmpeg/8+zuari-ed47c275`; replaced the earlier 1080 x 1920 row; all 47 scenes were rendered again because the size and renderer version changed |
+| Horizontal **Preview** | 640 x 360, 47 to render | succeeded, 10.2 s, attempts 1 | 640 x 360, 30 fps, level **3.0**, AAC, 149.541995 s, 2,046,481 bytes |
+| Vertical **Preview** | 360 x 640, 47 to render | succeeded, 10.3 s, attempts 1 | 360 x 640, 30 fps, level 3.0, 2,103,113 bytes |
+| Horizontal Preview **again** (cache reuse) | **47 of 47 reusable, 0 to render** | succeeded, **2.1 s**, 0 chunks rendered | identical download: same size and **same SHA-256** as the first render |
+
+Also confirmed on every output: `Range` request answered 206 with `content-range: bytes 0-1023/<size>`, `accept-ranges: bytes`, `video/mp4`; the full download equals the stored size. The vertical Final size (5,108,193 bytes) equals the vertical 720p file of the 2026-11-14 evaluation to the byte. Copies and logs: `apps/api/var/evidence-2026-11-13/queued-vertical-high-720.mp4`, `queued-horizontal-low-360.mp4`, `queued-vertical-low-360.mp4`, `run1.txt` to `run3.txt`, `drive_render.py`, `audit_api_2026-11-16.log`, `audit_worker_2026-11-16.log` (git-ignored).
+
+**Not run through the queue, and why.** *Horizontal Final* (1280 x 720): the clone's existing horizontal Final row points at an object in the **real** outputs bucket, so replacing it would have asked the guard to delete a real object (it would have refused, and failed the job); it was not exercised. It is covered by the real-renderer run of 2026-11-14 (plan 1280 x 720, 47 chunks, `check_output` clean, level 3.1, byte-identical to the evaluation file) and by the engine and output-specification tests. *Failure recovery* is covered only by automated tests with a failing renderer (`test_one_failed_chunk_keeps_the_rest_and_a_retry_renders_only_it`, `test_a_failed_assembly_keeps_every_chunk_and_retry_only_reassembles`, `test_retry_is_refused_when_the_last_render_did_not_fail`, all in `tests/test_services_render.py`); no failure was injected into the isolated stack. *Playback* of these four files in the web app's player was not repeated (the 2026-11-14 pass played the same 720p files: 0 dropped frames over 12 s each).
+
+### 6. Regression tests and gates (commands, exit codes, counts)
+
+| What | Command (from) | Exit | Result |
+| --- | --- | --- | --- |
+| Full backend suite, 2026-11-16 | `uv run pytest -q -rs -p no:cacheprovider` (`apps/api`), run alone | **0** | **7,020 passed, 26 skipped**, 1008.42 s in pytest (16 min 48 s; 17 min 05 s wall). The 26 skips are the same as every earlier full run: 24 in `test_domain_visual_layout.py:146` (too large for a half region, by design), 1 in `test_idempotent_routes_contract.py:122`, 1 in `test_render_workdir_sweep.py:114` (this system does not allow symbolic links). Log `pytest-full-final-2026-11-16.log`. |
+| Full web suite, 2026-11-14 | `pnpm exec vitest run` (`apps/web`), alone | **0** | **47 files, 520 tests passed**, 97.6 s. No web source file changed after this run; only generated files did (`next-env.d.ts`, switched by the running dev server; the contract file regenerated byte-identical). |
+| Web lint | `pnpm lint` (`apps/web`), rerun 2026-11-16 | 0 | clean |
+| Web types | `pnpm typecheck` (`apps/web`), rerun 2026-11-16 | 0 | clean |
+| Python lint | `uv run ruff check .` (`apps/api`) | 0 | all checks passed |
+| Python format | `uv run ruff format --check src tests` | 0 | 392 files already formatted |
+| Python types | `uv run mypy src` | 0 | no issues in 185 source files |
+| OpenAPI contract | `uv run python scripts/export_openapi.py --check` | 0 | `packages/contracts/openapi.json` is up to date |
+| Generated TypeScript types | `pnpm --filter @edutoon/contracts generate`, 2026-11-14 | 0 | output byte-identical to the working copy (MD5 of every file in `packages/contracts` compared before and after) |
+| Web formatting | `pnpm exec prettier --check` on the 3 web files that differ in default mode, 2026-11-14 | 1 / 0 | `target-over-limit.tsx`, `generation-settings.ts` and `next.config.ts` are CRLF working copies and warn only about line endings; with `--end-of-line auto` all pass. None was touched in this pass; `prettier --write` was not run. |
+| Production build | not run | n/a | no web source changed in this pass. |
+| Earlier subsets (2026-11-14, Docker unavailable that day) | `pytest` on 11 render test files / on 4 limit test files | 0 / 0 | 993 passed / 76 passed. Superseded by the full run; listed only because they were run. |
+
+No run was interrupted. Logs are in `apps/api/var/evidence-2026-11-13/` (git-ignored).
+
+### 7. Duration limit: backend and frontend agree
+
+The only 10:00 figure in code is `MAX_RENDER_DURATION_MS` on the API; the web app reads it from `GET /v1/limits` and has no copy (the 2026-11-13 record). Proven by tests that all passed in the runs above: backend `tests/test_limits_api.py` (the endpoint), `tests/test_projects_api.py` (a target of 1 to 10 minutes accepted and stored; an invalid target refused on create and on update with nothing changed), `tests/test_script_ceiling.py`, `tests/test_services_render.py::test_a_video_longer_than_the_maximum_is_refused_with_the_limit`, `tests/test_domain_render_output_spec.py::test_a_stream_longer_than_the_ceiling_is_refused_even_if_the_plan_was_not` (the probed output file is re-checked); web `components/settings/duration-limit-from-api.test.tsx` and the wizard and render tests. **Not verified:** a render of exactly 10:00 (see below).
+
+### 8. External blockers: exactly what is needed, and from whom
+
+| Item | Status | What is needed, and from whom |
+| --- | --- | --- |
+| Real Clerk sign-in | **Blocked; unverified.** The release runs with `AUTH_MODE=anonymous`; sign-in is switched off by the owner's decision. | Real Clerk publishable and secret keys for the production or test Clerk instance (owner / Clerk account holder), `AUTH_MODE=clerk` and `NEXT_PUBLIC_AUTH_MODE=clerk` in a separate environment, and a person to sign in. See `docs/clerk-verification-guide-2026-10-31.md`. |
+| Invitation email delivery | **Blocked; unverified.** The API has no `CLERK_SECRET_KEY`. | The same Clerk secret key, a mailbox the owner controls, and a person to confirm the email arrived and the link works. |
+| Human review of video and narration quality | **Pending a person.** Nobody has listened to or watched the videos as a person; this pass measured the audio path only. | The owner or a reviewer: `docs/human-review-checklist.md` and `docs/owner-review-checklist-2026-10-31.md`. The Indian-English sample approval pack is `docs/indian-voice-approval-pack-2026-10-31.md`. |
+| Exact 10-minute rendering | **Not rendered.** The longest real render is 8:58; 10:00 is estimated by scaling (about 80 s, 20.6 MB at 720p). | A real approved script of about 10:00 with narration and storyboard (a QA project built for it, owner's choice of source), then one render in an isolated environment. Needs machine time and a source, not a decision. |
+| Licensing: Piper and its voice models, FFmpeg's GPL build with libx264, H.264 and AAC patents | **Open: legal and business decisions.** | The owner or counsel: `docs/licensing-review-2026-10-31.md` and `docs/licensing-and-credentials.md`. No engineering step settles these. |
+| Real LLM and embeddings providers | **Unverified** (local models used; cloud keys are placeholders). | Company API keys and model availability (owner), then the checks listed in `apps/api/README.md`, "Testing, and what is not yet verified against a real provider". |
+
+### 9. Accepted limitations (decided or measured; not to be reopened without new evidence)
+
+- 720p is the only Final profile; a 720p file is visibly softer shown full screen on a 1080p display, and the smallest secondary diagram text is 16 px. Projector use is not supported (above).
+- The 4 to 8 px unclipped overflow of two elements in the 208 px "Project settings" card at 1024 px (section 3).
+- Tests pin layout classes, not pixels; layout checks cover one project's mock data in one browser engine.
+- The mock-API player check (section 4) proves the decode path, not the audible result.
+- Writer-added embellishment that lexical checks cannot separate from paraphrase; local 7B judge reliability; low diagram yield; no genuine presenter (recorded in the acceptance rows above).
+- Indian-English narration: see acceptance row 3 above (the voice sample was owner-approved; listening to the runs and the licence decision are open); British English is never labelled Indian.
+- The Pillow and FreeType versions are not part of the chunk fingerprint (bump `RENDERER_VERSION` when upgrading them).
+
+### 10. Genuinely unfinished
+
+1. Everything in the external-blockers table above.
+2. Horizontal Final (1280 x 720) through the *queued* path in an isolated environment, and an injected render failure through the live stack (both covered by automated tests and the real-renderer run, not by a live queued run).
+3. The production build was not rerun (no web source changed).
+4. Cleanup is the owner's call: the clone database `edutoon_audit_render`, the two scratch buckets, the leftover queued job in `edutoon_qa`, `edutoon_migration_test_*` databases (three, no connections) and the roughly 724 unreferenced test-origin objects in the uploads bucket recorded in `CLAUDE.md`. None was deleted.
+5. The committed CRLF/LF drift in working copies (a local-checkout matter, as recorded on 2026-11-13).
+
+### Milestone
+
+**CURRENT QUALITY AND RENDERING FINALIZATION — CLOSED (2026-11-16).** Every applicable internal task is complete and verified as recorded above; what remains is listed as external blockers (section 8) or genuinely unfinished (section 10). No further polishing, audit or optimisation cycle is open.
+
+### Next product milestone (roadmap reading)
+
+There is no separate roadmap document. The roadmap is `CLAUDE.md`, "Current phase", plus the open rows of this file. Reading them, the position is: Phases 1 to 11, the pre-API reliability pass, the training platform (steps 1 to 3), the three input modes, the local AI backend and the anonymous-mode release are built; **Phase 12 "has not started and needs the owner's explicit approval"** (I found no definition of its content in `CLAUDE.md`, the READMEs or `docs/`). The product items that are still open and are not external blockers are: a genuine presenter (acceptance row 12, FAIL), diagram yield (row 11), pasted text as its own mode again (K6, "owner's decision"), the render-currency check on training publish (deferred), and the front end for training reporting, certificates and multi-select questions (out of scope by decision). **The next milestone is therefore the owner's choice among those, or the definition of Phase 12; none was started.**
+
+## Diagram yield (2026-11-16)
+
+Next milestone after the quality and rendering finalization, chosen by the owner. Scope: raise the share of scenes that carry a diagram **without inventing anything**. No renderer, schema, migration or provider change; nothing committed.
+
+**Measured first (read-only, `apps/api/var/evidence-2026-11-16/yield_derive.py`).** `derive_visual` (the deterministic step that turns structure the narration itself spells out into a diagram) was run over every stored segment of approved and draft scripts: `edutoon` 911 segments, 29 derived (24 labelled components, 5 hierarchies); `edutoon_qa` 744 segments, 15 derived. That is **2.7 % of segments**. The roughly 1,610 segments that derived nothing were searched for structure the module could have used: the only recurring, unambiguous shapes it missed were "divided / grouped / classified into N parts or types: A, B and C" and "N main actors are identified: A and B" (real examples: the 50/30/20 income guideline, three kinds of management roles, "Investments ... two types: financial and non-financial assets", a use-case diagram's actors). Sequences led by ordinal-subject sentences ("The first stage ...") occurred in **0** of them; contrast sentences ("A is X, while B is Y") give one point per side and a comparison needs at least two, so deriving one would have meant making a point up - not done.
+
+**Changed (`domain/visual_derivation.py`, pure).** (1) Three patterns for the division form above, producing a hub (`labelled_components`) or, for "types / kinds / categories", a hierarchy, named for the thing divided ("Your income", "Roles", "Main actors"). (2) An item that holds a clause word (what, which, who, how, when, where, why, whether) is no longer taken as a name. `STORYBOARD_RULES_VERSION` 2 -> 3 (`services/storyboard.py`), so a storyboard job re-attempts segments built under the old rules; **this applies only when a storyboard job is next run on a project, and that job makes the usual per-segment model calls**. No stored scene was touched.
+
+**Result, read-only, old rules against new on the same 1,655 stored segments (`compare.py`).** Gained 5 (3 in `edutoon`, 2 in `edutoon_qa`), lost 3 in `edutoon`, changed 0 - net **+2** (44 -> 46 segments, 2.7 % -> 2.8 %). The 3 lost were **defective diagrams the old rules produced**, labels that were cut-off clauses ("Which limited child labor", "Such as the monitor role", "Making important"); removing them is the point of change (2). The 5 gained read faithfully (checked sentence by sentence) and pass `check_provenance`.
+
+**Honest reading: the yield did not move much and cannot be moved much this way.** Narration seldom spells a structure out in a form that can be drawn without adding words; about 97 % of segments have none. The rest of the gap is in what the storyboard model proposes (about 4 % of scenes carry a diagram, measured 2026-11-13), and that needs a real provider run to judge - not available. **Not done and not claimed:** any change to the storyboard prompt, a model-proposed diagram, or any claim that a typical lesson now has noticeably more diagrams.
+
+**Tests.** `tests/test_visual_derivation.py` +8 (the four real narrations as hub / hierarchy, every one valid and provenance-clean, and four narrations that must stay undrawn, one of which - "gather what the customer needs" cut to "Gather what the customer" - failed before change (2) and caught it). Ruff check and format clean (392 files), mypy clean on the changed modules, CRLF intact (0 bare LF, 0 control characters). **Full backend suite, run alone, exit 0: 7,028 passed, 26 skipped, 14 min 59 s** (7,020 + 8 new; the same 26 skips). The web suite was not run: no web file changed.
+
+Evidence (git-ignored): `apps/api/var/evidence-2026-11-16/` - `yield_derive.py`, `sample_misses.py`, `compare.py`, `visual_derivation_before.py` (the module as committed, for the comparison), `pytest-full-diagram-yield.log` / `.time`, and the extracted narrations of the misses.
+
+## Presenter: a mouth timed to the narration (2026-11-16)
+
+Next milestone after diagram yield, chosen by the owner ("Yes, presenter"). Scope: the one feasible step named in `docs/presenter-investigation-2026-10-31.md` - drive the **drawn** figure's mouth from the narration audio. No neural model, no download, no new dependency, no migration, no change to any stored data; nothing committed. The presenter stays **opt-in and off** (`RENDER_PRESENTER_ENABLED`), landscape only, so a video made without it is byte-for-byte what it was (its fingerprints are unchanged; a test pins this).
+
+**What it is, and is not.** Speech-timed mouth movement: the mouth opens further the louder the voice is and rests in the closed smile in pauses. It is **not phoneme lip-sync** - it does not form the sounds being said - and nothing in the product calls it lip-sync. A genuine lip-synced presenter stays blocked exactly as the investigation recorded (4 GB VRAM, model licences, disk). **Row 12 is therefore not met as written ("animated teacher"); what changed is that the existing pilot now speaks** instead of only pointing and blinking.
+
+**How (layers respected: domain pure, provider reads files, service only downloads).**
+- `domain/mouth_track.py` (new, pure, integer-only): a 40 ms RMS window of a segment's narration becomes one of four shapes (closed, slightly open, open, wide), judged against the segment's own 90th-percentile level so quiet and loud narrations move alike, below a silence floor always closed, and never closing faster than one shape per window. `chunk_shapes` reads a segment's track at its offset against the chunk's start.
+- `domain/render.py`: `PRESENTER_DRAWING` `presenter/1` -> `presenter/2`; each presenter chunk lists the segments whose audio overlaps it (`SpeechSource`: the audio's own `content_hash`, its offset against the chunk's start, its duration). Those enter the chunk fingerprint **only with the presenter on**, as hash and relative offset - never an absolute position - so re-narrating one segment re-renders only the chunks that hear it (tested: 1 of 3), and a chunk that merely moves keeps its hash. The plan stays metadata-only (no audio is read to build or estimate it).
+- `providers/renderer`: `ChunkSpec.speech` (`SpeechClip`: a WAV path and offset), `speech_levels.py` (reads a 16-bit WAV, cached by file identity; an unreadable file **fails the chunk** rather than rendering a mouth that silently never moves), `presenter.py` draws the shapes, `compositor.py` puts the shape in the frame state so frames are redrawn when it changes.
+- `services/render.py`: for a presenter chunk the worker downloads each overlapping segment's stored narration once into the work directory (project-ownership check as for assembly) and passes the paths. Without the presenter nothing is fetched.
+
+**Verified.**
+- Real Piper narration (`var/samples/review-30s-heart-lesson-...wav`, first 9 s) through the real renderer and FFmpeg: `apps/api/var/samples/presenter/presenter-speech-sample.mp4` (three scenes with that narration) and `presenter-speech-faces.png` (the face every 80 ms). **Looked at by me in the contact sheet only**: mouth open and closed in step with the voice, the closed smile in pauses, no clipping. The 30 s sample's shape mix is closed 217 / slight 154 / open 171 / wide 208 of 750 windows; reading it takes 0.06 s.
+- 29 new tests: `tests/test_mouth_track.py` (silence and noise stay closed, voice opens and a pause closes, scale-free, at most one shape of closing per window, offsets), `tests/test_renderer_presenter.py` (plan, fingerprints incl. "only with the presenter", portrait and off unchanged, drawing, the frame changes only inside the figure, a WAV read, unreadable files refused, a real rendered chunk's mouth differs from a mute figure's while voiced and equals it for a silent narration), `tests/test_services_render.py` (through the real worker, storage and renderer: presenter chunks are given the stored narration they overlap, and without the presenter none is fetched). Ruff check and format, mypy (187 files) and the OpenAPI check are clean; CRLF and LF conventions kept per file.
+- **Full backend suite, run alone, exit 0: 7,057 passed, 26 skipped, 14 min 45 s** (7,028 + 29 new; the same 26 skips). The web suite was not run: no web file changed and the API contract is unchanged.
+
+**Not verified / not done.** Nobody has watched the sample at speed or listened with it; whether the look is acceptable is the owner's call (it already was, for the pilot). Not rendered through the queued API path with the presenter on (the service test covers that path with the real worker and storage on test data). Not tried on a 10-minute video, so the cost of reading about 60 narration files in one render is estimated (0.06 s per 30 s of audio), not measured. Portrait video has no presenter. The default `RENDER_PRESENTER_ENABLED` is unchanged (off); turning it on is the owner's decision and re-renders only the scenes that show it.
+
+Evidence (git-ignored): `apps/api/var/samples/presenter/` (sample video, face sheet, trimmed narration) and `apps/api/var/evidence-2026-11-16/pytest-full-presenter.log`. The dev script is `apps/api/scripts/preview_presenter_speech.py`.
+
+## Pasted-text mode (2026-11-16)
+
+Next milestone after the presenter, chosen by the owner ("Pasted-text mode"; `CLAUDE.md` had recorded "pasted text as its own mode again is the owner's decision; not implemented"). Scope: offer pasted text as a fourth way to make a video. No API behaviour change, no migration, no schema or contract change; nothing committed.
+
+**What was found first.** The whole path already existed and was only switched off in the web app: `source_type: text` (migration 0023), `POST /v1/projects/{id}/sources/text` (`domain/pasted_text.py`: cleaned, cut into passages, indexed like a PDF; 300 to 200,000 characters), the wizard's text box and validation, the creation hook's "save and read your text" step, the review row, the workspace's "add text" form, and the downstream stages, which treat a text source as a document (`lib/source-kind.ts`). What was missing was only that the mode was not in the offered list and had no card.
+
+**Changed (web).** `lib/scope.ts`: `OFFERED_MODES` now `pdf, keywords, both, text`. `components/wizard/source-step.tsx`: a fourth card, "Paste text -> Video"; the explanatory paragraph says pasted text plays the part of the PDF. `wizard-model.ts`: the "not offered" message and comments. **Two stale hints corrected** (`source-step.tsx`, `workspace/add-source.tsx`): they said the topics are found from "about 40,000 characters, sampled evenly"; that stopped being true on 2026-10-27 (whole-document windowed extraction, `domain/topic_batches.py`: "nothing is sampled out"), so they now say the topics are found from all of the text. **Mock API** (`test-support/mock-api/server.ts`): it had no `sources/text` route (a QA-tool gap, found when the wizard's second request got a 404); added with the real 300 to 200,000 character rule.
+
+**Docs.** `README.md` (four modes, row 4), `CLAUDE.md` (the two statements that pasted text was not offered/not implemented), `apps/api/src/edutoon/core/config.py` (comment), `apps/api/tests/test_offered_scope.py` (docstring). Line endings kept per file.
+
+**What a pasted-text project is, and is not.** Every claim is checked against the pasted text and nothing is added from outside; a topic name on its own is refused (there would be nothing to check against). The wizard asks for nothing but the text (no keywords, no instructions); instructions can still be added later in the workspace, where the API accepts them for any project (a page range does not apply to text, there being no pages). It has **no fixed word limit** (`domain.script_words.word_limit_for`, only Keywords Only has one) and is bounded by the same 10:00 ceiling as every video. It is not general knowledge: claims are `supported`, cited to passages of the text.
+
+**Verified.**
+- **In a real browser, against the mock API (a stand-in, not the real API)** on a spare port, the normal app on :3000 untouched: four cards appear; choosing "Paste text" shows the text box and no PDF upload or instructions; a title and 479 characters pass validation; the review step reads "Pasted text ... 958 characters (every claim is checked against it)"; "Create project" sends `POST /v1/projects` (201) then `POST .../sources/text` (201 after the mock fix), and the workspace opens on Topics - "Pasted text - Horizontal - 5 minutes", Sources and Settings complete, "Ready to find your topics". Before the mock fix the second request's 404 was shown by the UI as a clear "Try again / Open the project" recovery, so a failed text save is not silent.
+- Tests: wizard scope tests now hold four modes and the text card (`scope.test.tsx`: four cards; choosing text asks for the text and nothing else, and the stale hint is gone), `wizard-model.test.ts` (text is offered, asks for nothing but its text). **Web suite, run alone: 47 files, 521 tests passed, exit 0** (520 + 1). Lint and `tsc --noEmit` clean, Prettier clean on the changed files (checked with `--end-of-line auto`). Backend: `test_offered_scope.py`, `test_pasted_text_source.py` (the real API route on a scratch database) and `test_route_policies.py` - 46 passed; ruff check and format, mypy and the OpenAPI check clean. **The backend change is a comment and a docstring only, so the full backend suite was not re-run for it; the last full run is the presenter's (7,057 passed, 26 skipped).**
+
+**Not verified.** A pasted-text project has not been run through the real stack in this session: no real provider key is in use, and the topic, claim, script, narration and render stages on a text project were not re-run. The only earlier end-to-end evidence is from 2026-10-17 ("paste-text MP4 valid"), before the whole-document topic extraction, the section planner, the sentence-level check and the presenter work; those stages treat a text source as a document, but that is a reading of the code, not a run. Nobody has used the new card as a person.
+
+Evidence (git-ignored): `apps/api/var/evidence-2026-11-16/vitest-full-pasted-text.log`.

@@ -131,7 +131,7 @@ pnpm typecheck && pnpm lint
 ## Video rendering in the Script Studio (Phase 10)
 
 Script Studio's **Video** card (`components/script/render-panel.tsx`) sits under the storyboard once narration is
-measured. The person picks a shape (horizontal 1920×1080 or vertical 1080×1920) and a quality (Preview: half size and
+measured. The person picks a shape (horizontal 1280×720 or vertical 720×1280) and a quality (Preview: half size and
 quick; Final: full size), sees an estimate (scenes to render vs reusable, length, size), and starts the render. While it
 runs the card shows the API's real progress - section and scene, "42 of 180 scenes ready", a percentage, and a time
 estimate only once one can be made - and after a failure it says how many render sections need another attempt and offers

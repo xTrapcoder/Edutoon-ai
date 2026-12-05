@@ -66,3 +66,61 @@ The voice model, the encoder settings and every generated MP4 are unchanged by t
 and whether it reaches the audio; (4) any current Via LA fee that could apply to a company-internal training portal.
 **No legal clearance is claimed, the voice model and its configuration were not changed, and the voice WAV samples (`Claude outputs/`, `apps/web/public/qa-voice-samples/`) are still not in Git.**
 
+
+## Re-verification on 2026-11-03 (items that were open on 2026-11-01)
+
+| Item | Result | Evidence |
+| --- | --- | --- |
+| Fallback British voice `en_GB-cori-medium` | The model card (`rhasspy/piper-voices`, `en/en_GB/cori/medium/MODEL_CARD`) names its data as about 24 hours of LibriVox recordings and calls them public domain; the repository's licence tag is MIT, and the card itself states no separate model licence. Not legal advice; whether the tag covers this voice file is for counsel | model card read 2026-11-03 |
+| Indian-English voice training data | **Still not established.** The Hugging Face card for `navgurukul-ai-labs/text-to-speech-en-IN-piper` declares AGPL-3.0, carries an `ljspeech` tag and a `rhasspy/piper-voices` base-model tag, and names no dataset or data licence. The "spicor" corpus and its terms are not documented on the card | model card read 2026-11-03 |
+| Piper engine | The upstream repository `OHF-Voice/piper1-gpl` declares GPL-3.0 (`COPYING`); its page says nothing about the licence of voices. Installed `piper-tts` 1.8.0 (metadata: GPL-3.0-or-later) | repository page read 2026-11-03; `uv pip show piper-tts` |
+| FFmpeg build | Unchanged: `--enable-gpl --enable-version3 --enable-libx264 --enable-libx265`, no `--enable-nonfree`, no `libfdk_aac`; the encoder in use is the built-in `aac` | `ffmpeg -version` 2026-11-03 |
+
+Remaining open (unchanged, for the owner or counsel): the Indian-English voice's data licence, whether AGPL reaches a weights file or the audio it makes, H.264/AAC patent terms for an internal training portal,
+and which FFmpeg build would ship. **No legal clearance is claimed.** The voice WAV samples stay out of Git.
+
+## Consolidated assessment, 2026-11-03
+
+**Evidence, not legal advice. No clearance is claimed and nothing below is a decision.** Verified means read from the installed software or the upstream page on the date shown; interpretation is labelled as such.
+
+### A. Software and artefact licences (verified)
+
+| Component | Declared licence | Source of the fact |
+| --- | --- | --- |
+| Piper engine `piper-tts` 1.8.0 | GPL-3.0-or-later | installed package metadata; upstream `OHF-Voice/piper1-gpl` declares GPL-3.0 (2026-11-03) |
+| Voice `en_IN-navgurukul_spicor-medium` (model file) | AGPL-3.0 | Hugging Face model card licence field, `navgurukul-ai-labs/text-to-speech-en-IN-piper` (2026-11-01, 2026-11-03) |
+| Voice `en_GB-cori-medium` (fallback; not the default for `en-IN`) | repository tag MIT; the card names LibriVox recordings, described there as public domain | `rhasspy/piper-voices` model card (2026-11-03) |
+| FFmpeg 9.0.2 (Gyan full build) | GPL-3.0 as built: `--enable-gpl --enable-version3`, includes libx264 and libx265, no `--enable-nonfree`, no libfdk_aac | `ffmpeg -version` (2026-11-03) |
+| x264 | GPL-2.0-or-later (project licence; a commercial licence is the usual alternative) | not re-read upstream today |
+| Pillow, ONNX Runtime, RapidOCR, pypdf, pypdfium2, Noto fonts, qwen2.5:7b, bge-m3 | permissive (MIT-CMU, MIT, Apache-2.0, BSD, OFL-1.1) | `docs/licensing-and-credentials.md` |
+
+### B. Training-data provenance (unverified, and not implied by A)
+
+**The AGPL-3.0 on the Indian-English voice is the licence of the model file. It does not establish that the speech recordings used to train or fine-tune it were licensed for that use, or for redistribution of a model derived from them.**
+The model card names no training dataset and no data licence. The file name (`dataset=spicor`, `base=ljspeech`) and the `ljspeech` tag are labels the publisher chose; they are not licences, and nothing was inferred from them. The rights of the
+"spicor" speech data, and of the base model's data, are **unknown**. The existence of a downloadable model, its file name and its licence field are not evidence of those rights. The Cori voice's provenance is documented better (public-domain LibriVox audio per its card) but was not independently audited.
+
+### C. Codec and patent considerations
+
+The renderer uses `libx264` (H.264 High) and FFmpeg's built-in `aac` encoder (AAC-LC); the FFmpeg build in use is GPL. Code licences and patent licences are separate questions: choosing an open-source encoder does not grant patent rights, and H.264 and AAC are covered by patent pools
+(Via LA programmes). Current fee terms were **not obtained**; whether an internal training portal needs any licence is a question for counsel. FFmpeg's own legal page says it does not know whether it uses patented algorithms.
+
+### D. Distribution scenarios (what each would involve; interpretation, not conclusions)
+
+| Scenario | What changes |
+| --- | --- |
+| Internal company use (own server, own staff, nothing shipped) | No copy of Piper, FFmpeg or the voice leaves the company, so the copyleft conveyance obligations are not triggered on the usual reading; the training-data and patent questions remain open even here |
+| Educational or portfolio demonstration (showing the MP4s) | Showing generated video is not distribution of the software or the model; the audio's relationship to the voice's training data is the open point in B |
+| External distribution (installer, container image, source, hosted service for outside users) | GPL-3.0 (Piper, this FFmpeg build), GPL-2.0-or-later (x264) and AGPL-3.0 (voice) obligations apply to what is conveyed or, for AGPL, offered over a network in modified form; counsel should review before the first external user |
+| Commercial distribution | As above plus H.264/AAC patent licensing and the training-data rights in B; a commercial x264 licence or a different encoder build may be needed |
+| Redistribution of model artefacts (the `.onnx` files, the voice WAV samples) | The voice file's AGPL notice and source terms apply, and B is unresolved. **The voice WAV samples stay out of Git** until the owner decides |
+
+### E. Owner decision record (blank - the owner has not decided)
+
+| Outcome | Meaning | Status |
+| --- | --- | --- |
+| 1. Internal-use-only approval, external distribution deferred | Keep `en_IN-navgurukul_spicor-medium` for company-internal use and demonstrations; no distribution of software, model or samples | **Not selected** |
+| 2. Hold pending legal review | Pause use of the Indian-English voice until counsel has reviewed A-D (the British voice stays available, labelled) | **Not selected** |
+| 3. Replacement voice or component | Adopt a voice or encoder whose licence and data provenance have been independently verified | **Not selected** |
+
+Decision, date and who decided: ______________. Nothing in the repository was changed by this assessment: the voice, the encoder settings and every generated MP4 are as they were.

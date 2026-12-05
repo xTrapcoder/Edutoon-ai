@@ -52,6 +52,10 @@ hold, but it has not been measured with this voice).
 
 ## AGPL-3.0 - what it can mean here (not legal advice)
 
+> **Correction, 2026-11-03.** AGPL-3.0 is the licence the model's Hugging Face card declares for the *model file*. It does not establish the rights in the speech data the model was
+> trained or fine-tuned on: the card names no dataset and no data licence, and the file name (`dataset=spicor`, `base=ljspeech`) is a label, not a licence. Training-data provenance is **unverified** (see
+> `docs/licensing-review-2026-10-31.md`, "Consolidated assessment, 2026-11-03"). The approval above is a decision about sound quality, not about licensing.
+
 - AGPL-3.0 is a strong copyleft licence. Its distinctive clause (section 13) says that if you **modify**
   covered work and let people **interact with it over a network**, you must offer them the
   corresponding source of your modified version.

@@ -11,18 +11,19 @@ before relying on that.
 
 ## What you can make
 
-Exactly **three modes** are offered (the owner's decision, 2026-10-27, confirmed 2026-10-30; the wizard shows one card for each, and no other mode is selectable):
+Exactly **four modes** are offered (three by the owner's decision of 2026-10-27, confirmed 2026-10-30; pasted text again from 2026-11-16; the wizard shows one card for each, and no other mode is selectable):
 
 | Mode | How | Notes |
 | --- | --- | --- |
 | **1. PDF -> video** | Upload a PDF (up to **50 pages and 50 MB**, each limit on its own) | Every claim is checked against the PDF. A scanned or photographed PDF works too: pages with no text layer are read on this machine by local OCR. Optional instructions (audience, tone, pages or chapter, focus; up to 2,000 characters) steer what is read and how it is taught - they never add a fact. |
 | **2. Keywords -> video** | Type the topics (up to 200) | There is no document to check against, so the lesson is the AI model's **general knowledge**: its statements are recorded as exactly that (never "supported"), the video says so in its first sentence, and every page labels it. The script may still only say what those statements say, and every sentence is still judged against them. |
 | **3. PDF + keywords -> video** | Upload a PDF (same limits) and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword the PDF never mentions is reported as *not in your document* and left out, never taught as if the PDF said it. |
+| **4. Pasted text -> video** | Paste notes, an article or a chapter (300 to 200,000 characters) | The text is cleaned, cut into passages and indexed like a PDF, so every claim is checked against it and nothing is added from outside; the topics are found from all of it. A topic name on its own is not enough (there would be nothing to check against). The wizard asks for nothing but the text; instructions can still be added later in the workspace. |
 
-Pasted text, the separate "PDF + instructions" and "scanned PDF" cards are no longer offered as modes of their
-own: OCR runs automatically on scanned pages and instructions are an optional field in both PDF modes. The API
-keeps accepting pasted-text projects (`source_type: text`) only so that ones made before 2026-10-27 keep working;
-the wizard never offers it. PowerPoint is not a selectable mode (`PPTX_PROJECTS_ENABLED=false`, dormant).
+The separate "PDF + instructions" and "scanned PDF" cards are not modes of their own: OCR runs automatically on
+scanned pages and instructions are an optional field in both PDF modes. A pasted-text project is
+`source_type: text` (migration 0023); it has no fixed word limit, like the PDF modes. PowerPoint is not a
+selectable mode (`PPTX_PROJECTS_ENABLED=false`, dormant).
 
 **One video per PDF.** Each project makes exactly one video of at most 600 s; a PDF is never split into several
 videos. A PDF over 50 pages is refused at upload (never truncated). When the important topics cannot all be
@@ -80,7 +81,7 @@ set to *something* but a local backend never uses them. Useful switches:
 | `PPTX_PROJECTS_ENABLED` | `false` | PowerPoint-deck projects (dormant, not one of the three modes). |
 | `INSTRUCTIONS_ENABLED` | `true` | Optional free-text instructions in the two PDF modes. Set `false` to refuse them. |
 
-Sign-in uses Clerk (`apps/web/.env.local`). **The normal app is three processes, and a video is only made if
+With `AUTH_MODE=clerk`, sign-in uses Clerk (`apps/web/.env.local`); the current release runs without sign-in (see "Sign-in is switched off" below). **The normal app is three processes, and a video is only made if
 all three run** (`make dev` starts them together; `GET /health` shows `"worker": "offline"` when the worker is
 missing, and the web app then says so on any queued step instead of waiting silently):
 
@@ -103,6 +104,41 @@ cd apps/api && uv run python scripts/e2e_acceptance.py --mode pdf --file var/qa_
 ```
 
 In that mode the banner has a switch between the administrator and the employee.
+
+### Sign-in is switched off (current release)
+
+**Nobody signs in.** Open the app and `/dashboard`, `Create project` and the whole workflow work straight away,
+locally and deployed. This is `AUTH_MODE=anonymous` (API, the default) with `NEXT_PUBLIC_AUTH_MODE` unset or
+`anonymous` (web, read **at build time**).
+
+- **Each browser is a private visitor.** The first request starts a session (`POST /v1/auth/anonymous`); only a
+  hash of its token is stored (migration 0025). A visitor owns only their own projects - anyone else's is a 404 -
+  and is never an administrator: `/v1/admin/*` and the training screens are closed to them. Clearing the browser's
+  site data, or using another browser, is a new empty visitor; nothing can recover the old one.
+- **Limits (API settings, enforced server-side):** `ANON_SESSIONS_PER_IP_PER_HOUR` (30), `ANON_SESSIONS_PER_DAY`
+  (5000; `0` stops new visitors), `ANON_MAX_PROJECTS` (10 per visitor). Behind a reverse proxy start uvicorn with
+  `--proxy-headers --forwarded-allow-ips=<proxy address>`, or every visitor shares the proxy's address and its limit.
+- **Clean-up:** `uv run python scripts/purge_anonymous_users.py` (add `--dry-run` to count) removes visitors unseen for
+  `ANON_IDLE_RETENTION_DAYS` (30), with their projects and files. Run it daily from a scheduler.
+- **Existing Clerk accounts are untouched** and their tokens are still accepted by the API.
+
+**Switching sign-in back on (HR requirement):** set `AUTH_MODE=clerk` in `apps/api/.env` and
+`NEXT_PUBLIC_AUTH_MODE=clerk` in `apps/web/.env.local` (with the Clerk keys), restart the API and **rebuild** the web
+app. Every anonymous session stops working at once (401); their data stays until purged. Nothing else changes.
+
+After pulling this change run `make migrate` (0025), restart the API and worker, and rebuild the web app
+(`pnpm --filter @edutoon/web build`): a running `next start` keeps the old build, including the old sidebar.
+
+The dev-only QA stack above is unchanged: it runs the sign-in build with a stubbed Clerk (`dev.mjs` sets
+`NEXT_PUBLIC_AUTH_MODE=clerk`). If a port is taken, move the whole stack instead of stopping the process that holds
+it:
+
+```bash
+cd apps/api && QA_API_PORT=8011 QA_WEB_ORIGIN=http://localhost:3011 uv run python scripts/dev_qa_api.py
+cd apps/web && PORT=3011 MOCK_API_URL=http://localhost:8011 EDUTOON_NEXT_DIST_DIR=.next-qa-3011 node test-support/qa/dev.mjs --real-api
+```
+
+(`EDUTOON_NEXT_DIST_DIR` gives a second dev server its own build folder; two servers must never share one.)
 
 ## The training platform
 
