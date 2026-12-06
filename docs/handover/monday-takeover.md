@@ -3,6 +3,30 @@
 "Owner" means whoever holds the company's accounts. Current statuses and evidence are in
 [final-validation-2026-12-06.md](final-validation-2026-12-06.md).
 
+## Status at 6 December 2026, 11:30
+
+Evidence and wording for every row: [final-validation-2026-12-06.md](final-validation-2026-12-06.md).
+
+| Item | Status | Detail |
+| --- | --- | --- |
+| Commit | PASS | `f5eeb0e` on `feat/pasted-text-source`, 60 files, tree clean; **local only, not pushed** |
+| Backend tests | PASS | 7148 passed, 0 failed, 26 skipped, 2 expected failures (02:36-02:54) |
+| Web tests, production build | PASS | 526 passed; build exit 0 (02:55-02:58) |
+| `mypy src` | PASS | exit 0, no issues in 190 files (11:24) |
+| Test provenance | PASS / NOT VERIFIED | no source or test file changed after the runs; **the commit itself was not retested**, and 12 files changed line endings when stored |
+| Workflow 1, PDF Only (`vaccines.pdf`) | PARTIAL | interrupted at the script stage by a Windows shutdown at 03:31; **no video**; job `01a24838-ee7c-7041-b9d5-f00df9b9dea9` left `running` in `edutoon_handover` |
+| Workflow 2, PDF + Keywords (`bridges.pdf`) | NOT VERIFIED | no record that it started |
+| Workflow 3, Keywords Only | NOT VERIFIED | no record that it started |
+| Human approval of any of the three | NOT VERIFIED | nothing reviewable was produced |
+| Candidate video (pasted text) | PASS (file) / PARTIAL (content) / NOT VERIFIED (human review) | `apps/api/var/review/handover-2026-12-06/candidate/text.mp4`; 153 s against a 120 s target; not approved; made by slightly older code than the commit |
+| Backup | PARTIAL | 03:11, same disk, unencrypted, older than the commit and Workflow 1; independent backup BLOCKED |
+| Starting database | PASS (default) / NOT VERIFIED (company decision) | empty `edutoon`; `edutoon_handover` is a test database |
+| Real Clerk sign-in and invitations | NOT VERIFIED | no authorised test account |
+| Git remote | BLOCKED | `origin` is the public repository; no company private repository; nothing pushed |
+| Windows restart | BLOCKED | restarted once at 03:31 (during Workflow 1); a restart is pending again; do it only when nothing is running |
+
+Known limitations: [final-validation-2026-12-06.md, section 11](final-validation-2026-12-06.md#11-known-limitations).
+
 **Rule from day one:** every generated script and video is a review-required draft, not verified
 educational content. Before a generated video is used for teaching or employee training, a human
 reviewer must compare the generated script against the original source in Script Studio (facts,
@@ -14,14 +38,19 @@ claims) and watch and listen to the video. The software does not enforce this:
 
 - [ ] Get an approved encrypted external drive and take an **independent** backup (section E). Until
       then every copy is on the laptop's own disk.
-- [ ] Restart Windows (a restart is pending), only when no video, test run or backup is in progress.
-      Then start the application and check <http://localhost:8000/health>.
-- [ ] Review `git status`. With the owner's approval, commit; push only as in the
-      [transfer checklist](#company-private-repository-transfer).
+- [ ] Restart Windows (a restart is pending again), only when no video, test run or backup is in
+      progress. Then start the application and check <http://localhost:8000/health>.
+- [ ] Decide about the interrupted script job of Workflow 1 (`generate_script`, still `running` in
+      `edutoon_handover`; nothing touched). Then, **one at a time and with the machine otherwise idle**,
+      complete the three workflows (PDF Only with `vaccines.pdf`, PDF + Keywords with `bridges.pdf`,
+      Keywords Only) and record each job ID, database, output path and file check.
+- [ ] Review the local commit `f5eeb0e` (`git show --stat f5eeb0e`). It is **not pushed**; push only as
+      in the [transfer checklist](#company-private-repository-transfer). Never push to `origin`.
 - [ ] Name the reviewers for the mandatory source-to-script comparison.
 - [ ] A named person watches and listens to the candidate video from start to end and records name,
       date, decision and faults (record sheet in the validation report, section 2).
-- [ ] Review each video made in the other three modes before any of them is shown to staff.
+- [ ] Review each video made in the other three modes before any of them is shown to staff. None
+      exists yet: the 6 December runs produced no video in any of those modes.
 - [ ] Company confirms the **starting database**: empty `edutoon` (what a new installation creates;
       recommended) or any data from this laptop. Today **NOT VERIFIED as a company decision**; the
       technical facts are in [install.md, 4.4](install.md#44-which-database-a-new-installation-uses-checked-6-december-2026).
@@ -56,7 +85,7 @@ claims) and watch and listen to the video. The software does not enforce this:
 
 | Task                                              | Approval needed                                   |
 | ------------------------------------------------- | ------------------------------------------------- |
-| Commit the release                                | owner                                             |
+| Commit the release                                | done locally (`f5eeb0e`); tagging a release: owner |
 | Push to a company private repository              | owner and company, with the repository's address  |
 | Archive or keep the old public repository         | owner and company                                 |
 | Remove or keep the personal OneDrive copy         | owner, under the company's data policy            |
@@ -82,7 +111,8 @@ Nothing has been pushed. **Never push to the public repository `xTrapcoder/Eduto
 - [ ] 2. Ownership confirmed: the repository belongs to the company, not a person.
 - [ ] 3. Authorised administrators named, with two-factor sign-in.
 - [ ] 4. Employee access decided: who may read, who may write; protect the main branch.
-- [ ] 5. Review `git status`, approve and make the release commit; the work is uncommitted until then.
+- [ ] 5. The work is committed locally as `f5eeb0e` (tree clean). Review it and decide whether to tag a
+      release. The commit was not retested as a commit: rerun the backend and web suites on it first.
 - [ ] 6. Review the history before sending it. A pattern search on 6 December found no live-looking
       Clerk, Anthropic or OpenAI key and no committed `.env` file in any commit; this is not a full
       audit. Commit details and older documents hold personal email addresses, and commits hold the
