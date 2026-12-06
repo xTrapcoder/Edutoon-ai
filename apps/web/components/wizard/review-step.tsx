@@ -18,10 +18,11 @@ import {
 } from './wizard-model';
 
 const MODE_LABEL = {
-  pdf: 'PDF document',
+  pdf: 'PDF → Video',
+  keywords: "Keywords → Video (the AI's general knowledge, not checked against a document)",
+  both: 'PDF + Keywords → Video',
   pptx: 'PowerPoint deck',
   text: 'Pasted text',
-  both: 'PDF + Keywords',
   instructions: 'PDF + Instructions',
   scan: 'Scanned PDF (read by OCR)',
 } as const;

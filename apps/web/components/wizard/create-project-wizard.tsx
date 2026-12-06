@@ -10,6 +10,7 @@ import { Alert } from '@/components/ui/feedback';
 import { PageHeader } from '@/components/ui/page-header';
 import { describeError } from '@/lib/api/errors';
 import { cn } from '@/lib/cn';
+import { useDurationRange } from '@/lib/api/queries';
 import {
   DEFAULT_DURATION_MS,
   DEFAULT_LANGUAGE,
@@ -22,6 +23,8 @@ import { useProjectCreation } from './use-project-creation';
 import {
   hasErrors,
   mergeKeywords,
+  needsBulkConfirmation,
+  overlongKeywordEntries,
   settingsErrors,
   sourceErrors,
   usesKeywords,
@@ -106,6 +109,7 @@ function StepIndicator({ current }: { current: number }) {
 export function CreateProjectWizard() {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const durationRange = useDurationRange();
   const [values, setValues] = useState<WizardValues>(INITIAL_VALUES);
   const [titleTouched, setTitleTouched] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -136,7 +140,13 @@ export function CreateProjectWizard() {
   const goNext = () => {
     if (step === 0) {
       const next = withDraft(values);
-      if (hasErrors(sourceErrors(next))) {
+      // Typed text with an entry over the word limit is not added behind the person's back:
+      // the box shows which entries to correct.
+      // Likewise a large paste still waiting for the person to confirm it.
+      const draftBlocked =
+        usesKeywords(values.mode) &&
+        (overlongKeywordEntries(keywordDraft).length > 0 || needsBulkConfirmation(keywordDraft));
+      if (draftBlocked || hasErrors(sourceErrors(next))) {
         setShowErrors(true);
         // Take the person to the first thing that needs fixing.
         requestAnimationFrame(() =>
@@ -149,7 +159,7 @@ export function CreateProjectWizard() {
       setShowErrors(false);
       setStep(1);
     } else if (step === 1) {
-      if (hasErrors(settingsErrors(values))) return;
+      if (hasErrors(settingsErrors(values, durationRange))) return;
       setStep(2);
     }
   };

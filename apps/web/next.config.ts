@@ -30,7 +30,9 @@ const nextConfig: NextConfig = {
   // UI QA compiles the Clerk stub into its chunks, so it gets a build folder of its own. Sharing
   // `.next` with the normal dev server leaked the stub into the real app ("useUser can only be used
   // within the <ClerkProvider />" and a fake token that the API answers with 401).
-  distDir: uiQaMode ? '.next-qa' : '.next',
+  // `EDUTOON_NEXT_DIST_DIR` lets a second dev server run beside one that is already using the
+  // default folder (two servers sharing one build folder corrupt each other).
+  distDir: process.env.EDUTOON_NEXT_DIST_DIR ?? (uiQaMode ? '.next-qa' : '.next'),
   // The workspace root, so Next does not guess from a stray lockfile higher up the tree.
   outputFileTracingRoot: path.resolve(process.cwd(), '../..'),
   transpilePackages: ['@edutoon/contracts'],

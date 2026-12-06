@@ -5,28 +5,43 @@ publish finished videos as training modules with assessments. It runs entirely o
 local language model (Ollama), local text-to-speech (Piper), local OCR (RapidOCR) and FFmpeg. There
 is no recurring paid API.
 
+**Company staff:** start with [docs/handover](docs/handover/README.md) (installation, use, operation,
+security and deployment). The rest of this file is for developers.
+
 The promise: every claim in a document-based video is checked against your source, and nothing
 unsupported is meant to reach the script or the screen. Read [What is and is not checked](#what-is-and-is-not-checked)
 before relying on that.
 
 ## What you can make
 
-Exactly **five modes** are offered (scope decided 2026-10-18; the wizard shows one card for each):
+Exactly **four modes** are offered (three by the owner's decision of 2026-10-27, confirmed 2026-10-30; pasted text again from 2026-11-16; the wizard shows one card for each, and no other mode is selectable):
 
 | Mode | How | Notes |
 | --- | --- | --- |
-| **1. PDF -> video** | Upload a text-based PDF | Claims are checked against the PDF; a PDF with no readable text is refused with a reason. |
-| **2. Pasted text -> video** | Paste (300 to 200,000 characters) | Topics are found from about 40,000 characters, sampled evenly; claims are checked against all of it. |
-| **3. PDF + keywords -> focused video** | Upload and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword whose words the PDF never contains is reported as *not in your document*, left out of the lesson and never taught as if the PDF said it. |
-| **4. PDF + instructions -> customised video** | Upload and describe how you want it taught | Audience, tone, depth, page range or chapter, focus (up to 2,000 characters). See "Instructions". Instructions can never add a fact. |
-| **5. Scanned PDF -> OCR -> video** | Upload a scan | Pages with no text layer are read on this machine by local OCR (RapidOCR); the project records the extraction method (`ocr`) and the number of OCR pages. A scan that cannot be read is refused with a reason, never guessed. |
+| **1. PDF -> video** | Upload a PDF (up to **50 pages and 50 MB**, each limit on its own) | Every claim is checked against the PDF. A scanned or photographed PDF works too: pages with no text layer are read on this machine by local OCR. Optional instructions (audience, tone, pages or chapter, focus; up to 2,000 characters) steer what is read and how it is taught - they never add a fact. |
+| **2. Keywords -> video** | Type the topics (up to 200) | There is no document to check against, so the lesson is the AI model's **general knowledge**: its statements are recorded as exactly that (never "supported"), the video says so in its first sentence, and every page labels it. The script may still only say what those statements say, and every sentence is still judged against them. |
+| **3. PDF + keywords -> video** | Upload a PDF (same limits) and type keywords | Each keyword becomes one of the lesson's topics, taught from the PDF. A keyword the PDF never mentions is reported as *not in your document* and left out, never taught as if the PDF said it. |
+| **4. Pasted text -> video** | Paste notes, an article or a chapter (300 to 200,000 characters) | The text is cleaned, cut into passages and indexed like a PDF, so every claim is checked against it and nothing is added from outside; the topics are found from all of it. A topic name on its own is not enough (there would be nothing to check against). The wizard asks for nothing but the text; instructions can still be added later in the workspace. |
 
-A topic with no document ("topic only") is **not offered and cannot be switched on**: the API refuses it
-with a 400 and the web app has no card for it. A PowerPoint-deck project is dormant: its code remains,
-`PPTX_PROJECTS_ENABLED` defaults to `false`, and the web app does not offer it.
+The separate "PDF + instructions" and "scanned PDF" cards are not modes of their own: OCR runs automatically on
+scanned pages and instructions are an optional field in both PDF modes. A pasted-text project is
+`source_type: text` (migration 0023); it has no fixed word limit, like the PDF modes. PowerPoint is not a
+selectable mode (`PPTX_PROJECTS_ENABLED=false`, dormant).
+
+**One video per PDF.** Each project makes exactly one video of at most 600 s; a PDF is never split into several
+videos. A PDF over 50 pages is refused at upload (never truncated). When the important topics cannot all be
+explained within 600 s, the lesson keeps those that fit and the coverage report names every topic left out and
+why - it never claims complete coverage it does not have.
+
+**Any number of topics.** The whole document is read for topics, part by part (no sampling), and a lesson may
+cover any number of accepted topics: up to `MAX_SCRIPT_SECTIONS` (60) each get their own section; beyond that,
+neighbouring topics share sections. Every script has a **topic-coverage report** (Script Studio, "Topic
+coverage") that says, topic by topic, whether it is explained fully, concisely, insufficiently or not at all -
+measured from the narrated verified statements, the narration time, the scenes and the rendered video, never
+from a title appearing. Nothing is ever padded to reach a length.
 
 The pipeline for every mode: source, topics (you accept or reject), claims, script (you review and
-approve), narration, storyboard, video (MP4, at most 720p, 30 fps, 1 to 30 minutes).
+approve), narration, storyboard, video (MP4, at most 720p, 30 fps, 1 to 10 minutes).
 
 ## Requirements
 
@@ -66,10 +81,10 @@ set to *something* but a local backend never uses them. Useful switches:
 | `SCRIPT_FIXED_CLOSING` | `true` | A script that does not end in a closing gets a fixed one naming the topics it covered. |
 | `SCRIPT_FALLBACK_TO_CLAIMS` | `true` | A topic whose wording cannot be supported is read out as its verified claims instead of failing the script. |
 | `STORYBOARD_FALLBACK_TO_TEXT` | `true` | A segment whose scene text cannot be grounded gets one bullet scene made of its own narration instead of failing. |
-| `PPTX_PROJECTS_ENABLED` | `false` | PowerPoint-deck projects (dormant, not one of the five modes). |
-| `INSTRUCTIONS_ENABLED` | `true` | Free-text instructions (mode 4). Set `false` to refuse them. |
+| `PPTX_PROJECTS_ENABLED` | `false` | PowerPoint-deck projects (dormant, not one of the three modes). |
+| `INSTRUCTIONS_ENABLED` | `true` | Optional free-text instructions in the two PDF modes. Set `false` to refuse them. |
 
-Sign-in uses Clerk (`apps/web/.env.local`). **The normal app is three processes, and a video is only made if
+With `AUTH_MODE=clerk`, sign-in uses Clerk (`apps/web/.env.local`); the current release runs without sign-in (see "Sign-in is switched off" below). **The normal app is three processes, and a video is only made if
 all three run** (`make dev` starts them together; `GET /health` shows `"worker": "offline"` when the worker is
 missing, and the web app then says so on any queued step instead of waiting silently):
 
@@ -92,6 +107,41 @@ cd apps/api && uv run python scripts/e2e_acceptance.py --mode pdf --file var/qa_
 ```
 
 In that mode the banner has a switch between the administrator and the employee.
+
+### Sign-in is switched off (current release)
+
+**Nobody signs in.** Open the app and `/dashboard`, `Create project` and the whole workflow work straight away,
+locally and deployed. This is `AUTH_MODE=anonymous` (API, the default) with `NEXT_PUBLIC_AUTH_MODE` unset or
+`anonymous` (web, read **at build time**).
+
+- **Each browser is a private visitor.** The first request starts a session (`POST /v1/auth/anonymous`); only a
+  hash of its token is stored (migration 0025). A visitor owns only their own projects - anyone else's is a 404 -
+  and is never an administrator: `/v1/admin/*` and the training screens are closed to them. Clearing the browser's
+  site data, or using another browser, is a new empty visitor; nothing can recover the old one.
+- **Limits (API settings, enforced server-side):** `ANON_SESSIONS_PER_IP_PER_HOUR` (30), `ANON_SESSIONS_PER_DAY`
+  (5000; `0` stops new visitors), `ANON_MAX_PROJECTS` (10 per visitor). Behind a reverse proxy start uvicorn with
+  `--proxy-headers --forwarded-allow-ips=<proxy address>`, or every visitor shares the proxy's address and its limit.
+- **Clean-up:** `uv run python scripts/purge_anonymous_users.py` (add `--dry-run` to count) removes visitors unseen for
+  `ANON_IDLE_RETENTION_DAYS` (30), with their projects and files. Run it daily from a scheduler.
+- **Existing Clerk accounts are untouched** and their tokens are still accepted by the API.
+
+**Switching sign-in back on (HR requirement):** set `AUTH_MODE=clerk` in `apps/api/.env` and
+`NEXT_PUBLIC_AUTH_MODE=clerk` in `apps/web/.env.local` (with the Clerk keys), restart the API and **rebuild** the web
+app. Every anonymous session stops working at once (401); their data stays until purged. Nothing else changes.
+
+After pulling this change run `make migrate` (0025), restart the API and worker, and rebuild the web app
+(`pnpm --filter @edutoon/web build`): a running `next start` keeps the old build, including the old sidebar.
+
+The dev-only QA stack above is unchanged: it runs the sign-in build with a stubbed Clerk (`dev.mjs` sets
+`NEXT_PUBLIC_AUTH_MODE=clerk`). If a port is taken, move the whole stack instead of stopping the process that holds
+it:
+
+```bash
+cd apps/api && QA_API_PORT=8011 QA_WEB_ORIGIN=http://localhost:3011 uv run python scripts/dev_qa_api.py
+cd apps/web && PORT=3011 MOCK_API_URL=http://localhost:8011 EDUTOON_NEXT_DIST_DIR=.next-qa-3011 node test-support/qa/dev.mjs --real-api
+```
+
+(`EDUTOON_NEXT_DIST_DIR` gives a second dev server its own build folder; two servers must never share one.)
 
 ## The training platform
 
@@ -118,7 +168,7 @@ Be exact about this when you demo it:
    can still miss an error or remove a fair sentence.
 4. **Nothing here is a human review.** Narration quality has not been listened to by a person.
 
-## Instructions (mode 4)
+## Instructions (in the PDF modes)
 
 Free text, up to 2,000 characters, kept on the project. Audience, tone, a page range or chapter and
 focus terms are understood by fixed rules and applied in code; definitions and simple examples are passed
@@ -203,5 +253,5 @@ and the web tests time out at their 5-second default while Ollama is saturating 
 ## Known limitations
 
 See `apps/api/README.md` ("Known limitations", "Testing, and what is not yet verified against a real
-provider"). Not settled: H.264/AAC/x264/Piper licensing, `en-IN` narrates with an `en-GB` substitute voice,
-real Clerk sign-in and invitation email delivery are unverified, and no person has listened to the narration.
+provider"). Not settled: H.264/AAC/x264/Piper licensing and the AGPL-3.0 licence of the Indian-English
+voice; real Clerk sign-in and invitation email delivery are unverified.

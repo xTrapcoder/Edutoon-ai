@@ -623,6 +623,7 @@ async def test_an_idempotency_key_of_the_maximum_length_is_accepted(client_facto
 
 _MIN_MS = 60_000
 _MAX_MS = 3_600_000
+_CEILING_MS = 600_000  # MAX_RENDER_DURATION_MS: the longest video, so the longest target accepted
 
 _INVALID_DURATIONS = [
     pytest.param(0, id="zero"),
@@ -766,12 +767,11 @@ async def test_each_supported_language_is_accepted_and_persisted(
         pytest.param(_MIN_MS + 1, id="just-over-the-minimum"),
         pytest.param(90_000, id="ninety-seconds"),
         pytest.param(300_000, id="five-minutes"),
-        pytest.param(1_800_000, id="thirty-minutes"),
-        pytest.param(_MAX_MS - 1, id="just-under-the-maximum"),
-        pytest.param(_MAX_MS, id="maximum-sixty-minutes"),
+        pytest.param(_CEILING_MS - 1, id="just-under-ten-minutes"),
+        pytest.param(_CEILING_MS, id="exactly-ten-minutes"),
     ],
 )
-async def test_a_target_duration_within_one_to_sixty_minutes_is_accepted_and_persisted(
+async def test_a_target_duration_within_one_to_ten_minutes_is_accepted_and_persisted(
     client_factory, auth_headers, duration
 ):
     headers = auth_headers()
@@ -790,7 +790,7 @@ async def test_all_three_settings_can_be_given_together(client_factory, auth_hea
 
     async with client_factory() as client:
         response = await _create(
-            client, headers, orientation="vertical", language="en-GB", target_duration_ms=900_000
+            client, headers, orientation="vertical", language="en-GB", target_duration_ms=540_000
         )
 
     assert response.status_code == 201
@@ -798,8 +798,49 @@ async def test_all_three_settings_can_be_given_together(client_factory, auth_hea
     assert (body["orientation"], body["language"], body["target_duration_ms"]) == (
         "vertical",
         "en-GB",
-        900_000,
+        540_000,
     )
+
+
+@pytest.mark.parametrize(
+    "duration",
+    [
+        pytest.param(_CEILING_MS + 1, id="one-millisecond-over-ten-minutes"),
+        pytest.param(900_000, id="fifteen-minutes"),
+        pytest.param(1_800_000, id="thirty-minutes"),
+        pytest.param(_MAX_MS, id="sixty-minutes"),
+    ],
+)
+async def test_create_refuses_a_target_longer_than_the_longest_video(
+    client_factory, auth_headers, duration
+):
+    """Owner's requirement (2026-10-29): no target over 10:00, even from a client that skips the
+    form's own limit."""
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        response = await _create(client, headers, target_duration_ms=duration)
+        listed = await client.get("/v1/projects", headers=headers)
+
+    assert response.status_code == 400  # a domain refusal, like the instructions and deck ones
+    error = response.json()["error"]
+    assert error["details"] == {"reason": "target_too_long", "max_target_duration_ms": _CEILING_MS}
+    assert "10:00" in error["message"]
+    assert listed.json()["items"] == []  # nothing was written
+
+
+async def test_update_refuses_a_target_longer_than_the_longest_video(client_factory, auth_headers):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        created = (await _create(client, headers, target_duration_ms=300_000)).json()
+
+        response = await _patch(client, headers, created["id"], {"target_duration_ms": 600_001})
+        fetched = await client.get(f"/v1/projects/{created['id']}", headers=headers)
+
+    assert response.status_code == 400
+    assert response.json()["error"]["details"]["reason"] == "target_too_long"
+    assert fetched.json()["target_duration_ms"] == 300_000
 
 
 @pytest.mark.parametrize("duration", _INVALID_DURATIONS)
@@ -878,9 +919,9 @@ async def test_list_returns_each_projects_settings(client_factory, auth_headers)
     [
         ("orientation", "vertical"),
         ("language", "en-GB"),
-        ("target_duration_ms", 1_200_000),
+        ("target_duration_ms", 540_000),
         ("target_duration_ms", _MIN_MS),
-        ("target_duration_ms", _MAX_MS),
+        ("target_duration_ms", _CEILING_MS),
     ],
 )
 async def test_update_changes_one_setting_and_leaves_the_others(
@@ -911,7 +952,7 @@ async def test_update_changes_all_three_settings_at_once(client_factory, auth_he
             client,
             headers,
             created["id"],
-            {"orientation": "vertical", "language": "en-GB", "target_duration_ms": 2_700_000},
+            {"orientation": "vertical", "language": "en-GB", "target_duration_ms": 480_000},
         )
         fetched = await client.get(f"/v1/projects/{created['id']}", headers=headers)
 
@@ -919,7 +960,7 @@ async def test_update_changes_all_three_settings_at_once(client_factory, auth_he
     for project in (response.json(), fetched.json()):
         assert project["orientation"] == "vertical"
         assert project["language"] == "en-GB"
-        assert project["target_duration_ms"] == 2_700_000
+        assert project["target_duration_ms"] == 480_000
         assert project["title"] == created["title"]
 
 

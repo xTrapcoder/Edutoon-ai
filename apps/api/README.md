@@ -74,22 +74,24 @@ Unauthenticated is still `401`. A 403 means a capability is missing (role, invit
 a project, or any resource, the caller does not own is still `404` (rule 9).
 
 **Every route declares a role policy** (`api/policies.py`): `require_admin`,
-`require_admin_for_project`, `require_employee`, `require_authenticated`, or `public_route`
-(`/health` only). All existing project-generation routes are administrator-only, and an employee is
-answered like this:
+`require_member`, `require_member_for_project`, `require_employee`, `require_authenticated`, or
+`public_route` (`/health` only), among others listed in the module.
 
-* a route that **names a project** (anything under `/v1/projects/{project_id}`) is
-  `require_admin_for_project`: an employee gets **`404 not_found`**, with the same body an
-  administrator gets for a project that does not exist, whether or not the project exists - so
-  nothing about which projects exist can be learned, and nothing the employee sends is acted on;
-* a route that names **no** project (`GET` / `POST /v1/projects`, everything under `/v1/admin`) is
-  `require_admin`: an employee gets **`403 forbidden`**.
+**Employees make videos (2026-12-05; they could not before).** The project routes are
+`require_member` / `require_member_for_project`: administrators, employees and anonymous visitors
+(`domain.roles.PROJECT_OWNER_ROLES`). **Ownership, not role, decides which project a caller can
+see**: another person's project - an administrator's included, in either direction - answers
+**`404 not_found`**, with the same body as a project that does not exist. Everything under
+`/v1/admin` stays `require_admin`: an employee gets **`403 forbidden`** (404 on a route naming a
+training course or module).
 
 `tests/test_route_policies.py` walks every route of the real application and fails if one declares
 none or several, pins which policy each route has (a `{project_id}` in the path must mean
-`require_admin_for_project`), then calls every administrator route as an employee, a suspended
-administrator, an uninvited person and an anonymous caller, and compares an employee's responses for
-an existing project and a missing one. Adding a route without a policy fails the suite.
+`require_member_for_project`), calls every administrator route as an employee, and every route as a
+suspended administrator, an uninvited person and an anonymous caller, and compares an employee's
+responses for someone else's project and a missing one. `tests/test_employee_video_creator.py` holds
+what an employee can do and the attacks they cannot. Adding a route without a policy fails the
+suite.
 
 **Invitations** (admin only, `Idempotency-Key` required): `POST /v1/admin/invitations`
 (`{email, role?, display_name?}`; role defaults to `employee`), `GET /v1/admin/invitations`,
@@ -516,6 +518,22 @@ this was introduced keep whatever text they were stored with.
 
 ## Topic understanding
 
+**Whole-document reading (2026-10-27, `domain.topic_batches`).** An extraction no longer samples a long
+document into one call. It cuts the material into contiguous windows of at most `TOPIC_INPUT_BUDGET_CHARS`
+(every character in exactly one window; a chunk longer than a window is split across consecutive ones) and
+asks the model about each - "Part 3 of 7 of the document, pages 21-30" - citing passages by short handles
+(`p1`, `p2` ...) rather than 36-character ids. The answers are merged deterministically: refs namespaced per
+window, the same topic found in several windows (or a model topic named like a keyword) merged with the union
+of its evidence, front matter that teaches nothing (acknowledgements, a table of contents, an index ...) set
+aside **and listed** on the job result (`front_matter_set_aside`), a missing parent repaired to a root, any
+cycle broken. Each window's answer is checkpointed on the job (`window_checkpoints`), so a retry after a
+failure or a worker restart reads only what is left (`windows_reused`). Keywords: with a document, up to
+`TOPIC_SEEDS_PER_WINDOW` are shown to every window; more are matched to the merged topics afterwards; with no
+document they are batched. Result fields: `windows`, `chars_read`, `chars_total`, `chunks_split`,
+`duplicates_merged`, `parents_repaired`. Ceilings: `MAX_TOPICS_PER_PROJECT` (400) for the merged inventory,
+`TOPIC_EXTRACTION_MAX_WINDOWS` (60) for one extraction - each refused with a reason, never cut silently.
+
+
 Before any claim is verified or script written, the project needs an outline of
 what the video should cover. Topics come from the uploaded PDF, from keywords
 the user types, or both, and each topic records where it came from:
@@ -738,13 +756,269 @@ bypass or a weakening of provenance; it is the same guarantee a hand-typed
 claim against an unindexed project already gets. It becomes generatable once
 the topic has real, verified evidence.
 
-Settings (all optional): `MIN_SECTION_DURATION_MS`, `MAX_SECTION_DURATION_MS`,
+Settings (all optional): `MIN_SECTION_DURATION_MS`, `ABSOLUTE_MIN_SECTION_DURATION_MS`
+(the shortest a section may run - below the standard floor the generation runs in
+**concise coverage**; see "Dynamic topic count" below), `MAX_SECTION_DURATION_MS`,
 `MAX_SCRIPT_SECTIONS`, `MAX_CLAIMS_PER_SECTION`, `SCRIPT_DURATION_TOLERANCE`,
 `MAX_SCRIPT_CORRECTION_ATTEMPTS`, `CONTINUITY_CONTEXT_CHARS` - plus the
 existing `SCRIPT_LLM_MODEL`, `MAX_SCRIPT_SEGMENTS` (per section call, not the
 whole script any more), `MAX_CLAIMS_PER_GENERATION` (the whole script's
 claim-count ceiling, distinct from the new per-section one) and
 `SCRIPT_WORDS_PER_MINUTE`.
+
+A keyword is a word or a short phrase of at most `MAX_KEYWORD_WORDS` (6) words, judged per entry
+(`domain.topic_tree`, `POST /v1/projects/{id}/topics`): a longer entry is refused whole with
+`error.details = {reason: "keyword_too_many_words", entries: [...]}` and the 400 message tells the person to
+upload a PDF for existing content. This - not the 500-word limit - is the fix for article passages pasted into
+the keyword box; see `docs/keyword-shape-and-word-limit-2026-11-06.md`.
+
+### The 500-word limit (owner, 2026-11-06)
+
+**A complete script never holds more than `MAX_SCRIPT_WORDS` (default 500) words**, whatever the
+project's target asks for (`domain.script_words`). Found on 2026-11-04: the keywords-only "Data Science"
+project (8-minute target) was saved as a 937-word, 77-passage draft - nothing counted words, and a
+`draft` waiting for approval shows as the pipeline's "Pending" stage (the job had succeeded; the stage
+was not stuck, the script was waiting for the person and would have been approved at 937 words).
+
+- **Counting - one method.** `count_words` is runs of non-whitespace, where whitespace is exactly
+  JavaScript's `\s`; the web app's `wordCount` is the same, and both are tested against
+  `tests/data/word_count_cases.json`. The API reports `word_count` and `word_limit` on a script's list
+  and detail views, counted from the stored text.
+- **Enforcement: the first `MAX_SCRIPT_WORDS` words, in order, and nothing after them** (owner's revision
+  of the same day; `domain.script_words.truncate_to_word_limit`, applied last by
+  `services.scripts._truncate_to_word_limit`). A script over the limit keeps its first 500 words exactly as
+  written: whole passages after the cut are removed, and the passage the limit falls in is cut straight after
+  its 500th word (its punctuation, spacing and line breaks up to that word are untouched; a word is never
+  split; nothing trails). No topic or passage is chosen, reordered, rewritten, summarised or added, and
+  later content is never kept at the expense of earlier content. A script of exactly 500 words is returned
+  unchanged. The fixed closing is the last passage, so a cut script no longer has it. The job result's
+  `word_limit` reports `words_before`, `words_after`, `words_removed`, `passages_removed`, `cut_passage` and
+  `closing_removed`. **Since 2026-11-07 the limit does shape planning** ("The word budget" below): the
+  cut is the last line of defence, not the way a lesson is produced.
+- **Never saved over the limit.** After the provenance checks the text is counted again; then
+  `attach_draft(max_words=...)` reads the stored segments back inside its SAVEPOINT and rolls everything
+  back if they exceed the limit, so the script stays `pending`, no segment is kept and the approved script
+  is not superseded; the job fails with a message for the owner.
+- **A script already stored over the limit is historical data** - never edited, cut or deleted by the
+  product. `services.script_word_limit` measures its *stored* text and refuses (409,
+  `error.details = {reason: "script_over_word_limit", word_count, word_limit}`, message "Over the 500-word
+  limit — regeneration required ...") to **approve** it, to **narrate** it, to make its **storyboard**
+  and to **render** it - at enqueue and again when the worker runs the job - even if it was approved
+  before the limit existed (existing audio and videos are not touched). The script list and detail views
+  carry `word_count`, `word_limit`, `over_word_limit` and `word_limit_message`; the web app then shows
+  "Over the 500-word limit — regeneration required" instead of "Ready for your review" or "Approved",
+  disables approval, and offers no narration, storyboard or video for it. A replacement is made only when
+  the owner asks for one ("Write a new version").
+- **Not covered.** PowerPoint deck scripts (`deck_lesson`, switched off) are not limited. The test
+  environment sets `MAX_SCRIPT_WORDS=100000` (`tests/conftest.py`) because older tests pad one passage to
+  a five-minute target; `tests/test_script_word_limit.py` runs with the real 500.
+- A keywords-only project whose keyword box was given a pasted article becomes hundreds of "topics"
+  (fragments split at commas): selection then chooses among them, but the lesson can only be as
+  relevant as the topics accepted - reject the fragments on the Topics page.
+
+### The word limit is Keywords Mode only (owner, 2026-11-12)
+
+**Why the limit exists.** A keywords-only lesson has no document to verify against, so its script is the language
+model's general knowledge. A language model does not count words (a keywords-only 8-minute lesson once came back as
+937 words), so a hard `MAX_SCRIPT_WORDS` (500) keeps that unchecked lesson short, and code - not the prompt - enforces
+it.
+
+**Why only Keywords Only.** Everything in the two sections around this one describes **Keywords Mode**
+(`source_type: topic`). The three modes are:
+
+| Mode | `source_type` | 500-word limit |
+| --- | --- | --- |
+| Keywords Only | `topic` | **Yes** |
+| PDF Only | `pdf` | No |
+| PDF + Keywords | `pdf` (keywords are topics the owner added) | No |
+
+A PDF-based lesson is written from claims verified against the PDF, with each sentence checked against them, so its
+length is not a safety matter. `domain.script_words.word_limit_for` returns `None` for it; generation plans it for its
+own target length (no budget trim, no first-N-words cut, no final word gate), and approval, narration, the storyboard
+and rendering never refuse it for its word count. The mode is read from `projects.source_type` only - never from a
+filename, the PDF or the title. Its job result reports `word_limit.limit: null`, and the script and coverage reads
+give `word_limit: null` / `over_word_limit: false`. The web app applies the same rule from the project's own mode
+(`apps/web/lib/script-limit.ts`), and the coverage read ignores the word-limit history in the job record of a PDF
+script written before this rule, so existing PDF projects stop showing a 500-word error with no data changed.
+
+**What still bounds a PDF lesson.** PDF-based lessons have no fixed 500-word script limit. They remain bounded by the
+configured duration and rendering ceiling: `MAX_RENDER_DURATION_MS` (600 s, enforced on the target at project
+create/update and at script enqueue, and re-checked on the probed output file), the voice-scaled cautious duration
+estimator, and the verified-claims requirement. A longer script only fits if its narration fits those.
+
+**Upload limits are a different thing.** `MAX_UPLOAD_BYTES` (50 MB) and `MAX_PDF_PAGES` (50) limit the *uploaded file*
+and are unchanged; they say nothing about how many words a script has.
+
+Stored scripts are never edited. Tests: `tests/test_word_limit_keywords_only.py`.
+
+### The word budget: planning inside 500 words (owner's audit, 2026-11-07)
+
+**Why the first-500-words cut exists, and why it is not enough.** A language model does not count words
+(a keywords-only 8-minute lesson came back as 937 words), so the limit is enforced by code and the cut
+is the guarantee that nothing over 500 words is ever saved. But the cut alone was a poor way to
+*produce* a lesson: planning used the project's target (8 minutes is about 1,080 words), so the writer
+was asked for, and paid for, roughly twice what could be kept, and the cut then removed the *last*
+topics and the closing. `domain/script_budget.py` and `services/scripts.py` now plan inside the budget
+and keep the cut as the last line of defence.
+
+- **Planned length.** When the limit is shorter than the target, the lesson is planned for the length
+  the limit allows (`planned_target_ms` = 500 words at `SCRIPT_WORDS_PER_MINUTE`, 222,222 ms at 135 wpm),
+  with **no tolerance** (`planning_tolerance`): topic selection, the section plan and the fit-to-target
+  trim all use it. The project's own target is left as the owner set it (`target_duration_ms` in the job
+  result); a target shorter than the limit is planned as asked and is not padded.
+- **Reserve first.** The opening (`SELECTION_OVERHEAD_MS`, as words) and the fixed closing (counted from
+  `closing_text` for the real topic titles) are set aside (`plan_word_budget`); the section plan shares
+  out what is left, so the closing is paid for rather than the first thing lost.
+- **Prioritisation is the existing, deterministic `domain.topic_selection`**, now run against the word
+  budget: topics the user typed first, then those with at least two verified claims, then shallower
+  topics before their sub-topics, then more evidence, then reading order. A topic costs
+  `min(MIN_TOPIC_EXPLANATION_MS, its evidence)`. Topics that do not fit are **omitted and named** in
+  `topic_selection` (`omitted`, `omitted_topic_ids`, `word_limited: true`), never deleted: their topic
+  records and review decisions are untouched.
+- **If the written text is still over.** `scripts.trimmed_to_word_budget` removes *whole passages*, by the
+  same rules as the other fitting (`domain.script_ceiling.trim_to_ceiling`, in words): never a topic's
+  last explanation or its definition, never the last passage (the closing). Only then does the first-N-words
+  cut run, as before. The job result's `word_limit` now says what happened: `words_before` (as written),
+  `words_after`, `truncated` (any words removed to fit), `hard_cut` (the last-resort cut ran),
+  `closing_removed`, `conclusion_present`, `topics_cut` / `topics_cut_ids` (topics left with no
+  narration at all), and `budget{opening_words, closing_words, body_words, passages_trimmed, ...}`.
+- **Coverage is judged on the stored script.** `GET .../scripts/{id}/coverage` is assembled on every read
+  from the saved passages. A topic is `full` / `concise` only when real narration exists for it; one left
+  out to fit the limit - by the plan, or taken out entirely by the cut - is `omitted` with the reason "Left
+  out to fit the 500-word limit", not `missing`. `concise_coverage` on that response is derived from the
+  report (some topic is only concisely explained or left out), not from the plan's flag. The response also
+  carries `word_count`, `word_limit`, `over_word_limit`, `word_limit_truncated` (the generation record's
+  own statement; `null` when unknown), `conclusion_present` (the stored text ends in a closing),
+  `topics_covered`, `topics_omitted` and `topics_omitted_for_word_limit`. The job result's own
+  `concise_coverage` is likewise judged on the saved script (`planned_concise_coverage` keeps the plan's).
+- **Quality trade-off, stated plainly.** Hard truncation keeps the earliest words and loses what follows,
+  whatever it was; condensing each topic keeps every topic but explains each thinly. Neither is free. The
+  budget approach explains *fewer* topics properly (about 8-12 at the 23 s minimum) and says which were left
+  out, rather than mentioning all of them in a sentence each. A project with hundreds of accepted topics
+  will have most of them omitted from a 500-word script; that is reported, not hidden.
+- **Measured with the stand-in writer** (`tests/test_script_budget_planning.py`, 30 topics, 8-minute
+  target): planned the old way the writer was asked for about 1,080 words in 30 calls and 1,134 were saved
+  (then cut); planned inside the budget it is asked for about 459 words in 20 calls and 492 are saved, with a
+  closing, nothing cut. Real model time and token cost are **not** measured (no provider key).
+- **Legacy over-limit scripts are unchanged:** still refused approval, narration, storyboard and render at
+  enqueue and in the worker (`services.script_word_limit`); never edited or deleted.
+
+### Dynamic topic count (any number of topics, 2026-10-27)
+
+No accepted-topic count is refused any more (`domain.section_plan`):
+
+- While every topic can have its own section of at least `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s) and there
+  are at most `MAX_SCRIPT_SECTIONS` (60) of them, each topic gets one section - at the standard
+  `MIN_SECTION_DURATION_MS` (30 s) floor when it fits, in **concise coverage** below it (`concise_coverage:
+  true`, `section_floor_ms`), as in `ff77402`.
+- Beyond that, consecutive topics in reading order **share sections** (`grouped_sections: true`,
+  `section_count`): `min(MAX_SCRIPT_SECTIONS, target // ABSOLUTE_MIN_SECTION_DURATION_MS)` sections, sized
+  as evenly as possible (a parent and its subtopics, being contiguous, tend to share). A shared section is
+  given claims from each of its topics in turn (the cap is raised to the number of topics), its brief names
+  every topic, and **a topic the writer leaves out is repaired**: it gets a passage reading one of its own
+  verified claims out as it stands (`coverage_repairs` on the job result) - grounded by construction.
+- The one count limit left is `MAX_TOPICS_PER_PROJECT` (400), a resource ceiling with a clear refusal.
+
+Every section is still held to every rule: its own topics' supported claims only, the numbers-and-names rule,
+the sentence-level support check, the storyboard provenance rule. What each topic actually got is reported by
+the coverage report below - concise coverage is a measurement, not a banner.
+
+### Topic coverage report
+
+`GET /v1/projects/{id}/scripts/{script_id}/coverage` (`services.topic_coverage`, `domain.topic_coverage`),
+computed fresh on every read. For every topic in the project's inventory (accepted, rejected or never
+reviewed):
+
+| Class | Meaning |
+| --- | --- |
+| `full` | at least 3 of its verified claims (or all, if fewer) narrated, over at least 20 s, and its definition narrated when it has one |
+| `concise` | at least one claim narrated over at least 5 s |
+| `insufficient` | in the script but no claim of its narrated, or only for moments |
+| `missing` | accepted, and nothing in the script is about it |
+| `excluded` | not accepted by the owner (listed so the inventory stays complete) |
+
+A passage's time is shared between the topics whose claims it cites; time is the measured audio when there is
+any. Each topic is followed into the storyboard (scenes) and the latest rendered video (`rendered`). `complete`
+is true only when every lesson topic is at least concise, has scenes and - once a video exists - is in it.
+The script job records the claims each topic was given (`topic_claims`), so the report measures against what
+the writer actually had. The web shows it in Script Studio ("Topic coverage").
+
+**A heading is not proof of content (2026-10-28).** A claim counts for a topic only when it *belongs* to it -
+extracted for it, named by its title, or described by its title and summary (`domain.topic_alignment`) - so a
+passage filed under one heading that teaches another topic's facts is reported as an **off-topic passage**
+(`off_topic`), and its topic as `insufficient`, never as covered. A passage naming a concept its cited claims do
+not state ("integration testing" citing a system-testing claim) is a **concept mismatch** (`concept_mismatches`).
+Either makes `complete` false. Regression: "Taxation in PMS" (NISM workbook) narrated investors' goals under its
+heading. Root cause, fixed in `domain.claim_dedupe`: facts were moved to a topic matched only through generic
+model-written keywords; now a fact stays with an extracting topic whose title names it and moves only on title
+naming or two title/summary words the holder lacks (keywords never move a fact; the lesson's own title words are
+subject words). The same named-concept rule rejects such a passage while the script is written
+(`domain.script_provenance`); the generation job records `off_topic_passages` (expected empty). Audit tools:
+`scripts/audit_coverage.py`, `scripts/audit_demo_videos.py`, `scripts/check_claim_placement.py`.
+
+**Fitting the target (2026-10-28).** A script still more than `SCRIPT_DURATION_TOLERANCE` over its target after
+writing is brought back to the target by leaving out whole passages (`SCRIPT_FIT_TO_TARGET`, on by default;
+`domain.script_ceiling`): never a topic's last explanation, its only definition, the closing or the
+general-knowledge notice. When every topic is down to its last explanation the script stays long and
+`target_fit.within_tolerance` is false; the script page says so. While fitting, every topic keeps at least
+`target_fit.topic_floor_ms` of estimated narration (the report's 5 s "meaningful" minimum plus 15 %, since real
+narration measured 7 % under its estimate); a topic goes below it only if the script would otherwise stay over the
+tolerance (`target_fit.floor_relaxed`). Planning gives a section shared by several topics that same floor per
+topic: the planner uses the largest number of sections whose minimums (`max(absolute floor, topics x floor)`) fit
+the target, and records `planned_topic_floor_met` (false only when even that cannot fit).
+
+**The minimum per topic after the checks (2026-10-30).** With topic selection every lesson topic is planned
+at `MIN_TOPIC_EXPLANATION_MS` (23 s), but the support check then removes every sentence no verified claim
+supports, which can leave a topic shorter. Regression: the 46-page "law buddy" report at 600 s (v2) - 31
+sentences removed, 8 of 18 topics measured 10.3-21.5 s, and the report still called two of them `full`.
+Two changes: (1) after the checks, a single-topic section under the minimum (judged at the *quick* estimate,
+below) is given its own **unnarrated verified claims, read out as they stand**, right after its last
+passage, only until the minimum is reached (`domain.topic_floor`, `SCRIPT_TOP_UP_TO_FLOOR`, on by default);
+the job records `floor_top_ups` (`before_ms`, `after_ms`, `claims_added`, `met`). A topic with no unused claim
+stays short - never padded. (2) the coverage report reads the script's own minimum (`topic_selection.min_topic_ms`)
+and a lesson topic narrated for less is never `full`, carries `below_minimum: true` and a reason ("all of its
+verified statements are narrated and the source says no more" or "its other statements could not be said in
+supported words"); `below_minimum_count` is on the report and the Script Studio card names it.
+
+**A topic's own claims placed elsewhere (2026-10-30, "law buddy" v4).** `domain.claim_dedupe` places each fact
+under the topic it fits best, so a topic can be written with only part of the claims extracted and verified for
+it. v4: "Development Environment Setup" was given 3 of its 8, narrated them in 17.1 s, and its Postman, Docker
+and Vercel claims were narrated nowhere - the top-up saw only the 3, found nothing and reported the topic short.
+The top-up (`_topped_up_to_floor`) now also offers a topic its own extracted claims that are narrated nowhere,
+after the claims it was given, unless one repeats a fact the script already says (`claim_dedupe.same_fact`).
+Each claim is offered to one topic only: the topic it was given keeps it while that topic is itself short.
+Nothing from another topic's own evidence is used; every added passage is the claim word for word.
+
+**How long narration takes, calibrated (2026-10-30; `domain.script_ceiling`).** The ceiling check used a flat 12
+characters a second, which came out 1.15-1.32 times the real narration of every script - a 600 s target held about
+100 s of its 10 minutes back ("law buddy" v3: 567 s estimated, 492 s narrated) - while a topic counted at it as
+reaching 23 s narrated in 19.9-22.2 s. Text is now counted in *speech units* (a quarter-letter each: a letter 4, a
+letter of an all-capital abbreviation 13 - "NLP" is spelled out - a digit 19, a space or punctuation mark 1),
+fitted to 479 passages of 14 scripts the production voice really narrated
+(`tests/data/measured_narration_2026-10-30.json`), plus the real pauses. Two rates: the **cautious** one (20.5 ms
+a unit) for the ceiling and for selection's pace - 1.04-1.14 times every measured script, never under it; the
+**quick** one (16.8 ms a unit) for a topic's minimum (the top-up, and the floor kept while trimming) - never
+over any measured topic of 15 s or more. Both hold only for the narration settings they were measured with (a
+test pins them); re-measure when the voice, its length scale or its pauses change. The 5 % ceiling headroom and
+the check of the probed MP4 against 600 s are unchanged.
+
+**Topics whose evidence is shorter than the minimum (2026-10-30).** Selection reserved 23 s for every topic even
+when its verified claims take 10 s to say, so a 423-word mutual-funds source at 180 s omitted 3 of 10 topics
+"to fit the length" and came out at 103.6 s. Each candidate now carries `evidence_ms` (its claims' words at
+`SCRIPT_WORDS_PER_MINUTE`) and costs `min(MIN_TOPIC_EXPLANATION_MS, evidence_ms)` against the target and, at the
+cautious pace, the ceiling; topics are taken in the same order of preference while they fit, and one that does
+not fit does not stop a later, cheaper one (`domain.topic_selection`). A thinly evidenced topic is then taught
+with all it has and reported below the minimum, rather than omitted while time is unused.
+
+**Topic selection (owner's rule, 2026-10-29; `TOPIC_SELECTION_ENABLED`, on by default).** Every topic in a lesson
+gets a real explanation - at least `MIN_TOPIC_EXPLANATION_MS` (23 s: the coverage report's 20 s "full" threshold
+plus 15 %) - within the chosen target, which is kept. When the accepted topics cannot all have it
+(`domain.topic_selection`), the lesson explains as many as fit: the user's own keyword topics first, then the
+topics with the most verified evidence, in reading order. The others are **omitted and reported**: the job's
+`topic_selection` (`selected`, `omitted`, `needed_for_all_ms`), coverage class `omitted`, and the script page
+("This lesson explains 4 of your 15 accepted topics ... to explain all of them, choose at least 6:05"). The fit
+then keeps every kept topic at that floor. `TOPIC_SELECTION_ENABLED=false` restores the earlier rule (every
+accepted topic, concisely or in shared sections).
 
 ## PowerPoint decks
 
@@ -820,6 +1094,49 @@ API and worker with every provider call made to fail. **Not verified:** how the 
 (no one has listened to it), a real customer deck, Indian-English pronunciation.
 
 ## Text-to-speech
+
+**Pace and pauses (2026-10-28).** The narration was reported as too fast to follow. Measured with
+`scripts/measure_narration_pace.py` on a fixed 67-word passage: the trained voice spoke 160 words a minute
+with 240-460 ms between sentences, because Piper writes each sentence's audio straight after the last. The
+defaults are now `PIPER_LENGTH_SCALE=1.15` (Piper's own duration model - not a stretch of the audio),
+`PIPER_SENTENCE_PAUSE_MS=400` and `PIPER_SEGMENT_END_PAUSE_MS=600` (silence written into the WAV between
+sentences and after each passage): 138 words a minute, 570-680 ms between sentences. All three are part of
+the narration's fingerprint (`providers.tts.engine_version`), so existing audio is re-made, never mixed.
+`SCRIPT_WORDS_PER_MINUTE` is 135 to match, so a script sized for a target fills about that target once
+spoken. The WAVs measured are in `var/samples/` for a person to listen to - nobody has yet.
+
+**Indian English (default since 2026-10-31).** `en-IN` narrates with `en_IN-navgurukul_spicor-medium`, a
+genuine Indian-English voice the owner listened to against the British one and accepted (AGPL-3.0 as the model file's licence; the rights in the speech data it was trained on are **not established** - `docs/licensing-review-2026-10-31.md`). An `en-IN`
+project is **never** narrated by a British voice: with a stand-in configured, enqueueing narration is refused
+with a clear message, and the worker re-checks before synthesis (`domain.tts_voice.narration_voice_problem`,
+`services.script_audio.require_narration_voice`). The voice is a Piper voice, so Piper's own catalogue
+(`en_IN` has none) is not where it comes from - see below.
+
+**The voice and its pin (2026-10-30; the default since 2026-10-31).** `en_IN-navgurukul_spicor-medium` is
+`navgurukul-ai-labs/text-to-speech-en-IN-piper` on Hugging Face: public, ungated, a Piper 1.3.0 voice
+fine-tuned from LJSpeech on an Indian-English corpus, one speaker, 22,050 Hz, espeak `en-us` phonemes,
+63,516,050 bytes. It is pinned in `domain.tts_voice.KNOWN_VOICES` (accent, licence, source, SHA-256), and
+`scripts/download_piper_voices.py --voice en_IN-navgurukul_spicor-medium` refuses any other file. To use it,
+these are now the defaults (`PIPER_VOICE_EN_IN=en_IN-navgurukul_spicor-medium`, `PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE=false`).
+Start-up refuses a label that disagrees with the voice, whether British labelled genuine or the Indian voice
+labelled a stand-in (`en_in_label_problem`). A missing voice file fails the narration with a clear error;
+nothing falls back to another voice. **Licence: AGPL-3.0**, not accepted by anyone yet (see
+`docs/master-checklist.md`), so it is not the default.
+
+Measured with the production length scale and pauses (`scripts/compare_voices.py`,
+`scripts/narrate_script_with_voice.py`):
+- It narrates whole scripts with no failed or empty passages, for example the 66-passage "law buddy"
+  script in 515.7 s, synthesised in 69 s.
+- Against `en_GB-cori-medium` it takes 1.032-1.106 times as long on five real scripts (plain wording is
+  slowed more). The 600 s estimate therefore scales by the narrating voice's
+  `KnownVoice.pace_percent` (111), via `services.scripts._narrating_voice_pace`; the bound then covers its
+  real narration by 1.08-1.12.
+- Whisper `base.en` transcribed a plain heart passage with 1.2 % word errors (British voice 0 %) and a
+  technical one with 15.9 % (British voice 9.8 %). Misheard: "AI", "NLP", "Tesseract.js" and "rupees".
+  Both voices say "50/30/20" as "fifty slash thirty slash twenty".
+- Whisper is trained mostly on US and UK speech, so this measures intelligibility, not accent. Only a
+  listener can confirm the accent; the A/B samples are in `var/samples/voice-ab-2026-10-30/`.
+
 
 Phase 8 turns an approved script into narrated audio with
 [Piper](https://github.com/OHF-voice/piper1-gpl) (`piper-tts`, currently
@@ -1008,14 +1325,47 @@ configuration.
 ## Video rendering
 
 Phase 10 turns an approved script - with fully measured narration and a complete
-storyboard - into a real, seekable MP4: **H.264 High + AAC-LC, 30 fps**, at most 720p: 1280×720
-(horizontal) or 720×1280 (vertical) at `high` quality, and half that size at `low`
-(a review render). Rendering makes no provider call and needs no key: it reads what
+storyboard - into a real, seekable MP4: **H.264 High + AAC-LC, 30 fps**, at most 720p (the owner's decision of
+2026-11-14: 1080p is not a requirement; it was 1080p from 2026-11-12 to 2026-11-14 and 720p before that):
+1280×720 (horizontal) or 720×1280 (vertical) at `high` (the Final video), and half that
+size - 640×360 / 360×640 - at `low` (the Preview, a review render). Rendering makes no provider call and needs no key: it reads what
 Phases 8 and 9 stored and produces pictures and bytes. No image is generated. Since
 Phase 11 a scene's diagram is drawn procedurally from its structured `visual` (see
 "Educational visuals"); a scene without a valid one is drawn as deliberate text - numbered
 parts, a statement card, or the text alone - so `labelled_diagram`, `split_text_illustration`
 and `full_bleed_illustration` are as watchable as the three text-only templates.
+
+### Branding: the ZUARI FINSERV logo, the footer and the topic badge (2026-10-27)
+
+Baked into every frame of the exported MP4 by the compositor (`providers/renderer/branding.py`), not shown by
+the web player - so every mode and every video carries it:
+
+- **Logo.** The owner's supplied file, stored byte for byte (`assets/brand/zuari-finserv-logo.jpg`, SHA-256
+  `ed47c275...148f`). Only its uniform white surround is trimmed (every pixel outside the trimmed box is the
+  JPEG's white - lowest channel 236, checked by a test); it is scaled with its aspect ratio kept, set on a white
+  plate with a soft shadow, at a fixed safe margin top right, and drawn last on every frame at full opacity, so
+  it never fades or moves with a scene.
+- **Footer.** Three ribbons in the brand's blue, red and lime (sampled from the owner's wave reference) drawn
+  procedurally at 4x and reduced, after the reference's profile at about half its height. It is part of the
+  shared background, so it stays through every fade and cut.
+- **Content box.** Each scene is laid out natively in a box that keeps its own top and bottom margins clear of
+  the logo and the footer (`branding.content_box`: about 87% of a horizontal frame at any size, 100% of a vertical one), so
+  text stays crisp and nothing is covered. A test renders every template in both orientations and both
+  qualities and checks no scene pixel reaches either.
+- **Topic badge.** A navy pill top left, level with the logo: the topic's number in the lesson and its title
+  ("2. Taxation in PMS", `domain.render.topic_badges`). Part of each chunk's fingerprint.
+
+`RENDERER_VERSION` is `pillow-ffmpeg/7+zuari-ed47c275` (`/6` until 2026-11-12, when the output size and the narration
+limiter changed): every chunk rendered before is re-rendered once, and
+replacing the logo file changes the suffix (a test holds the two together). The web player's own background is
+the compositor's cream (`cf6c6b2`), so a letterboxed video shows no dark band either.
+
+**Presenter (opt-in pilot, 2026-10-28).** `RENDER_PRESENTER_ENABLED` (off by default) draws a small teacher
+figure (`providers/renderer/presenter.py`, drawn by code - no third-party asset) in a gutter of its own at the
+right of landscape scenes; the content is laid out narrower beside it, never under it. It points at the content
+while each scene's content comes in, then rests, and blinks; it is not lip-synced. It enters a chunk's
+fingerprint (`domain.render.PRESENTER_DRAWING`) only when on, so turning it on re-renders every scene once and
+leaving it off changes nothing. Sample: `scripts/preview_presenter.py`.
 
 ### Which renderer, and why
 
@@ -1196,6 +1546,24 @@ quality, duration, content and renderer version are in the fingerprint as before
 versions are deliberately not in it** (a documented gap, unchanged from Phase 10): a library upgrade that changes
 glyph rasterisation would not, by itself, invalidate cached chunks; bump `RENDERER_VERSION` when upgrading them.
 
+### Diagrams derived from the narration (2026-10-31)
+
+The model rarely proposed a diagram (6 of 793 scenes of a real 48-page lesson carried one), so most
+scenes were plain bullets. `domain/visual_derivation.py` now finds the structure the segment's own
+narration spells out and states it as a visual: sentences that open with "first / then / next /
+finally / step n" become a `process_flow` (a `cycle` when the narration speaks of a cycle or loop);
+"X includes A, B and C", "X consists of ...", "there are N types of X: ..." become
+`labelled_components` (a stack for "layers" and "tiers") or, for "types", a `hierarchy`. Every word is
+cut from the narration, so the scene passes the usual provenance check, no number is created, and a
+narration with no such structure is left alone (the scene stays as the model wrote it).
+`services.storyboard` replaces the **first** plain bullet scene of a segment with the derived
+`labelled_diagram` - only when no scene of that segment already carries a visual - and records
+`derived_visuals` (count by kind) on the job result. Horizontal flows now wrap into fewer columns
+when four do not fit (previously such a scene silently fell back to a text card).
+Not built: charts and graphs (a bar needs a number, and the rule that numbers come from the narration
+needs its own visual kind), icons, and a comparison derived from prose. Not verified with a real
+model: how often the model's own diagrams appear.
+
 ### Transitions and pacing (Phase 11)
 
 Phase 10 faded every scene in over 450 ms and out over 300 ms, so a long video spent a noticeable share of its frames
@@ -1225,6 +1593,7 @@ one banner "Timings update when narration finishes." and keeps its per-scene sta
 | GOP / B-frames | 2 seconds = 60 frames, none (a chunk's last frame must be removable without re-encoding) | same |
 | x264 tuning | `scenecut=0:threads=4:rc-lookahead=10` | same |
 | Audio | AAC-LC, mono, 22 050 Hz (the narration's own format - never widened to stereo / 48 kHz), 96 kb/s target (≈ 109 kb/s achieved) | 64 kb/s target |
+| Audio peak | the narration is limited to **-1.5 dBFS** (`alimiter`, `domain.render.AUDIO_PEAK_CEILING_DBFS`) in the final mux, *before* the AAC encode: the voice writes 0 dBFS and AAC overshoots it | same |
 | Container | MP4, `+faststart` (index first: plays and seeks before it has downloaded) | same |
 
 The encoder is a setting (`RENDER_VIDEO_ENCODER`: `libx264` default, `h264_nvenc`); it is part of
@@ -1233,9 +1602,11 @@ works on this machine's RTX 3050 Ti but is not faster (the compositor, not the e
 bottleneck - 190 fps vs 220 fps for libx264 on a 1080p chunk) and produced 66% larger files
 (138 KB vs 83 KB for the same chunk), so `libx264` stays the default.
 
-**720p at 30 fps** (the output specification: at most 720p; it was 1080p at 60 fps from the pre-API pass
-to 2026-10-07, and 1080p at 30 before that - `RENDERER_VERSION` is `pillow-ffmpeg/5`). Level 3.1 / 3.0 are
-the lowest valid levels for 720p and 360p at 30 fps, derived from the frame size rather than trusted
+**720p at 30 fps** (the output specification since 2026-11-14: at most 720p; it was 1080p at 30 from 2026-11-12 to
+2026-11-14, 720p at 30 from 2026-10-07 to 2026-11-12, 1080p at 60 from the pre-API pass to 2026-10-07 - `RENDERER_VERSION` is
+`pillow-ffmpeg/8+zuari-ed47c275`; the measured 720p / 1080p comparison is in `docs/master-checklist.md`, "Final profile
+evaluation"). Level 3.1 / 3.0 are the lowest valid levels for 720p and 360p at 30 fps, derived
+from the frame size rather than trusted
 (`domain.render.minimum_level_idc`); the 1080p/60 figures in the tables below are history. Slides, fades and slide-ins are smoother, and web/phone playback
 is frame-rate agnostic. Phase 9 stores no frame rate; only the render configuration does.
 
@@ -1267,7 +1638,7 @@ fields are a 422) answers `202` with a `render_video` job and an **estimate** (s
 video length, expected size). It refuses, before any work and with a message that says what to do:
 a script that is not approved (409); narration missing, stale or in another format; a storyboard
 that is incomplete or stale; scenes whose timings do not tile their segment; a video longer than
-`MAX_RENDER_DURATION_MS` (30 minutes today - the design does not depend on the number); another render
+`MAX_RENDER_DURATION_MS` (10 minutes today - the design does not depend on the number); another render
 already queued or running for the project (409); or too little free disk space in `RENDER_WORK_DIR`
 (507; checked again by the worker). It needs an `Idempotency-Key` (1–255 characters).
 
@@ -1476,8 +1847,9 @@ stop a runaway, not a budget.
 
 ### 60 fps, and an H.264 level that is valid for it
 
-> **Superseded 2026-10-07.** The output specification is now at most 720p at 30 fps (`pillow-ffmpeg/5`; see "Encoding"). The
-> reasoning about levels below is unchanged and is what the 720p/30 levels were derived with; the 60 fps figures are history.
+> **Superseded 2026-10-07, 2026-11-12 and again 2026-11-14.** The output specification is now at most 720p at 30 fps (`pillow-ffmpeg/8+zuari-ed47c275`; it was
+> 1080p at 30 from 2026-11-12 to 2026-11-14; see "Encoding"). The reasoning about levels below is unchanged and is what the 30 fps levels are derived with;
+> the 60 fps figures are history.
 
 The production frame rate is a constant **60 fps** (`domain.render.FPS`; it was 30). The change is not
 the constant: an H.264 stream signals a *level* that bounds its macroblock rate, and a decoder may
@@ -1600,25 +1972,65 @@ is extracted. Whatever the PDF parser raises on hostile input is an unreadable f
 extractable text (a scan, or nothing but page numbers) is recorded as `failed`, never "parsed" with zero
 chunks, and is not queued for indexing; a source's `failure_reason` (derived, not stored) says whether it
 could not be read, was too long, or had no text. The whole file is still held in memory while it is
-stored and parsed (up to 100 MB): streaming it is future work.
+stored and parsed (up to 50 MB): streaming it is future work.
 
-### Keyword-only (topic-only) projects - removed
+**50 pages, strictly (owner's decision, 2026-10-30).** `MAX_PDF_PAGES` is 50 and cannot be configured
+higher (a larger value is refused at start-up). The page count is read from the PDF's own page tree
+(`providers.pdf.count_pages`, no text extracted) *before the file is stored*; a PDF over the limit is a
+**422** with `details = {"reason": "too_many_pages", "page_count": N, "max_pages": 50}` and nothing is
+written - it is never truncated to its first 50 pages. The two limits are independent: a 51-page PDF of
+22 KB is refused for its pages, a 2-page PDF of 50 MB + 1 byte for its size (413). A file whose page tree
+cannot be read (corrupted, truncated, encrypted) is still stored and recorded as `failed` with "could
+not be read ... damaged or password-protected". The web app reads the page count from the chosen file's
+page tree as an early warning (`components/wizard/wizard-model.ts`, `pdfPageCount`) and says "up to 50
+pages and 50 MB"; the API decides. `scripts/check_page_limit.py` checks every case against a running QA
+API (verified 2026-10-30: 1, 10, 20, 49, 50 pages accepted; 51 refused and not stored; 50 MB + 1 byte
+refused; corrupted and encrypted recorded as failed; the 46-page "law buddy" report accepted).
 
-Removed 2026-10-18 (owner's scope decision: exactly five modes, all grounded in a document or pasted text).
-There is no setting: creating a `topic` project is a 400, and a topic extraction with keywords and no parsed
-material is refused at enqueue and again when the job runs (`domain.topic.KEYWORD_ONLY_UNSUPPORTED`). The
-general-knowledge claim path (`services/general_knowledge`, the spoken notice, `include_general_knowledge`)
-was deleted. Projects of that kind that already exist stay listed and their old `general_knowledge` claims
-stay readable (migration 0022's status remains allowed), but they cannot progress. PDF and pasted-text
-projects, with or without keywords, are unaffected.
+### Keywords -> video (general knowledge) - reinstated 2026-10-27
+
+One of the three offered modes again (`KEYWORD_ONLY_PROJECTS_ENABLED`, on by default; it had been removed on
+2026-10-18). With no document, the lesson rests on the model's general knowledge and says so: claims are
+recorded `general_knowledge` (never `supported`, never cited), `services/general_knowledge` decides when that
+applies (a `topic` project with no indexed material), the script opens with the fixed spoken notice
+`domain.general_knowledge.LESSON_NOTICE`, the brief tells the writer to keep to plain, widely accepted
+statements and add no figures, names or examples the claims do not hold, and the web labels it everywhere
+(wizard, review step, script page). Every other rule still applies: the numbers-and-names rule, the
+sentence-level support check (against those claims), the storyboard provenance rule. A keyword project that
+later gains a PDF verifies against it like any other. Keywords are read `TOPIC_SEEDS_PER_WINDOW` (25) per call.
+
+### Keywords-only topic review is mandatory (2026-11-04)
+
+In a keywords-only project (`source_type: topic`) every keyword is stored `proposed` ("Needs review"), not
+`accepted` - the keywords *are* the lesson, so each is the owner's explicit decision (the 2026-11-03 "Data
+Science" project had 200 keywords stored `accepted` at once and claims were started 20 seconds later with no
+review). Keywords added to a PDF project still start `accepted`: there they only steer the document. No
+migration - `proposed` already is the stored form of "Needs review" (`ck_project_topics_status`).
+
+- **Decisions** - `PATCH .../topics/{id}` (one) and the new `POST .../topics/decisions` (`{status, topic_ids}`,
+  many at once; every id must belong to the project or the whole request is a 404 and nothing changes). Both
+  need an `Idempotency-Key`, are audited (`topics.updated`, `topics.decided`) and can be changed at any time.
+- **The gate** - `enqueue_claim_extraction` and `enqueue_script_generation` refuse (400) while any topic of a
+  keywords-only project is still `proposed`, with "N topics still need your review ...". Document projects keep
+  the older rule (at least one accepted topic). The gate sits where paid work starts, so the page, a script or
+  `curl` cannot skip the review.
+- **Accepted only** - `domain.topic_tree.accepted_topics` (a topic and every ancestor accepted) decides what claims
+  and the script use, re-read when the job *runs*, so a topic rejected after queueing is left out. A topic that
+  already has claims is skipped, so a re-run never writes them twice.
+- **Stages** - the web Topics stage is `completed` only when no keyword needs review and one is accepted
+  (`lib/pipeline.ts`, `lib/workflow.ts`); the Claims stage is `blocked` until then, so finished claims can no longer
+  show "Completed" beside an unreviewed Topics stage. Existing projects keep their stored decisions (nothing was
+  rewritten); use "Send all decided topics back to review" on the Topics page to review them again.
+- Tests: `apps/api/tests/test_keywords_only_topic_review.py`, `apps/web/components/topics/keywords-review.test.tsx`,
+  and the keywords cases in `apps/web/lib/pipeline.test.ts` / `workflow.test.ts`.
 
 ### Duration: any length, up to what can actually be made
 
 The model, the database and the API schema hold milliseconds and accept 1 to 60 minutes. What is
-*supported end to end* is `MAX_RENDER_DURATION_MS`, **30 minutes** (the product's maximum; it was 10 until
-2026-10-07, and the scene ceiling `MAX_SCENES_PER_SCRIPT` was raised from 300 to 1200 - exactly 200 segments
+*supported end to end* is `MAX_RENDER_DURATION_MS`, **10 minutes** (the product's maximum; was 10 until
+2026-10-07, 30 until 2026-10-27, and now 10 again at the owner's instruction - the scene ceiling `MAX_SCENES_PER_SCRIPT` was raised from 300 to 1200 - exactly 200 segments
 of 6 scenes - when a 25-minute, 72-section deck counted 432 and was refused). The longest video actually rendered
-and checked is 28.8 minutes (below). The web app offers any whole number of seconds from 1:00 to 30:00 (never presets) and says longer videos
+and checked is 28.8 minutes (below). The web app offers any whole number of seconds from 1:00 to 10:00 (never presets) and says longer videos
 are not supported yet; script generation, the first paid step, refuses a longer target. Raising that
 setting lifts the limit in the API; the web app mirrors it in `lib/generation-settings.ts`.
 
@@ -1684,6 +2096,11 @@ prompt, response check, id filter and domain rule runs unchanged:
   shows it). A wider one is an error. No migration.
 - Failures are `LocalModelError` (a kind and a status, never the server's text) with fixed messages;
   unreachable, timed-out and 5xx are retried by the one existing policy, a missing model is not.
+- **The embedding model runs on the CPU** (`OLLAMA_EMBED_ON_CPU`, default true: `num_gpu: 0`).
+  Measured 2026-10-29 on a 4 GB GPU: claim verification alternates one embedding and one judge call per
+  claim, and with both models on the GPU each evicted the other - 39 reloads of the 7B in a 39-judge-call
+  job, about 13 s of every 34 s claim (the log's `evicting` lines). Script and storyboard jobs make no
+  embedding calls and were unaffected. Only where the model runs changes, not its vectors.
 
 **Set up** (nothing here is automatic - install Ollama yourself):
 
@@ -1832,6 +2249,43 @@ tension"; the source says strong in both, and it did not reach the script); a cl
 claim or passage says it; and invented everyday examples ("cows eat grass", "things that move, like cars")
 survive. A lexical backstop on each sentence was measured and rejected: the scores of leaks (0.11 to 0.29 of a
 sentence's words in the section's claims) interleave with those of fair sentences (0.14 to 0.33).
+
+### Opening, repeated explanations and empty diagrams (2026-12-05)
+
+Found by reading a real lesson made from pasted notes on renewable energy.
+
+- **A lesson says what it is about.** The writer's own introduction was rejected by the sentence check, and the
+  lesson began on a negated claim read out in its place ("Solar power does not generate electricity at night.").
+  A script that does not begin by naming its subject now gets a fixed opening made only of the accepted main
+  topic titles (`domain.script_opening`, `SCRIPT_FIXED_OPENING`, on by default; job result `opening_added`). It
+  states nothing about the subject, cites nothing and belongs to no topic. A claim that denies what a rejected
+  sentence says is never read out in its place (`domain.narration_support.restating_claim_index`).
+- **Nothing is told twice that adds nothing.** Two overlapping topics told one explanation twice.
+  `domain.repetition.tells` drops a claim or sentence only when another **tells everything it does**: all its
+  content words and figures are in the other, neither negates what the other states, at least four words are
+  shared, and the wording is nearly identical or the embeddings are close. It is applied to claims before
+  writing, to the written passages (a sentence that says it is looking back stays, and a topic's last passage
+  is never emptied) and to the top-up. Job result `repeated_explanations`; if embeddings fail, the script is
+  still written and `available` is false. **A paraphrase in other words is not caught and may be narrated
+  twice**: that is the chosen trade-off. A first version that merged such paraphrases was read against 1,999
+  stored claims of 39 real lessons and joined distinct facts (convergent and transform boundaries, living and
+  non-living factors).
+- **The word-overlap rule no longer merges contradictions.** `domain.claim_dedupe` made one fact of claims that
+  differ in negation or in a figure ("prior approval is mandatory" and "sales employees do not need prior
+  approval"), or that use opposite words ("raises" and "lowers the pressure", "supervised" and
+  "unsupervised"); `contradictory` now keeps both. The list of opposite words is short and cannot be complete.
+- **Two topics are not topped up with one fact** (2026-12-06): a claim owed to one topic that repeats a claim
+  already being read out for another is withdrawn from the top-up.
+- **What de-duplication still loses.** The older word-overlap rule merges claims at half their words: "left"
+  and "right ventricle", or "security" and "system testing", become one (two strict `xfail` tests). On the
+  1,999 stored claims it leaves out 454, of which 251 hold words no kept claim has (460 and 264 before these
+  guards). Not every such word is a lost fact, but **not all claims are preserved**. The rules above add no
+  loss of their own on that corpus.
+- **No picture without a relationship.** A diagram whose `visual` had been dropped was still drawn as its loose
+  words in numbered boxes. Such a scene is left out when the segment has another, otherwise replaced by the
+  narration as text, and label pills under a scene with no picture are removed
+  (`domain.storyboard_provenance.without_empty_diagrams`; job result `empty_diagram_count`;
+  `STORYBOARD_RULES_VERSION` 4, so older scene sets are rebuilt on the next storyboard run).
 
 ## Testing, and what is not yet verified against a real provider
 

@@ -41,15 +41,65 @@ describe('deriveStage', () => {
       'needs_source',
     ],
     [
-      'a topic-only project with a topic is ready for topics, like any other',
+      'a topic-only project whose keywords all still need review',
       {
         project: keywords,
         sources: [],
-        topics: [topic({ origin: 'user' })],
+        topics: [topic({ origin: 'user', status: 'proposed' })],
         jobs: [],
         scripts: [],
       },
-      'ready_for_topics',
+      'topics_review',
+    ],
+    [
+      'a topic-only project with one keyword still undecided, however many are accepted',
+      {
+        project: keywords,
+        sources: [],
+        topics: [
+          topic({ id: 'a', origin: 'user', status: 'accepted' }),
+          topic({ id: 'b', origin: 'user', status: 'proposed' }),
+        ],
+        jobs: [],
+        scripts: [],
+      },
+      'topics_review',
+    ],
+    [
+      'a topic-only project with every keyword rejected has nothing to go on with',
+      {
+        project: keywords,
+        sources: [],
+        topics: [topic({ origin: 'user', status: 'rejected' })],
+        jobs: [],
+        scripts: [],
+      },
+      'topics_review',
+    ],
+    [
+      'a topic-only project with every keyword decided and one accepted can open the script',
+      {
+        project: keywords,
+        sources: [],
+        topics: [
+          topic({ id: 'a', origin: 'user', status: 'accepted' }),
+          topic({ id: 'b', origin: 'user', status: 'rejected' }),
+        ],
+        jobs: [],
+        scripts: [],
+      },
+      'topics_ready',
+    ],
+    [
+      'finished claims never settle a topic-only project whose keywords still need review',
+      {
+        project: keywords,
+        sources: [],
+        topics: [topic({ origin: 'user', status: 'proposed' })],
+        jobs: [job({ kind: 'extract_claims', status: 'succeeded' })],
+        scripts: [],
+      },
+      'topics_review',
     ],
     ['a topic-only project whose data has not loaded yet', { project: keywords }, 'unknown'],
     [
@@ -120,6 +170,91 @@ describe('deriveStage', () => {
         topics: [topic()],
         jobs: [job()],
         scripts: [script({ status: 'draft' })],
+      },
+      'script_ready',
+    ],
+    [
+      'a legacy 937-word keywords-only draft is not "ready for review"',
+      {
+        project: keywords,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [
+          script({ status: 'draft', word_count: 937, word_limit: 500, over_word_limit: true }),
+        ],
+      },
+      'script_over_limit',
+    ],
+    [
+      'an approved keywords-only script that is over the limit is not "approved"',
+      {
+        project: keywords,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [script({ status: 'approved', word_count: 937, word_limit: 500 })],
+      },
+      'script_over_limit',
+    ],
+    [
+      'a PDF draft of 522 words is ready for review: a PDF project has no word limit',
+      {
+        project: pdf,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [script({ status: 'draft', word_count: 522, word_limit: null })],
+      },
+      'script_ready',
+    ],
+    [
+      'a PDF draft is ready even when an older response still says 522 of 500 and over',
+      {
+        project: pdf,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [
+          script({ status: 'draft', word_count: 522, word_limit: 500, over_word_limit: true }),
+        ],
+      },
+      'script_ready',
+    ],
+    [
+      'an approved PDF script of 1,200 words is approved, not over a limit',
+      {
+        project: pdf,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [script({ status: 'approved', word_count: 1200, word_limit: 500 })],
+      },
+      'approved',
+    ],
+    [
+      'a keywords-only draft of 501 words is over the limit',
+      {
+        project: keywords,
+        sources: [],
+        topics: [topic({ status: 'accepted' })],
+        jobs: [job()],
+        scripts: [
+          script({ status: 'draft', word_count: 501, word_limit: 500, over_word_limit: true }),
+        ],
+      },
+      'script_over_limit',
+    ],
+    [
+      'a draft exactly at the limit is ready',
+      {
+        project: pdf,
+        sources: [source()],
+        topics: [topic()],
+        jobs: [job()],
+        scripts: [
+          script({ status: 'draft', word_count: 500, word_limit: 500, over_word_limit: false }),
+        ],
       },
       'script_ready',
     ],

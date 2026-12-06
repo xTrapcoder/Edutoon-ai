@@ -1,0 +1,2474 @@
+{
+"_note": "Real narration measured on 2026-10-28/30 with the production voice (Piper en_GB-cori-medium, length 1.15, 400 ms between sentences, 600 ms after each passage): each passage is [topic index within its script or null, measured ms, narration text]. Exported from the QA database's script_segment_audio; see domain/script_ceiling.py.",
+"voice": "en_GB-cori-medium",
+"length_scale": 1.15,
+"sentence_pause_ms": 400,
+"end_pause_ms": 600,
+"scripts": [
+{
+"script": "01a18228-4fef-7604-8377-8f4e69b051b3",
+"passages": [
+[
+0,
+3340,
+"The human heart is about the size of a fist."
+],
+[
+0,
+4385,
+"It has four chambers: two atria and two ventricles."
+],
+[
+1,
+10787,
+"The heart has two main sides: the right and the left. The right side receives deoxygenated blood, while the left side receives oxygenated blood."
+],
+[
+1,
+9452,
+"The left ventricle has a thicker wall than the right ventricle. The thicker wall of the left ventricle allows it to generate more force to pump blood throughout the body."
+],
+[
+2,
+5232,
+"Today, we will learn about the valves and heartbeat in the human heart."
+],
+[
+2,
+5174,
+"There are four valves in the heart that control the direction of blood flow."
+],
+[
+2,
+6788,
+"The tricuspid valve and the mitral valve are located between the atria and the ventricles."
+],
+[
+2,
+6382,
+"The sinoatrial node, found in the right atrium, initiates each heartbeat."
+],
+[
+2,
+5917,
+"The pulmonary valve and the aortic valve are positioned at the exit of the ventricles."
+],
+[
+2,
+5801,
+"These valves ensure that blood flows in one direction during the heartbeat cycle."
+],
+[
+3,
+3688,
+"The heartbeat sound is made by the valves closing."
+],
+[
+3,
+4722,
+"Specifically, the 'lub-dub' sound occurs when the valves shut."
+],
+[
+4,
+3944,
+"The sinoatrial node is the heart's natural pacemaker."
+],
+[
+4,
+3944,
+"It sends out an electrical signal to start each heartbeat."
+],
+[
+4,
+4756,
+"This signal travels to the ventricles via the atrioventricular node."
+],
+[
+5,
+4547,
+"The heartbeat sequence starts with the atria contracting."
+],
+[
+5,
+4582,
+"After this, the ventricles contract, with a slight delay."
+],
+[
+6,
+5748,
+"Arteries carry blood away from the heart. This is the main function of arteries."
+],
+[
+6,
+2887,
+"Veins carry blood back to the heart."
+],
+[
+6,
+5999,
+"Capillaries are tiny vessels where oxygen and nutrients pass into tissues."
+],
+[
+7,
+3177,
+"The aorta is the largest artery in the body."
+],
+[
+7,
+4954,
+"Arteries carry blood away from the heart, while veins carry it back."
+],
+[
+8,
+7931,
+"First, let's look at the pulmonary circuit. This path takes blood from the heart to the lungs and back."
+],
+[
+8,
+7171,
+"Then, there's the systemic circuit, which carries blood from the heart to the rest of the body and back again."
+],
+[
+9,
+3735,
+"Blood pressure is measured using two numbers."
+],
+[
+9,
+5360,
+"The first number represents systolic pressure, which occurs when the heart beats."
+],
+[
+10,
+3607,
+"The coronary arteries supply the heart muscle."
+],
+[
+10,
+4222,
+"If these arteries become blocked, a heart attack can occur."
+],
+[
+11,
+5941,
+"Regular exercise strengthens the heart, improving its pumping efficiency."
+],
+[
+11,
+5883,
+"This means the heart can pump more blood with each beat, making it more efficient."
+],
+[
+11,
+7014,
+"That brings us to the end of this lesson. We covered everything from The Human Heart to Regular Exercise."
+]
+]
+},
+{
+"script": "01a18263-55c5-79a5-99d8-19ea0f595c1b",
+"passages": [
+[
+0,
+9162,
+"This lesson is based on general knowledge, not on a particular document. The explanations in it have not been checked against a source."
+],
+[
+0,
+2643,
+"The heart is a muscular organ."
+],
+[
+0,
+2086,
+"It has four chambers."
+],
+[
+0,
+3212,
+"The heart pumps blood to all parts of the body."
+],
+[
+1,
+3804,
+"The heart contains valves to control blood flow."
+],
+[
+1,
+6904,
+"These valves ensure blood flows in one direction, preventing it from going backwards."
+],
+[
+1,
+7194,
+"There are four main heart valves: the tricuspid, pulmonary, mitral and aortic valves."
+],
+[
+1,
+5383,
+"Valves open to allow blood through and close to prevent backflow."
+],
+[
+1,
+3955,
+"The aortic valve is between the left ventricle and aorta."
+],
+[
+2,
+5813,
+"Today, we will learn about blood circulation and its key components."
+],
+[
+2,
+6927,
+"The heart and blood vessels form the circulatory system, which includes the heart and blood vessels."
+],
+[
+2,
+5592,
+"Arteries carry blood away from the heart, while veins return blood to the heart."
+],
+[
+2,
+7583,
+"That brings us to the end of this lesson. We covered Human heart, Heart valves and Blood circulation."
+]
+]
+},
+{
+"script": "01a18286-1f0c-7b1e-87cb-0b1d598073e7",
+"passages": [
+[
+0,
+4431,
+"Coffee roasting transforms green beans into brown ones."
+],
+[
+1,
+3700,
+"Coarse grinding extracts coffee flavour slowly."
+],
+[
+1,
+4489,
+"Most brewing methods use water just below boiling point."
+],
+[
+2,
+4025,
+"Today, we will learn about the pour-over method."
+],
+[
+2,
+4756,
+"In the pour-over method, hot water is poured over coffee in a paper filter."
+],
+[
+2,
+3572,
+"Coarse grinding extracts coffee flavour slowly."
+],
+[
+2,
+5023,
+"This method uses a paper filter to separate coffee grounds from the brewed liquid."
+],
+[
+3,
+4025,
+"In the French press method, coarse coffee is used."
+],
+[
+3,
+4164,
+"The coffee is then steeped in hot water for about four minutes."
+],
+[
+4,
+5383,
+"Espresso uses high pressure to force hot water through finely ground coffee."
+],
+[
+4,
+5697,
+"Water temperature affects the taste of coffee, with too hot water making it bitter."
+],
+[
+5,
+3386,
+"Coffee beans come from the seeds of a small tree."
+],
+[
+5,
+5163,
+"Each coffee cherry usually holds two seeds, which are the coffee beans."
+],
+[
+5,
+6219,
+"There are two main species, Arabica and Robusta, which make almost all of the world's coffee."
+],
+[
+6,
+5000,
+"Coffee trees thrive in warm, rainy climates near the equator."
+],
+[
+6,
+7566,
+"Arabica, the more delicate of the two main species, prefers cooler, higher altitudes."
+],
+[
+6,
+5523,
+"It takes about three to four years for a coffee tree to produce its first full harvest."
+],
+[
+7,
+6103,
+"Coffee beans are processed using different methods, which affect the final taste."
+],
+[
+7,
+5569,
+"In the washed method, the beans are soaked in water tanks to remove the sticky layer."
+],
+[
+7,
+6672,
+"In the natural method, the whole cherries are dried in the sun with the fruit still on the bean."
+],
+[
+7,
+3886,
+"Washed coffee tends to taste cleaner and brighter."
+],
+[
+7,
+3920,
+"Natural coffee often tastes fruitier and heavier."
+],
+[
+8,
+6161,
+"Roasting transforms green coffee beans, changing their taste and appearance through heat."
+],
+[
+8,
+7369,
+"At about 196 degrees Celsius, beans make a cracking sound called the first crack."
+],
+[
+9,
+6335,
+"The first crack, which we discussed earlier, marks the start of taste development in the beans."
+],
+[
+9,
+7125,
+"A light roast stops after the first crack, retaining the bean's natural taste and aroma."
+],
+[
+9,
+8855,
+"In contrast, a dark roast continues until the beans become oily, resulting in a stronger, smokier flavour."
+],
+[
+9,
+7200,
+"That brings us to the end of this lesson. We covered everything from Coffee roasting to Roast types."
+]
+]
+},
+{
+"script": "01a183e5-3a11-789b-b364-e8b8c5bd6744",
+"passages": [
+[
+0,
+3108,
+"The human heart is about the size of a fist."
+],
+[
+0,
+5047,
+"The atria are the upper chambers, while the ventricles are the lower ones."
+],
+[
+1,
+13922,
+"The right ventricle pumps blood to the lungs, while the left ventricle pumps blood to the rest of the body. The left ventricle has a thicker wall than the right ventricle because it needs to generate more force to pump blood throughout the body."
+],
+[
+2,
+4385,
+"Four valves control the direction of blood flow in the heart."
+],
+[
+2,
+9191,
+"The tricuspid and mitral valves are between the atria and the ventricles, while the pulmonary and aortic valves are at the exit of the ventricles."
+],
+[
+3,
+3630,
+"The heartbeat sound is made by the valves closing."
+],
+[
+3,
+3491,
+"This 'lub-dub' sound occurs as the valves shut."
+],
+[
+4,
+4547,
+"The sinoatrial node acts as the natural pacemaker of the heart."
+],
+[
+4,
+4338,
+"It sends out an electrical signal to initiate each heartbeat."
+],
+[
+5,
+4466,
+"The heartbeat sequence begins with the atria contracting."
+],
+[
+6,
+3723,
+"First, arteries carry blood away from the heart."
+],
+[
+6,
+4234,
+"Next, veins bring blood back to the heart."
+],
+[
+7,
+3282,
+"The aorta is the largest artery in the body."
+],
+[
+7,
+5023,
+"Arteries carry blood away from the heart, while veins carry it back."
+],
+[
+8,
+4466,
+"Blood makes two circuits: the pulmonary and the systemic circuits."
+],
+[
+9,
+3781,
+"Blood pressure is measured using two numbers."
+],
+[
+9,
+5708,
+"The first number represents systolic pressure, which occurs during the heartbeat."
+],
+[
+10,
+3212,
+"The coronary arteries supply the heart muscle."
+],
+[
+10,
+4617,
+"If these arteries become blocked, a heart attack can occur."
+],
+[
+11,
+5604,
+"Regular exercise strengthens the heart, improving its pumping efficiency."
+],
+[
+11,
+7002,
+"That brings us to the end of this lesson. We covered everything from The Human Heart to Regular Exercise."
+]
+]
+},
+{
+"script": "01a187e2-d7a9-7000-849a-b5c50a6562af",
+"passages": [
+[
+0,
+4791,
+"A budget is a plan for how you will use the money you expect to receive in a month."
+],
+[
+0,
+9452,
+"It lists your income and sets an amount for each kind of spending and saving. Writing a budget down makes it easier to see where money goes."
+],
+[
+0,
+18578,
+"Fixed expenses are costs that stay about the same each month, such as rent, a loan instalment or an insurance premium. Variable expenses change from month to month, such as groceries, electricity, fuel and eating out."
+],
+[
+0,
+10044,
+"Many people find that small regular purchases add up to more than they expected. Variable expenses are usually the easiest place to cut spending."
+],
+[
+1,
+6521,
+"Today, we will learn about the 50/30/20 guideline for budgeting."
+],
+[
+1,
+12169,
+"This guideline divides your income into three main categories: needs, wants, and savings. Needs are the essentials you must have, like housing and food."
+],
+[
+1,
+14351,
+"Wants are things you choose to buy, such as entertainment. The guideline suggests spending about 50% on needs, 30% on wants, and 20% on savings and debt repayment."
+],
+[
+1,
+8279,
+"Aim to save enough to cover three to six months of essential expenses. This guideline is a starting point, not a fixed rule."
+],
+[
+2,
+3711,
+"Needs are essential expenses like housing and food."
+],
+[
+2,
+4037,
+"Wants are discretionary purchases such as entertainment."
+],
+[
+3,
+7009,
+"An emergency fund is money set aside for unexpected costs, such as medical bills or lost income."
+],
+[
+3,
+4989,
+"To keep the emergency fund accessible, store it in a savings account."
+],
+[
+3,
+10857,
+"That brings us to the end of this lesson. We covered Budgeting Basics, 50/30/20 Guideline, Needs vs Wants and Emergency Fund."
+]
+]
+},
+{
+"script": "01a18801-2ae5-7564-91f0-5f9b737a1e9d",
+"passages": [
+[
+0,
+6161,
+"The expense ratio is a percentage of a fund's assets used to cover running costs."
+],
+[
+0,
+4756,
+"A higher expense ratio decreases the return an investor receives."
+],
+[
+1,
+6660,
+"A systematic investment plan involves regular, fixed contributions to an investment account."
+],
+[
+2,
+6893,
+"A mutual fund pools money from many investors to invest in a portfolio of securities."
+],
+[
+3,
+3456,
+"Each investor owns units of the mutual fund."
+],
+[
+3,
+5000,
+"The net asset value (NAV) is the value of one unit of the fund."
+],
+[
+4,
+6266,
+"There are several types of mutual funds, each with its own focus and risk level."
+],
+[
+4,
+10067,
+"Equity funds invest mainly in company shares and aim for long-term growth. Equity funds usually carry more risk than debt funds."
+],
+[
+4,
+8948,
+"Hybrid funds, on the other hand, invest in a mix of shares and bonds, providing a balance between growth and stability."
+],
+[
+4,
+6231,
+"Index funds aim to match the performance of a market index rather than trying to outperform it."
+],
+[
+5,
+6649,
+"In this section, we'll explore the costs associated with investing in mutual funds."
+],
+[
+5,
+7682,
+"First, the expense ratio is a percentage of a fund's assets that covers its running costs."
+],
+[
+5,
+6312,
+"Second, some mutual funds charge an exit load when units are sold within a set period."
+],
+[
+6,
+4385,
+"A lump sum investment involves putting in a single amount at once."
+],
+[
+6,
+7821,
+"On the other hand, a systematic investment plan, or SIP, invests a fixed amount at regular intervals."
+],
+[
+6,
+11815,
+"SIPs spread the purchase price over time by investing monthly or at regular intervals, buying more units when prices are low and fewer when prices are high."
+],
+[
+6,
+7525,
+"That brings us to the end of this lesson. We covered everything from Expense ratio to Ways to invest."
+]
+]
+},
+{
+"script": "01a1880d-d97a-7991-8cf9-9290030d6729",
+"passages": [
+[
+0,
+8930,
+"This lesson is based on general knowledge, not on a particular document. The explanations in it have not been checked against a source."
+],
+[
+0,
+5778,
+"Today, we will learn about inflation and its effects on the economy."
+],
+[
+0,
+13190,
+"Inflation is a sustained increase in the general price level of goods and services. This means that over time, money becomes less valuable, as it can buy fewer items."
+],
+[
+0,
+10242,
+"High inflation can erode the purchasing power of money. This means that as prices rise, the same amount of money can buy fewer goods and services."
+],
+[
+0,
+5325,
+"Central banks aim to control inflation to maintain economic stability."
+],
+[
+1,
+4443,
+"Compound interest grows your money faster than simple interest."
+],
+[
+1,
+9191,
+"This means that interest is calculated on the initial principal and also on the accumulated interest from previous periods."
+],
+[
+1,
+6579,
+"The more frequently interest is compounded, the higher the total interest will be over time."
+],
+[
+2,
+17213,
+"A credit score is a numerical expression of a borrower's creditworthiness. Credit scores help lenders assess the risk of lending money to a borrower. These scores are based on a level of credit risk and are used by financial institutions to make lending decisions."
+],
+[
+2,
+17173,
+"Higher credit scores indicate lower risk to lenders, which can affect the interest rates offered on loans. Credit scores are updated regularly to reflect changes in a borrower's credit history, ranging from 300 to 900, with higher scores being better."
+],
+[
+2,
+7594,
+"That brings us to the end of this lesson. We covered Inflation, Compound interest and Credit score."
+]
+]
+},
+{
+"script": "01a18817-dfc0-7f9d-a61c-a933bd003862",
+"passages": [
+[
+0,
+4269,
+"Today, we will learn about budgeting basics."
+],
+[
+0,
+5058,
+"A budget is a plan for how you will use the money you expect to receive in a month."
+],
+[
+0,
+5279,
+"It lists your income and sets an amount for each kind of spending and saving."
+],
+[
+0,
+4373,
+"Writing a budget down makes it easier to see where money goes."
+],
+[
+1,
+8286,
+"First, fixed expenses are costs that remain relatively constant each month, like rent or loan payments."
+],
+[
+1,
+8181,
+"Variable expenses, on the other hand, can change from month to month, such as buying groceries or eating out."
+],
+[
+1,
+6475,
+"These variable expenses are often the easiest to reduce if you need to cut back on spending."
+],
+[
+1,
+5267,
+"Needs are the essential expenses you must cover, such as housing and food."
+],
+[
+2,
+6335,
+"This guideline divides your income into three parts: needs, wants, and savings."
+],
+[
+2,
+4965,
+"Needs are essential expenses like housing and food, as we learned earlier."
+],
+[
+2,
+3688,
+"Wants are discretionary purchases such as entertainment."
+],
+[
+2,
+12489,
+"According to the 50/30/20 guideline, you should spend about 50% on needs, 30% on wants, and 20% on savings and debt repayment."
+],
+[
+2,
+5163,
+"It's important to save enough to cover three to six months of essential expenses."
+],
+[
+2,
+6428,
+"The 50/30/20 guideline is a starting point, not a fixed rule."
+],
+[
+3,
+7287,
+"An emergency fund is money set aside for unexpected costs, such as medical bills or lost income."
+],
+[
+3,
+6509,
+"The 50/30/20 guideline is a starting point, not a fixed rule."
+],
+[
+3,
+6695,
+"To ensure you’re prepared for the unexpected, keep your emergency fund in a savings account for quick access."
+],
+[
+3,
+10764,
+"That brings us to the end of this lesson. We covered Budgeting Basics, Types of Expenses, 50/30/20 Guideline and Emergency Fund."
+]
+]
+},
+{
+"script": "01a18aef-a4e9-72fd-8462-c3e8f41a1590",
+"passages": [
+[
+0,
+5824,
+"Today, we will learn about the Legal Help AI project and its objectives."
+],
+[
+0,
+10619,
+"Artificial Intelligence (AI) is revolutionizing the legal domain, enhancing access to legal resources and improving efficiency in legal procedures."
+],
+[
+0,
+11711,
+"The Legal Help AI system uses state-of-the-art Natural Language Processing (NLP) and Machine Learning (ML) techniques to provide tailored legal assistance."
+],
+[
+0,
+16146,
+"Key functionalities of the Legal Help AI system include an AI-driven chatbot for answering legal queries, automated analysis and summarization of legal documents, and tools for predicting outcomes based on historical case data."
+],
+[
+0,
+10167,
+"The Legal Help AI project aims to democratize access to legal services by providing accurate, accessible, and scalable assistance."
+],
+[
+0,
+11003,
+"The Legal Help AI system is designed to address jurisdiction-specific differences in laws and reduce biases in AI algorithms to ensure fairness."
+],
+[
+1,
+6103,
+"AI has transformed legal practices by enhancing efficiency and accessibility."
+],
+[
+1,
+7496,
+"AI technologies such as NLP and ML are key in legal research and information retrieval."
+],
+[
+1,
+8982,
+"Virtual legal assistants and chatbots provide accessible legal guidance to users without specialized knowledge."
+],
+[
+2,
+11542,
+"First, let's look at Rocket Lawyer. It offers easy access to legal documents and consultations, but its templates may not cover complex legal needs."
+],
+[
+2,
+8518,
+"LegalZoom provides step-by-step guidance for business and estate planning, but it can be expensive for those looking for affordable options."
+],
+[
+2,
+9621,
+"DoNotPay, an AI-powered tool, helps with minor legal issues like parking tickets, but its chatbot approach is limited to simple tasks."
+],
+[
+3,
+21079,
+"Supervised Learning algorithms like Decision Trees and Support Vector Machines (SVM) are used to analyze legal documents. Unsupervised Learning techniques, like K-Means Clustering, help group similar cases. These methods enhance the accuracy of legal text analysis."
+],
+[
+3,
+19564,
+"Deep Learning techniques, including Recurrent Neural Networks (RNNs) and Long Short-Term Memory (LSTM) networks, are employed for legal text analysis. Natural Language Processing (NLP) models, such as BERT, interpret unstructured legal data."
+],
+[
+3,
+16163,
+"Reinforcement Learning (RL) is used to suggest optimal legal strategies based on user feedback. Anomaly detection techniques, like Isolation Forests and Autoencoders, help identify risky clauses in legal documents."
+],
+[
+4,
+6765,
+"First, the integration of AI in law must address challenges such as algorithmic bias."
+],
+[
+4,
+7264,
+"Incomplete or inconsistent data can complicate the processing of legal documents by AI systems."
+],
+[
+4,
+5534,
+"Real-time updates are essential for accessing the latest legal information."
+],
+[
+5,
+6242,
+"Current AI law research tools often lack personalized insights for specific cases."
+],
+[
+5,
+9389,
+"Moreover, transparency in data usage policies is lacking, raising concerns about data security and privacy."
+],
+[
+6,
+6115,
+"The system is designed with a modular architecture, enhancing legal research efficiency."
+],
+[
+6,
+7879,
+"This architecture includes modules for case law analysis, a legal dashboard, and a recommendation engine."
+],
+[
+7,
+9958,
+"Next.js is used for server-side rendering and static site generation, improving page load times and SEO."
+],
+[
+7,
+3979,
+"React is used for the frontend of the application."
+],
+[
+7,
+4745,
+"Tailwind CSS ensures the frontend is visually appealing."
+],
+[
+7,
+4931,
+"Supabase and Prisma are used to handle a growing number of users."
+],
+[
+8,
+4768,
+"Python is used for AI model development and data preprocessing."
+],
+[
+8,
+6544,
+"Long Short-Term Memory networks are particularly effective for predicting trends in legal inquiries."
+],
+[
+8,
+7566,
+"User feedback is then integrated to retrain the categorization model, improving its accuracy over time."
+],
+[
+8,
+6173,
+"Trained AI models are deployed as microservices, enabling independent updates."
+],
+[
+9,
+9928,
+"First, let's discuss data anonymization. Data anonymization ensures individual cases cannot be traced back to specific users."
+],
+[
+9,
+10485,
+"Next, we consider user consent. Before data is used for model improvements, the system obtains explicit permission from users."
+],
+[
+9,
+6544,
+"The AI legal guidance system prioritizes privacy and fairness in its operations."
+],
+[
+10,
+7171,
+"The frontend application is designed to be lightweight, handling only user interface tasks."
+],
+[
+10,
+7729,
+"Heavy computational tasks, such as document analysis, are delegated to the backend."
+],
+[
+10,
+5476,
+"This ensures minimal delay and maximum responsiveness for users."
+],
+[
+11,
+6254,
+"The backend layer handles business logic, user authentication, and data storage."
+],
+[
+11,
+8692,
+"Supabase is used for secure user authentication, database management, and real-time synchronization."
+],
+[
+11,
+6347,
+"The backend layer is built using Supabase, an open-source backend-as-a-service platform."
+],
+[
+12,
+7798,
+"Tesseract.js is used here to perform this extraction, ensuring data stays on the client side."
+],
+[
+12,
+5557,
+"Before extraction, images undergo preprocessing to improve accuracy."
+],
+[
+12,
+6893,
+"Fields like party names and dates are then organized, automating data entry."
+],
+[
+12,
+5639,
+"To ensure efficiency, the system measures its OCR processing speed."
+],
+[
+13,
+6904,
+"The AI/ML layer categorizes legal inquiries using machine learning algorithms."
+],
+[
+13,
+4989,
+"Legal queries are then processed to generate insights for users."
+],
+[
+14,
+10434,
+"RESTful APIs enable communication between the frontend and backend layers, facilitating the exchange of data and services."
+],
+[
+14,
+6800,
+"A RESTful API architecture was used to ensure a clean separation of concerns."
+],
+[
+14,
+9551,
+"For example, the backend services follow RESTful standards, ensuring consistent and scalable communication protocols."
+],
+[
+14,
+4965,
+"Supabase’s authentication APIs ensure secure user access."
+],
+[
+15,
+6428,
+"A data flow diagram illustrates how data moves through the system from user input to storage."
+],
+[
+15,
+6904,
+"User input includes document images, text inquiries, case details, and feedback."
+],
+[
+15,
+7856,
+"The system processes this input to extract text and organize it into structured legal data."
+],
+[
+15,
+4617,
+"Processed data is then stored in a Supabase database."
+],
+[
+15,
+6208,
+"Each stored record includes a user ID and, optionally, a document image."
+],
+[
+16,
+7949,
+"UML diagrams provide a standardized way to visualize system interactions, structures, and workflows."
+],
+[
+16,
+7287,
+"The Use Case Diagram identifies key functionalities of the AI-Based Legal Guidance System."
+],
+[
+16,
+4095,
+"Actors in the Use Case Diagram include the User and the System."
+],
+[
+16,
+7531,
+"Sequence diagrams outline the chronological flow of operations when a user uploads a legal document."
+],
+[
+17,
+6092,
+"First, we used Git and GitHub for version control, allowing team collaboration."
+],
+[
+17,
+6126,
+"Anaconda/Miniconda was employed to manage Python packages and virtual environments."
+],
+[
+17,
+6103,
+"Jupyter Notebooks were utilized for developing and testing machine learning models."
+],
+[
+17,
+5685,
+"For the frontend, we developed using Next.js and React frameworks."
+],
+[
+18,
+6846,
+"The frontend module includes authentication, dashboard, and document upload pages."
+],
+[
+18,
+4594,
+"Authentication pages were built using Supabase’s APIs."
+],
+[
+19,
+4037,
+"Backend services manage legal inquiry management."
+],
+[
+19,
+4327,
+"Users can submit manual legal inquiries through the system."
+],
+[
+19,
+5755,
+"Supabase and serverless API routes were used to implement these backend services."
+],
+[
+19,
+7009,
+"Postman was used to test backend services and ensure API endpoints function correctly."
+],
+[
+20,
+7218,
+"OCR functionality integrates Tesseract.js for text extraction from legal documents."
+],
+[
+20,
+5244,
+"Tesseract.js is used for OCR integration in the system."
+],
+[
+20,
+5627,
+"Document upload pages allow users to upload legal documents for text extraction."
+],
+[
+21,
+7427,
+"Machine learning models are trained on historical legal data to identify patterns and classify cases."
+],
+[
+21,
+9424,
+"Supervised learning models, such as Random Forests and Neural Networks, are used to categorize legal inquiries."
+],
+[
+21,
+4803,
+"Machine learning improves the relevance of search results over time."
+],
+[
+21,
+5964,
+"The recommendation engine uses machine learning to provide personalized legal advice."
+],
+[
+21,
+8065,
+"The system categorizes legal inquiries and provides recommendations based on machine learning predictions."
+],
+[
+21,
+5592,
+"Categorized legal inquiries and trends are displayed on the dashboard."
+],
+[
+22,
+5407,
+"Testing ensures the quality of the AI-Based Legal Guidance System."
+],
+[
+22,
+5557,
+"Validation processes enhance the security and performance of the system."
+],
+[
+22,
+6405,
+"For example, unit testing was conducted on each module to verify component correctness."
+],
+[
+22,
+11281,
+"Frontend testing used tools like Jest and React Testing Library, while backend testing validated API endpoints with Postman and Supertest."
+],
+[
+22,
+6405,
+"Integration testing ensured correct interaction between the frontend and backend."
+],
+[
+22,
+7984,
+"Performance testing included load testing to evaluate API response times under different user loads."
+],
+[
+22,
+7229,
+"Stress testing was performed to identify system bottlenecks and performance limits at high user concurrency."
+],
+[
+22,
+6150,
+"Rigorous testing ensured the system meets functional and non-functional requirements."
+],
+[
+23,
+7392,
+"The backend and database were hosted on Supabase, providing a robust and scalable solution."
+],
+[
+24,
+8472,
+"The AI-Based Legal Guidance System has demonstrated the potential of integrating AI into legal assistance tools."
+],
+[
+24,
+8814,
+"That brings us to the end of this lesson. We covered everything from Introduction to Legal Help AI to Conclusion and Future Scope."
+]
+]
+},
+{
+"script": "01a18c07-b6c8-7a6e-a68e-fd4cf7a96198",
+"passages": [
+[
+0,
+4373,
+"The expense ratio is a percentage of a fund's assets."
+],
+[
+0,
+4350,
+"A higher expense ratio decreases an investor's return."
+],
+[
+1,
+5116,
+"Today, we will learn about systematic investment plans, or SIPs."
+],
+[
+1,
+8007,
+"A systematic investment plan involves investing a fixed amount at regular intervals, such as monthly or quarterly."
+],
+[
+1,
+8564,
+"By spreading your investment over time, SIPs help you buy more units when prices are low and fewer units when prices are high."
+],
+[
+2,
+7148,
+"Mutual funds are investment vehicles that hold a variety of securities like stocks and bonds."
+],
+[
+2,
+4745,
+"Investors buy shares in mutual funds to gain exposure to the market."
+],
+[
+3,
+4025,
+"A mutual fund pools money from many investors."
+],
+[
+3,
+4153,
+"The fund manager then decides what to buy and sell."
+],
+[
+3,
+5174,
+"This portfolio includes a mix of securities like shares and bonds."
+],
+[
+4,
+3015,
+"Each investor owns units of the fund."
+],
+[
+4,
+3653,
+"The fund is managed by a professional fund manager."
+],
+[
+5,
+5859,
+"Equity funds invest mainly in company shares and aim for long-term growth."
+],
+[
+5,
+6927,
+"Debt funds invest mainly in bonds and other fixed-income securities and aim for steady income."
+],
+[
+5,
+4594,
+"Hybrid funds invest in a mix of shares and bonds."
+],
+[
+6,
+6266,
+"In general, a fund that can earn a higher return also carries a higher risk of loss."
+],
+[
+6,
+9911,
+"Equity funds usually carry more risk than debt funds, which means they have a higher potential for loss but also a higher potential for gain."
+],
+[
+6,
+7745,
+"That brings us to the end of this lesson. We covered everything from Expense ratio to Risk and Return."
+]
+]
+},
+{
+"script": "01a18c12-9e3e-7d70-ba62-a45ad0e27557",
+"passages": [
+[
+0,
+4420,
+"Today, we will learn about the Legal Help AI project."
+],
+[
+0,
+9017,
+"The Legal Help AI system uses advanced AI techniques to enhance access to legal resources and improve legal procedures."
+],
+[
+0,
+9099,
+"Specifically, it employs Natural Language Processing (NLP) and Machine Learning (ML) to offer tailored legal assistance."
+],
+[
+1,
+6335,
+"AI has transformed legal practices by enhancing efficiency and accessibility."
+],
+[
+1,
+7102,
+"AI technologies such as NLP and ML are key in legal research and information retrieval."
+],
+[
+1,
+7520,
+"These technologies can process vast databases of legal information quickly, reducing manual research time."
+],
+[
+2,
+11577,
+"Rocket Lawyer, for example, offers easy access to legal documents and consultations. However, its templates may not cover complex legal requirements."
+],
+[
+2,
+11565,
+"DoNotPay, an AI-powered tool, helps with minor legal issues like parking tickets. Its chatbot approach is user-friendly but limited to simple tasks."
+],
+[
+3,
+11362,
+"First, let's look at Machine Learning (ML), which uses algorithms like Decision Trees and Support Vector Machines (SVM) to analyze legal documents."
+],
+[
+3,
+9017,
+"Unsupervised Learning techniques, such as K-Means Clustering, help group similar legal cases, providing a broader overview."
+],
+[
+4,
+8855,
+"The integration of AI in law must address challenges such as algorithmic bias, data privacy, and transparency."
+],
+[
+4,
+6556,
+"Data privacy policies are crucial for protecting user information in AI legal assistance."
+],
+[
+4,
+7287,
+"Incomplete or inconsistent data can complicate the processing of legal documents by AI systems."
+],
+[
+5,
+5883,
+"For instance, they often lack personalized insights for specific cases."
+],
+[
+5,
+6602,
+"API integrations can centralize legal information, improving research management."
+],
+[
+5,
+6626,
+"Security shortcomings in existing tools may compromise sensitive legal data."
+],
+[
+5,
+5302,
+"Current AI law research tools lack transparency in data usage policies."
+],
+[
+6,
+5708,
+"The system is designed with a modular architecture to enhance legal research efficiency."
+],
+[
+6,
+7427,
+"This architecture includes modules for case law analysis, a legal dashboard, and a recommendation engine."
+],
+[
+6,
+7624,
+"The case law analysis module categorizes case law into meaningful legal topics, making research more efficient."
+],
+[
+7,
+11653,
+"First, Next.js is used for server-side rendering and static site generation, which improves page load times and enhances SEO."
+],
+[
+7,
+7961,
+"Tailwind CSS ensures the frontend is visually appealing, with consistent and responsive design elements."
+],
+[
+7,
+8251,
+"Supabase and Prisma are integral for managing the application’s database, allowing it to handle a growing number of users efficiently."
+],
+[
+8,
+6893,
+"AI models are now integrated into legal services for data preprocessing and model training."
+],
+[
+8,
+7520,
+"User feedback is continuously integrated to retrain the categorization model, improving its accuracy."
+],
+[
+8,
+6347,
+"Trained AI models are deployed as microservices, allowing for independent updates."
+],
+[
+8,
+5650,
+"Models are rigorously tested to ensure fair and unbiased legal advice."
+],
+[
+9,
+10736,
+"First, let's understand that the system ensures data privacy and security in compliance with global regulations such as GDPR."
+],
+[
+9,
+9777,
+"Data anonymization is crucial for protecting user privacy. This means that individual cases cannot be traced back to specific users."
+],
+[
+9,
+5952,
+"User consent is obtained before data is utilized for model improvements."
+],
+[
+10,
+6835,
+"The frontend application is designed to be lightweight, handling only user interface tasks."
+],
+[
+10,
+7253,
+"Heavy computational tasks, such as document analysis, are delegated to the backend."
+],
+[
+10,
+5499,
+"This ensures minimal delay and maximum responsiveness for users."
+],
+[
+11,
+6637,
+"The backend layer handles business logic, user authentication, and data storage."
+],
+[
+11,
+7961,
+"Heavy computational tasks are delegated to the backend to ensure minimal delay and maximum responsiveness."
+],
+[
+12,
+5290,
+"The OCR layer uses Tesseract.js to extract text from legal documents."
+],
+[
+12,
+8936,
+"Image preprocessing techniques like grayscale conversion and noise reduction are applied before text extraction."
+],
+[
+12,
+6335,
+"Extracted text is organized into fields such as party names and dates."
+],
+[
+13,
+7171,
+"The AI/ML layer categorizes legal inquiries using machine learning algorithms."
+],
+[
+14,
+6359,
+"The system uses RESTful APIs for communication between the frontend and backend."
+],
+[
+14,
+6974,
+"RESTful APIs enable future integration with third-party legal databases."
+],
+[
+15,
+7717,
+"A data flow diagram shows how data moves through the system, from where users input information to where it is stored."
+],
+[
+15,
+12029,
+"Users can input document images, text questions, case details, and feedback. The system then organizes this text into structured legal data."
+],
+[
+16,
+7520,
+"The Use Case Diagram identifies key functionalities of the AI-Based Legal Guidance System."
+],
+[
+16,
+5325,
+"In the Use Case Diagram, two actors are represented: the User and the System."
+],
+[
+17,
+6568,
+"First, we will use Anaconda/Miniconda to manage Python packages and virtual environments."
+],
+[
+17,
+6672,
+"Next, Jupyter Notebooks will be used for developing and testing machine learning models."
+],
+[
+17,
+5697,
+"Git and GitHub were employed for version control, enabling team collaboration."
+],
+[
+18,
+4234,
+"We are now moving on to the implementation of the frontend module."
+],
+[
+18,
+6277,
+"The frontend module includes authentication, dashboard, and document upload pages."
+],
+[
+19,
+7450,
+"Backend services manage legal inquiry management, user profile management, and recommendations."
+],
+[
+19,
+8982,
+"These services handle tasks such as creating, reading, updating and deleting legal inquiries."
+],
+[
+20,
+8274,
+"OCR functionality is integrated using Tesseract.js for text extraction from legal documents."
+],
+[
+20,
+5662,
+"Document upload pages allow users to upload legal documents for text extraction."
+],
+[
+21,
+7171,
+"Machine learning models are used to categorize legal inquiries and provide recommendations."
+],
+[
+21,
+9679,
+"Supervised learning models, such as Random Forests and Neural Networks, are trained on historical legal data to identify patterns."
+],
+[
+21,
+5093,
+"These models improve the relevance of search results over time."
+],
+[
+22,
+5279,
+"Testing ensures the quality of the AI-Based Legal Guidance System."
+],
+[
+22,
+5221,
+"Unit testing was conducted on each module to verify component correctness."
+],
+[
+22,
+5418,
+"Frontend testing used tools like Jest and React Testing Library."
+],
+[
+22,
+4884,
+"Backend testing validated API endpoints with Postman."
+],
+[
+22,
+6126,
+"Integration testing ensured correct interaction between frontend and backend."
+],
+[
+23,
+5871,
+"After deployment, the system is ready for use by the selected users."
+],
+[
+23,
+7009,
+"A continuous deployment pipeline was set up, linking GitHub to Vercel for automatic deployments."
+],
+[
+23,
+7194,
+"The backend and database were hosted on Supabase, providing a robust and scalable solution."
+],
+[
+24,
+5047,
+"This project has shown the potential of AI in legal assistance."
+],
+[
+24,
+5325,
+"Users can upload legal documents or manually enter inquiries."
+],
+[
+24,
+9046,
+"That brings us to the end of this lesson. We covered everything from Introduction to Legal Help AI to Conclusion and Future Scope."
+]
+]
+},
+{
+"script": "01a18caa-987a-74d9-b622-fb7c4ac6645e",
+"passages": [
+[
+0,
+5627,
+"Today, we will learn about the Legal Help AI project and its objectives."
+],
+[
+0,
+10770,
+"Artificial Intelligence (AI) is revolutionizing the legal domain, enhancing access to legal resources and improving efficiency in legal procedures."
+],
+[
+0,
+11838,
+"The Legal Help AI system uses state-of-the-art Natural Language Processing (NLP) and Machine Learning (ML) techniques to provide tailored legal assistance."
+],
+[
+0,
+16459,
+"Key functionalities of the Legal Help AI system include an AI-driven chatbot for answering legal queries, automated analysis and summarization of legal documents, and tools for predicting outcomes based on historical case data."
+],
+[
+0,
+9900,
+"The Legal Help AI project aims to democratize access to legal services by providing accurate, accessible, and scalable assistance."
+],
+[
+1,
+6057,
+"AI has transformed legal practices by enhancing efficiency and accessibility."
+],
+[
+1,
+7125,
+"AI technologies such as NLP and ML are key in legal research and information retrieval."
+],
+[
+1,
+8588,
+"These technologies enable the processing of vast databases of legal information quickly, reducing manual research time."
+],
+[
+1,
+8948,
+"Virtual legal assistants and chatbots provide accessible legal guidance to users without specialized knowledge."
+],
+[
+2,
+9394,
+"First, let's look at Rocket Lawyer. It offers users easy access to legal documents and guidance on common legal issues."
+],
+[
+2,
+9354,
+"Rocket Lawyer allows users to create customizable contracts and agreements based on templates, but its scope is limited to predefined templates."
+],
+[
+3,
+8065,
+"AI techniques such as ML, Deep Learning, NLP, and RL are used in legal assistance."
+],
+[
+3,
+7787,
+"Supervised Learning algorithms like Decision Trees and SVMs are used to analyze legal documents."
+],
+[
+3,
+6219,
+"Unsupervised Learning techniques such as K-Means Clustering help group similar legal cases."
+],
+[
+3,
+6939,
+"Recurrent Neural Networks and LSTM networks are used for legal text analysis."
+],
+[
+3,
+4780,
+"NLP models like BERT interpret unstructured legal data."
+],
+[
+3,
+6242,
+"Reinforcement Learning is used to suggest optimal legal strategies based on user feedback."
+],
+[
+3,
+9737,
+"Anomaly detection techniques like Isolation Forests and Autoencoders are used to identify risky clauses in legal documents."
+],
+[
+4,
+5395,
+"AI in legal assistance faces several challenges that need to be addressed."
+],
+[
+4,
+5105,
+"First, the issue of algorithmic bias must be tackled."
+],
+[
+4,
+11031,
+"Second, data privacy is a critical concern. Policies must protect user information, ensuring confidentiality and security."
+],
+[
+4,
+6219,
+"To build user trust, transparency and control over data are essential."
+],
+[
+4,
+4896,
+"AI systems must adapt to changing legal frameworks to remain relevant."
+],
+[
+5,
+6707,
+"Current AI law research tools often lack personalized insights for specific cases."
+],
+[
+5,
+8286,
+"LegalZoom provides step-by-step guidance for users but lacks real-time legal consultations tailored to specific cases."
+],
+[
+5,
+5743,
+"Current AI law research tools lack transparency in data usage policies."
+],
+[
+5,
+6184,
+"Security shortcomings in existing tools may compromise sensitive legal data."
+],
+[
+5,
+6927,
+"Modular architecture enhances the scalability and maintainability of AI-based law research tools."
+],
+[
+6,
+6370,
+"The system is designed with a modular architecture, enhancing legal research efficiency."
+],
+[
+6,
+7856,
+"This architecture includes modules for case law analysis, a legal dashboard, and a recommendation engine."
+],
+[
+6,
+8924,
+"The case law analysis module categorizes case law into meaningful legal topics, aiding in the identification of relevant precedents."
+],
+[
+6,
+10352,
+"The legal dashboard provides users with key insights and trends in legal research, tracking user activity to improve the user experience."
+],
+[
+7,
+10109,
+"Next.js is used for server-side rendering and static site generation, improving page load times and SEO."
+],
+[
+7,
+3851,
+"React is used for the frontend of the application."
+],
+[
+7,
+8622,
+"Tailwind CSS is used to ensure the frontend is visually appealing, making the application easy on the eyes."
+],
+[
+7,
+7345,
+"Supabase and Prisma are used to manage the database, ensuring the application can handle a growing number of users."
+],
+[
+8,
+4803,
+"AI is used in legal assistance to provide personalized advice."
+],
+[
+8,
+5499,
+"It does this through model training, continuous learning, and deployment."
+],
+[
+9,
+9290,
+"First, let's look at data anonymization. Data anonymization ensures individual cases cannot be traced back to specific users."
+],
+[
+9,
+9766,
+"Next, we consider user consent. Before any data is used for model improvements, the system obtains explicit permission from users."
+],
+[
+9,
+11943,
+"Together, these practices uphold the privacy and fairness of user data in the legal guidance system, aligning with global regulations like GDPR."
+],
+[
+10,
+7090,
+"The frontend application is designed to be lightweight, handling only user interface tasks."
+],
+[
+10,
+6997,
+"Heavy computational tasks, such as document analysis, are delegated to the backend."
+],
+[
+11,
+6219,
+"The backend layer handles business logic, user authentication, and data storage."
+],
+[
+11,
+7311,
+"Heavy computational tasks are delegated to the backend to ensure minimal delay and maximum responsiveness."
+],
+[
+11,
+7926,
+"Supabase is used for secure user authentication, database management, and real-time synchronization."
+],
+[
+12,
+5372,
+"The OCR layer uses Tesseract.js to extract text from legal documents."
+],
+[
+12,
+6126,
+"This automation enhances user convenience by making the data more accessible and usable."
+],
+[
+12,
+8727,
+"Before text extraction, image preprocessing techniques like grayscale conversion and noise reduction are applied."
+],
+[
+12,
+6277,
+"Extracted text is organized into fields such as party names and dates."
+],
+[
+13,
+6858,
+"The AI/ML layer categorizes legal inquiries using machine learning algorithms."
+],
+[
+13,
+9389,
+"Supervised learning models, such as Random Forests and Neural Networks, are used to categorize legal inquiries."
+],
+[
+14,
+6254,
+"The system uses RESTful APIs for communication between the frontend and backend."
+],
+[
+14,
+6742,
+"RESTful APIs enable future integration with third-party legal databases."
+],
+[
+15,
+7670,
+"A data flow diagram shows how data moves through the system, from where users input information to where it is stored."
+],
+[
+15,
+5383,
+"Once processed, the data is saved in a Supabase database."
+],
+[
+15,
+7508,
+"Each record in the database includes a user ID and may also contain an optional document image."
+],
+[
+16,
+8065,
+"UML diagrams provide a standardized way to visualize system interactions, structures, and workflows."
+],
+[
+16,
+7194,
+"The Use Case Diagram identifies key functionalities of the AI-Based Legal Guidance System."
+],
+[
+16,
+4327,
+"Actors in the Use Case Diagram include the User and the System."
+],
+[
+17,
+6835,
+"First, Git and GitHub were employed for version control, enabling team collaboration."
+],
+[
+17,
+8170,
+"Next, Supabase CLI and Dashboard managed the cloud database and authentication services."
+],
+[
+17,
+5917,
+"Anaconda/Miniconda was used to manage Python packages and virtual environments."
+],
+[
+17,
+5929,
+"Lastly, Jupyter Notebooks were used for developing and testing machine learning models."
+],
+[
+17,
+9092,
+"That brings us to the end of this lesson. We covered everything from Introduction to Legal Help AI to Development Environment Setup."
+]
+]
+},
+{
+"script": "01a18cfc-2fa8-748b-85de-a891263ab455",
+"passages": [
+[
+0,
+9099,
+"Today, we will introduce the Legal Help AI project, which uses artificial intelligence to improve legal assistance."
+],
+[
+0,
+9586,
+"Artificial Intelligence (AI) is transforming the legal field, making legal resources more accessible and procedures more efficient."
+],
+[
+0,
+8065,
+"The Legal Help AI system leverages state-of-the-art Natural Language Processing and Machine Learning techniques."
+],
+[
+1,
+6335,
+"AI has transformed legal practices by enhancing efficiency and accessibility."
+],
+[
+1,
+8367,
+"AI technologies, such as NLP and ML, are key in legal research and information retrieval."
+],
+[
+1,
+8785,
+"These technologies allow the system to process vast databases of legal information quickly, reducing manual research time."
+],
+[
+1,
+9006,
+"Virtual legal assistants and chatbots provide accessible legal guidance to users without specialized knowledge."
+],
+[
+2,
+5441,
+"Today, we will explore existing legal assistance applications."
+],
+[
+2,
+8123,
+"AI can democratize legal services by offering real-time assistance and simplifying legal processes."
+],
+[
+2,
+9052,
+"Rocket Lawyer provides users with easy access to legal documents, attorney consultations, and guidance on common legal issues."
+],
+[
+2,
+5604,
+"DoNotPay is an AI-powered tool that assists users with minor legal issues."
+],
+[
+3,
+8611,
+"First, let's look at supervised learning algorithms like Decision Trees and Support Vector Machines (SVM)."
+],
+[
+3,
+8999,
+"Next, unsupervised learning techniques such as K-Means Clustering are employed. K-Means Clustering helps group similar legal cases."
+],
+[
+3,
+9435,
+"In the realm of Deep Learning, Recurrent Neural Networks (RNNs) and Long Short-Term Memory (LSTM) networks are utilized."
+],
+[
+4,
+10201,
+"First, the integration of AI in law must address challenges such as algorithmic bias, data privacy, and transparency."
+],
+[
+4,
+6463,
+"Data privacy policies are crucial for protecting user information in AI legal assistance."
+],
+[
+4,
+14781,
+"Incomplete or inconsistent data can complicate the processing of legal documents by AI systems. For example, if data is missing or inaccurate, the system may not provide accurate advice."
+],
+[
+5,
+12500,
+"The system incorporates a multilingual interface to cater to diverse demographics and provides a platform to connect users with licensed legal professionals for personalized advice."
+],
+[
+5,
+9052,
+"LegalZoom provides step-by-step guidance for users but lacks real-time legal consultations tailored to specific cases."
+],
+[
+5,
+6579,
+"Current legal research tools often lack personalized insights for specific cases."
+],
+[
+6,
+5650,
+"The system is designed with a modular architecture to enhance legal research efficiency."
+],
+[
+6,
+7636,
+"This architecture includes modules for case law analysis, a legal dashboard, and a recommendation engine."
+],
+[
+6,
+5883,
+"The case law analysis module categorizes case law into meaningful legal topics."
+],
+[
+6,
+5964,
+"The legal dashboard provides users with key insights and trends in legal research."
+],
+[
+6,
+6405,
+"The recommendation engine suggests legal strategy adjustments based on case specifics."
+],
+[
+7,
+9737,
+"Next.js is used for server-side rendering and static site generation, improving page load times and SEO."
+],
+[
+7,
+7392,
+"Tailwind CSS enhances the visual appeal of the frontend by providing utility-first CSS."
+],
+[
+7,
+5859,
+"Supabase and Prisma are used to ensure the application can handle a growing number of users."
+],
+[
+7,
+5325,
+"Python is utilized for developing AI models and preprocessing data."
+],
+[
+8,
+5824,
+"Next, AI models are trained on this data to provide personalized legal advice."
+],
+[
+8,
+6835,
+"Long Short-Term Memory (LSTM) networks are effective for predicting trends in legal inquiries."
+],
+[
+8,
+7473,
+"User feedback is integrated to retrain the categorization model, improving its accuracy over time."
+],
+[
+8,
+7438,
+"Reinforcement learning updates the AI's strategy based on user acceptance or rejection of recommendations."
+],
+[
+9,
+8181,
+"The system ensures data privacy and security in compliance with global regulations such as GDPR."
+],
+[
+9,
+10434,
+"Ethical AI practices, including data anonymization, are crucial for protecting user privacy in legal guidance systems."
+],
+[
+9,
+6115,
+"Data anonymization ensures individual cases cannot be traced back to specific users."
+],
+[
+9,
+5883,
+"User consent is obtained before data is utilized for model improvements."
+],
+[
+10,
+6858,
+"The frontend application is designed to be lightweight, handling only user interface tasks."
+],
+[
+10,
+6985,
+"Heavy computational tasks, such as document analysis, are delegated to the backend."
+],
+[
+10,
+6440,
+"The frontend layer ensures minimal delay and maximum responsiveness for users."
+],
+[
+10,
+6266,
+"Machine learning inference is performed on the backend to handle heavy computational tasks."
+],
+[
+11,
+6382,
+"The backend layer handles business logic, user authentication, and data storage."
+],
+[
+11,
+7171,
+"Heavy computational tasks are delegated to the backend to ensure minimal delay and maximum responsiveness."
+],
+[
+11,
+8646,
+"Supabase is used for secure user authentication, database management, and real-time synchronization."
+],
+[
+12,
+5418,
+"The OCR layer uses Tesseract.js to extract text from legal documents."
+],
+[
+12,
+6080,
+"Tesseract.js is used for client-side OCR, reducing the risk of data breaches."
+],
+[
+12,
+9122,
+"Before text extraction, image preprocessing techniques like grayscale conversion and noise reduction are applied."
+],
+[
+12,
+6242,
+"Extracted text is organized into fields such as party names and dates."
+],
+[
+13,
+8170,
+"The AI/ML layer categorizes legal inquiries and generates insights using machine learning models."
+],
+[
+13,
+8657,
+"Machine learning models, such as Random Forests and Neural Networks, are used to categorize legal inquiries."
+],
+[
+13,
+4872,
+"Machine learning improves the relevance of search results over time."
+],
+[
+14,
+6184,
+"RESTful APIs enable communication between the frontend and backend layers."
+],
+[
+14,
+6022,
+"These APIs also facilitate key endpoints for prediction and recommendation."
+],
+[
+14,
+6649,
+"RESTful APIs enable future integration with third-party legal databases."
+],
+[
+14,
+6846,
+"Postman was used to test backend services and ensure API endpoints function correctly."
+],
+[
+14,
+6916,
+"The architecture follows a client-server model with RESTful APIs for load distribution."
+],
+[
+15,
+8030,
+"A data flow diagram shows how data moves through the system, starting from user input and ending in storage."
+],
+[
+15,
+5105,
+"Once processed, the data is saved in a Supabase database."
+],
+[
+15,
+6718,
+"Each record in the database contains a user ID and may include an optional document image."
+],
+[
+16,
+7996,
+"UML diagrams provide a standardized way to visualize system interactions, structures, and workflows."
+],
+[
+16,
+8367,
+"The Use Case Diagram identifies key functionalities of the system, specifically showing the actors involved."
+],
+[
+16,
+4954,
+"In this diagram, two actors are represented: the User and the System."
+],
+[
+17,
+6579,
+"First, Git and GitHub were used for version control, allowing team collaboration."
+],
+[
+17,
+7636,
+"Supabase CLI and Dashboard managed the cloud database and authentication services."
+],
+[
+17,
+6266,
+"Anaconda/Miniconda was employed to manage Python packages and virtual environments."
+],
+[
+17,
+8779,
+"That brings us to the end of this lesson. We covered everything from Introduction to Legal Help AI to Development Environment Setup."
+]
+]
+},
+{
+"script": "01a18d48-f83e-7368-91fe-c4b8b2774688",
+"passages": [
+[
+0,
+4234,
+"The expense ratio is a percentage of a fund's assets."
+],
+[
+0,
+4234,
+"A higher expense ratio decreases an investor's return."
+],
+[
+1,
+4710,
+"Today, we will learn about systematic investment plans, or SIPs."
+],
+[
+1,
+7775,
+"A systematic investment plan involves investing a fixed amount at regular intervals, such as monthly or quarterly."
+],
+[
+1,
+8657,
+"By spreading your investment over time, SIPs help you buy more units when prices are low and fewer units when prices are high."
+],
+[
+2,
+3294,
+"Mutual funds are investment vehicles."
+],
+[
+2,
+5523,
+"Mutual funds can hold a variety of securities like stocks and bonds."
+],
+[
+3,
+3804,
+"A mutual fund pools money from many investors."
+],
+[
+3,
+4187,
+"The fund manager decides what to buy and sell."
+],
+[
+3,
+6092,
+"Mutual funds invest in a portfolio of securities such as shares and bonds."
+],
+[
+4,
+3015,
+"Each investor owns units of the fund."
+],
+[
+4,
+3793,
+"The fund is managed by a professional fund manager."
+],
+[
+4,
+5128,
+"The net asset value (NAV) is the value of one unit of the fund."
+],
+[
+5,
+5407,
+"There are different types of mutual funds, each with its own investment focus."
+],
+[
+6,
+6231,
+"In general, a fund that can earn a higher return also carries a higher risk of loss."
+],
+[
+6,
+4211,
+"Equity funds usually carry more risk than debt funds."
+],
+[
+6,
+4431,
+"Equity funds have a higher risk level compared to debt funds."
+],
+[
+7,
+6010,
+"The expense ratio is an annual fee expressed as a percentage of a fund's assets."
+],
+[
+7,
+4733,
+"An exit load is a fee charged when units are sold shortly after purchase."
+],
+[
+8,
+4907,
+"Diversification is about spreading your money across various investments."
+],
+[
+8,
+6300,
+"This means if one investment performs poorly, it won't impact your overall portfolio as much."
+],
+[
+8,
+7327,
+"That brings us to the end of this lesson. We covered everything from Expense ratio to Diversification."
+]
+]
+}
+]
+}

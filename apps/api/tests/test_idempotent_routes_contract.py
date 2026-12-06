@@ -33,6 +33,17 @@ from edutoon.main import create_app
 ROUTERS = Path(__file__).resolve().parents[1] / "src" / "edutoon" / "api" / "routers"
 _MUTATING_HTTP_METHODS = {"post", "put", "patch", "delete"}
 
+# Routes that require the header (rule 8, checked above) but deliberately do not replay a cached
+# answer, with the reason. Adding to this list is a decision, made in the change that adds the
+# route.
+NOT_REPLAYED = {
+    ("auth", "start_anonymous_session"): (
+        "the answer is a one-time session token, which must not be cached in Redis for a day; a "
+        "retry just starts another visitor (rate limited and purged when idle), and the route "
+        "commits before it returns the token"
+    ),
+}
+
 
 @functools.cache
 def _openapi() -> dict[str, Any]:
@@ -107,6 +118,8 @@ def test_a_mutating_operation_requires_an_idempotency_key_of_one_to_255_characte
 def test_a_mutating_route_commits_before_its_result_is_cached(
     module: str, function: ast.AsyncFunctionDef
 ) -> None:
+    if (module, function.name) in NOT_REPLAYED:
+        pytest.skip(NOT_REPLAYED[(module, function.name)])
     calls = _idempotency_calls(function)
 
     assert calls, f"{module}.{function.name} mutates but never goes through run_with_idempotency"

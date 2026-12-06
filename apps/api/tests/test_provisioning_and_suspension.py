@@ -182,10 +182,12 @@ async def test_a_role_claim_in_the_token_cannot_choose_or_raise_a_role(
     )
 
     me = await role_client.get("/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
-    projects = await role_client.get("/v1/projects", headers={"Authorization": f"Bearer {token}"})
+    admin_page = await role_client.get(
+        "/v1/admin/users", headers={"Authorization": f"Bearer {token}"}
+    )
 
     assert me.status_code == 200 and me.json()["role"] == "employee"
-    assert projects.status_code == 403
+    assert admin_page.status_code == 403
 
 
 async def test_an_existing_user_cannot_be_upgraded_by_a_later_invitation_or_token(

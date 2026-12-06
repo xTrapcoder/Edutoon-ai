@@ -386,3 +386,49 @@ def test_a_sentence_with_no_example_is_returned_unchanged() -> None:
     sentence = "Carnivores eat other animals."
 
     assert ns.without_unnamed_examples(sentence, EXAMPLE_CLAIMS) == (sentence, [])
+
+
+@pytest.mark.parametrize(
+    ("reason", "omission_only"),
+    [
+        ("The sentence omits the detail that losses can be set off against other income.", True),
+        ("It leaves out that the rate applies to equity.", True),
+        ("The sentence does not mention services.", True),
+        ("The sentence adds that the contributions are crucial.", False),
+        ("It omits the limit and adds that water opens the stomata.", False),
+        ("NISM is a leading provider", False),
+        ("The claims say water shortage closes stomata", False),
+    ],
+)
+def test_only_a_reason_that_names_nothing_added_counts_as_an_omission(reason, omission_only):
+    assert ns.is_omission_only(reason) is omission_only
+
+
+def test_a_writer_added_sentence_that_explains_with_words_no_claim_has_is_caught() -> None:
+    """Regression - Blocker B, the third Mode C sentence. The claim says "An investor can make a
+    lump sum investment by putting in a single amount at once"; the writer added "This method
+    allows investors to start investing immediately with a full amount", which the judge passed."""
+    claims = ["An investor can make a lump sum investment by putting in a single amount at once."]
+    added = ns.unstated_additions(
+        "This method allows investors to start investing immediately with a full amount.", claims
+    )
+
+    assert {"start", "immediately", "full"} <= set(added)
+
+
+def test_a_sentence_built_from_its_claims_words_is_not_an_addition() -> None:
+    claims = ["A plant short of water closes its stomata, which lets in less carbon dioxide."]
+
+    assert (
+        ns.unstated_additions(
+            "A plant that is short of water closes its stomata, so less carbon dioxide gets in.",
+            claims,
+        )
+        == ()
+    )
+
+
+def test_a_sentence_with_no_explanatory_cue_is_left_to_the_judge() -> None:
+    claims = ["Magma is molten rock."]
+
+    assert ns.unstated_additions("Lava erupts from volcanoes near coastlines.", claims) == ()

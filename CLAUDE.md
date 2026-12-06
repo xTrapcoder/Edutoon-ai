@@ -184,10 +184,15 @@ spoken as sentences, steps in order, closing summary), and a storyboard composed
 and every review page are the existing ones. **PDF projects never reach this code and are unchanged.** Full
 detail, limits and what is not done: `apps/api/README.md`, "PowerPoint decks".
 
-**Output specification (same day): at most 720p at 30 fps, 1 to 30 minutes.** `high` is 1280x720 / 720x1280,
-`low` 640x360, constant 30 fps, H.264 High level 3.1 / 3.0 (derived), `RENDERER_VERSION` `pillow-ffmpeg/5`;
-`MAX_RENDER_DURATION_MS` is 30 minutes and `MAX_SCENES_PER_SCRIPT` 1200. Verified on this machine through the real
-stack: a 2-minute deck (browser, end to end), a 25.2-minute and a 28.8-minute deck (render 99 s and 105 s). A deck
+**Dynamic topic count (owner, 2026-10-27; extended by the consolidated pass below).** No accepted-topic count is refused any more: one section per topic while each can have `ABSOLUTE_MIN_SECTION_DURATION_MS` (10 s) within `MAX_SCRIPT_SECTIONS` (60) sections (standard 30 s floor, else **concise coverage**), and beyond that consecutive topics **share sections** (`domain.section_plan`; `grouped_sections`, `section_count`, `coverage_repairs` on the job result). The only count limit is `MAX_TOPICS_PER_PROJECT` (400). See `apps/api/README.md`, "Dynamic topic count".
+
+**Output specification (updated 2026-11-14, owner: 1080p is not required): at most 720p at 30 fps, 1 to 10 minutes.** `high` (Final) is 1280x720 / 720x1280,
+`low` (Preview) 640x360 / 360x640, constant 30 fps, H.264 High level 3.1 / 3.0 (derived), the narration peak-limited to -1.5 dBFS
+before the AAC encode, `RENDERER_VERSION` `pillow-ffmpeg/8+zuari-ed47c275` (1080p / 540p, `pillow-ffmpeg/7`, from 2026-11-12 to 2026-11-14; 720p / 360p, `pillow-ffmpeg/5`-`/6`, before that). Chosen on a measured comparison
+(`docs/master-checklist.md`, "Final profile evaluation"): 720p renders 1.9 times faster, a quarter smaller and in a third less memory, with the
+same narration and no visible compression loss; its one cost is softness when a file is shown full screen on a 1080p display. 1080p and projector-specific output was considered and intentionally excluded: the Final profile is not specified or verified for projectors or other large displays. Videos already made at 1080p are kept, not regenerated;
+`MAX_RENDER_DURATION_MS` is **10 minutes** (lowered from 30 min on 2026-10-27 per owner's "hard 10-minute cap" rule; the web app reads it from `GET /v1/limits` - never copy a server limit into web code) and `MAX_SCENES_PER_SCRIPT` 1200. The DB CHECK and the model still accept 1-60 min; the ceiling is enqueue-side, so an existing project with a target > 10 min is refused with a clear message until the owner lowers the target in the project's settings. Verified on this machine through the real
+stack at 720p (before 2026-11-12; the 1080p and the 2026-11-14 comparison measurements are in `docs/master-checklist.md`): a 2-minute deck (browser, end to end), a 25.2-minute and a 28.8-minute deck (render 99 s and 105 s). A deck
 planned for the ceiling is planned 5% under it (`CEILING_HEADROOM_PERCENT`), because a plan sized from an
 estimated pace came out 1% over once narrated. **Not verified:** how any narration sounds (nobody has
 listened), a real customer deck, a render at exactly 30:00.
@@ -203,8 +208,8 @@ code - **restart `make worker`/`make dev` after pulling** or a deck job can be p
 machine (see `apps/api/README.md`, "Video rendering").** An approved script with fully
 measured narration and a complete storyboard renders to a real MP4: H.264 High +
 AAC-LC mono 22.05 kHz, **30 fps** (H.264 level 3.1 for `high`, 3.0 for `low` - the lowest
-valid levels at that rate, derived not trusted; it was 1080p at 60 fps until 2026-10-07), 1280x720 or
-720x1280 (`high`) or half-size (`low`, a review render), with `+faststart`. The engine is a
+valid levels at that rate, derived not trusted; it was 1080p at 60 fps until 2026-10-07, 720p at 30 fps until 2026-11-12 and 1080p at 30 fps until 2026-11-14), 1280x720 or
+720x1280 (`high`, Final) or half-size 640x360 / 360x640 (`low`, Preview, a review render), with `+faststart`. The engine is a
 **Pillow scene compositor feeding FFmpeg** behind a `Renderer` interface (`providers/renderer`); Remotion was rejected on
 licensing (a paid company licence above three people) and is not used. All six
 storyboard templates render from text alone; since Phase 11 an illustrated scene's diagram
@@ -226,7 +231,7 @@ The finished video is verified with `ffprobe` before it is published.
 
 `render_video` jobs (`services.render`) follow the storyboard job's conventions:
 enqueue behind a prerequisite gate (approved script, ready and current narration, complete
-storyboard, valid timings, `MAX_RENDER_DURATION_MS` = 30 minutes, free disk space), one
+storyboard, valid timings, `MAX_RENDER_DURATION_MS` = 10 minutes, free disk space), one
 active render per project (409), an `Idempotency-Key`, independent progress commits, stale
 recovery, sanitised errors. Each chunk is uploaded and recorded in its own transaction the
 moment it finishes, so a crash or a failed chunk loses nothing already made and a retry
@@ -235,7 +240,7 @@ renders only what is left. `GET .../render/video` streams with HTTP `Range` supp
 The front end adds a Video card to Script Studio (shape and quality, estimate, real
 progress, failure and retry, a player and download) and a per-scene render-state badge
 (ready / needs render / stale / failed) on the storyboard's scene cards. The current
-maximum is 30 minutes; nothing in the chunked design depends on that number.
+maximum is 10 minutes; nothing in the chunked design depends on that number.
 
 **Not decided / not verified (Phase 10):** H.264 and AAC patent licensing, and shipping an
 FFmpeg build with libx264 (GPL), are business/legal decisions that choosing an encoder does
@@ -272,8 +277,8 @@ the fingerprint (a documented gap - bump `RENDERER_VERSION` when upgrading them)
 still **0016**; no phase was started; nothing was run against a real provider (see
 `apps/api/README.md`, "Reliability and safety before the first real-provider run", which
 separates implemented / verified locally / unverified / future work). In short: production video
-was **60 fps** with a valid H.264 level and `RENDERER_VERSION` `pillow-ffmpeg/4` (now 720p/30,
-`pillow-ffmpeg/5`, above); embeddings are
+was **60 fps** with a valid H.264 level and `RENDERER_VERSION` `pillow-ffmpeg/4` (720p/30 from 2026-10-27, 1080p/30 from 2026-11-12, 720p/30 again from 2026-11-14,
+`pillow-ffmpeg/8+zuari-ed47c275`, above); embeddings are
 batched to the provider's limits (never truncating) and transient provider failures are retried by
 one policy; every language-model response is checked for refusal, truncation and malformed tool
 calls before it is read, thinking is explicitly disabled, and the model is unchanged
@@ -284,8 +289,7 @@ cannot honestly fill is refused before any paid call (`domain/evidence_sufficien
 figures and names must come from its claims, and a storyboard illustration that fails provenance falls
 back instead of failing the segment; oversized uploads are refused before parsing, pages are counted
 before extraction and a PDF with no text is a clear failure; **keyword-only projects were switched off**
-(`KEYWORD_ONLY_PROJECTS_ENABLED`; reinstated 2026-10-17 as the labelled "topic only" mode, on by default); the UI offers any length to the second from 1:00 to **30:00** (`MAX_RENDER_DURATION_MS`; it was 10:00
-until 2026-10-07) while the model keeps 1-60 minutes; a live
+(`KEYWORD_ONLY_PROJECTS_ENABLED`; reinstated 2026-10-17 as the labelled "topic only" mode, on by default); the UI offers any length to the second from 1:00 to **10:00** (`MAX_RENDER_DURATION_MS`; was 10:00 until 2026-10-07, 30:00 until 2026-10-27, now 10:00 again at owner's request) while the model keeps 1-60 minutes; a live
 job is never reclaimed as stale and a reclaimed worker stops. Not settled: H.264/AAC/x264/Piper licensing,
 long-video (over thirty minutes) work, cleanup of superseded scripts' audio and videos.
 
@@ -443,6 +447,128 @@ by the product's own whole-set replace. **Still true:** nobody has listened to o
 real Clerk sign-in and an invitation email have not been done; the 7B claim and sentence judges still let some
 embellishment through (examples in the report).
 
+**Consolidated master pass (2026-10-27/28; checklist and evidence: `docs/requirements-checklist-2026-10-27.md`).**
+Supersedes the five-mode scope above: **exactly three modes** - PDF -> video, keywords -> video (reinstated as an
+openly labelled *general-knowledge* lesson, `KEYWORD_ONLY_PROJECTS_ENABLED` on; `domain/services general_knowledge`
+restored from `e010703^`), PDF + keywords -> video. OCR and optional instructions live inside the PDF modes; pasted
+text was not offered by the wizard from then until 2026-11-16 (see the pasted-text note below); `source_type: text` always worked. No migration
+(head stays **0024**). Added: whole-document **windowed topic extraction** with merge, front-matter disclosure and
+per-window checkpoints (`domain/topic_batches.py`; passages cited by short `p1` handles); the **section planner**
+(`domain/section_plan.py`); the **topic-coverage report** (`domain/topic_coverage.py`, `GET .../scripts/{id}/coverage`,
+Script Studio card); the 600 s ceiling re-checked on the **probed output file** (`domain.render.check_output`); a
+one-click "set the target to 10:00" notice for older over-limit projects (stored targets never changed silently);
+removed-sentence reporting split into *lost* (by `cause`: `judge` | `rule`) and *restated*, an uncited passage that
+paraphrases a claim read out as that claim, an **omission-only** judge rejection re-checked with the explicit
+second opinion (labelled eval 33/37 -> 35/37, unsupported passed unchanged at 1), shorter judge reasoning (-20%
+output tokens), `SUPPORT_CHECK_LLM_MODEL` (default empty: the 3B model flagged 10/37 fair sentences); narration
+**pace** `PIPER_LENGTH_SCALE` 1.15 + 400 ms sentence / 600 ms passage pauses (160 -> 138 wpm measured),
+`SCRIPT_WORDS_PER_MINUTE` 135; web token handling never sends a protected request without a token
+(`lib/auth/token.ts requireApiToken`) and `127.0.0.1` -> `localhost` in development (`middleware.ts`); **branding**
+baked into every frame (`providers/renderer/branding.py`: the supplied ZUARI FINSERV logo top right, curved
+blue/red/lime footer, content box, topic badge), `RENDERER_VERSION` `pillow-ffmpeg/6+zuari-ed47c275`. **Still not
+done / not verified:** a genuine Indian-English voice (none adopted), a teacher/presenter character (not built),
+real Clerk sign-in, anyone listening to the new pace.
+
+**Follow-up round (2026-10-28/29; checklist `docs/requirements-checklist-2026-10-29.md`, uncommitted).** A heading
+is not proof of content: `domain/topic_alignment.py` decides whether a claim belongs to a topic; the coverage report
+flags off-topic passages and named-concept mismatches; claim placement (`domain/claim_dedupe.py`) no longer moves
+facts through generic keywords (root cause of "Taxation in PMS" teaching investors' goals); a named concept cited
+with another concept's claim is rejected while writing. `SCRIPT_FIT_TO_TARGET` trims a script well over its target
+by whole passages (never a topic's last explanation or definition). Presenter pilot behind
+`RENDER_PRESENTER_ENABLED` (off; since 2026-11-16 its mouth follows the narration - speech-timed, not phoneme lip-sync, `domain/mouth_track.py`). Fix A (duration heuristic) and Fix C (judge concept alignment) remain designed,
+not applied. Still blocked/unverified: Indian-English voice (gated model, 17 GB disk free), real Clerk browser
+checks, human listening/watching.
+
+**Final execution session (2026-10-29 evening; versioned checklist `docs/master-checklist.md`, uncommitted).**
+An accepted topic with no verified evidence no longer refuses the whole script: with
+`TOPIC_SELECTION_ENABLED` it is left out at enqueue (`payload.no_evidence_topic_ids`), named in the
+job's `topic_selection.no_evidence` and reported with the new coverage class `no_evidence`; the script
+is refused only when no topic has evidence. A project target over `MAX_RENDER_DURATION_MS` (10:00) is
+now refused on create and update (400, `details.reason = target_too_long`); older longer projects stay
+readable and editable. Local-model speed: claim verification swapped bge-m3 and the 7B on the 4 GB GPU
+every claim (≈ 13 of ≈ 34 s per claim); `OLLAMA_EMBED_ON_CPU` (default true) sends `num_gpu: 0` for
+embeddings. Claim extraction now commits each finished topic in the worker (`checkpoint`), so a
+stopped worker keeps them and a rerun skips them. After-fix timing still to be measured.
+
+**Owner's final decisions (2026-10-30; evidence in `docs/master-checklist.md`, uncommitted).** Exactly three
+selectable modes (PDF, keywords, PDF + keywords; OCR automatic, instructions optional in the PDF modes; pasted
+text and PowerPoint are not selectable). **One video per PDF, at most 600 s, never split.** A PDF is limited to
+**50 pages** (`MAX_PDF_PAGES`, capped at 50 in `core.config`; counted from the page tree *before storing* -
+422 `details.reason = too_many_pages`, never truncated) and **50 MB**, independently; the web app reads the page
+count as an early warning. The 23 s minimum per topic is now kept after the sentence check: a topic left short
+gets its own unnarrated verified claims read out as they stand, a defining claim first, never another topic's
+(`domain.topic_floor`, `SCRIPT_TOP_UP_TO_FLOOR`; job result `floor_top_ups`); one with nothing left stays short
+and the coverage report marks it `below_minimum` with the reason (never `full`). Topic selection charges a topic
+`min(23 s, evidence_ms)` so thinly evidenced topics are taught, not omitted while time is unused
+(`domain.topic_selection`). A genuine Indian-English voice is still **blocked** (no local en-IN voice installed;
+the only free local candidate found, AI4Bharat Indic-TTS `en`, needs ~3-4 GB with PyTorch and the disk has
+3.2 GB free); British English is never labelled Indian.
+
+**Authentication mode (owner, 2026-11-04): sign-in is switched off for the current release.** `AUTH_MODE=anonymous` (API default;
+web `NEXT_PUBLIC_AUTH_MODE`, build time) gives every browser a private visitor session (`POST /v1/auth/anonymous`, migration
+**0025**: role `anonymous`, `users.anonymous_token_hash` + `last_seen_at`). Visitors own projects like administrators (policies
+`require_member*`) but only their own (404 otherwise rule 9), never `/v1/admin` or training. Limits `ANON_*`, clean-up
+`scripts/purge_anonymous_users.py`. `AUTH_MODE=clerk` + `NEXT_PUBLIC_AUTH_MODE=clerk` restores sign-in unchanged (README, "Sign-in is
+switched off"). The Training item is out of the sidebar (pages and API remain). Head is now **0025**.
+
+**One application (owner, 2026-11-04; `docs/one-application-2026-11-04.md`).** The only normal address is **http://localhost:3000**
+(API :8000, database `edutoon`, two workers), started by `scripts/start-edutoon.ps1` and stopped by `scripts/stop-edutoon.ps1`; the QA
+launchers are test tools only. `LOCAL_WORKSPACE_OWNER_EMAIL` (`apps/api/.env`, default empty = off; no migration) lets a guest session on
+this machine work as one *existing* account's projects - only when `ENVIRONMENT=development`, the caller is loopback and no proxy header
+is present - with the `anonymous` role (no administration, no training) and without the guest project cap
+(`domain.anonymous_session.local_workspace_applies`, `services.anonymous_sessions.adopt_local_workspace_owner`, `tests/test_local_workspace.py`).
+`AUTH_MODE=clerk` still restores sign-in. The render panel keeps showing a stored video when a new render is blocked
+(`render-panel.tsx`, labelled "Previous version"); a keywords-only project opens the script once claims succeed (`lib/workflow.ts`).
+
+**Keyword shape and the script word limit (owner, 2026-11-06; `docs/keyword-shape-and-word-limit-2026-11-06.md`).** A keyword is
+a word or a short phrase of **at most 6 words**, per entry, refused whole (never truncated) by both the web form and the API
+(`domain.topic_tree.MAX_KEYWORD_WORDS`, `details.reason = keyword_too_many_words`) - the fix for a pasted article becoming 200
+"keywords" in a keywords-only lesson (an expected consequence of malformed input, not a grounding defect). Separately,
+`MAX_SCRIPT_WORDS` (default **500**, `domain.script_words`; **Keywords Only mode alone - see "The word limit is Keywords Mode only" below**) is a resource guard enforced by **keeping a script's first 500 words,
+in order, and nothing after them** (`truncate_to_word_limit`; no topic or passage is chosen, rewritten or added, and the limit does
+not change planning). A script *already stored* over the limit is historical data, never edited or deleted, and is refused approval,
+narration, storyboard and render (409 `details.reason = script_over_word_limit`, `services/script_word_limit.py`); the web app shows
+"Over the 500-word limit — regeneration required" for it (`over_word_limit` on the script views). Pasted text as its own mode again was the
+owner's decision and was implemented on 2026-11-16: the wizard offers it as a fourth card (`lib/scope.ts`), nothing
+in the API changed (`source_type: text`, `domain.pasted_text`, 300 to 200,000 characters, no word limit), and the two stale hints
+that said the topics are found from "about 40,000 characters, sampled" were corrected (extraction has read the whole text since 2026-10-27).
+
+**The word budget (owner's audit, 2026-11-07; `apps/api/README.md`, "The word budget").** The first-500-words cut stays
+the last-resort guarantee, but a lesson is now *planned inside* the budget: when the limit is shorter than the
+target, selection, the section plan and the fit trim use the length 500 words allow (`domain/script_budget.py`,
+no tolerance), the opening and the real closing are reserved first, still-too-long text loses whole passages
+(never a topic's last explanation, definition or the closing) before the cut runs, and topics that do not fit are
+**omitted, named and reported** (`topic_selection.word_limited`, coverage class `omitted` "Left out to fit the
+500-word limit") - never deleted. Coverage is judged on the stored script (`concise_coverage` is no longer the plan's
+flag); `GET .../scripts/{id}/coverage` also returns `word_count`, `word_limit`, `conclusion_present`,
+`topics_covered`, `topics_omitted`, `topics_omitted_for_word_limit`. No migration. Not verified with a real
+provider; the Data Science project's 937-word legacy script is untouched.
+
+**The word limit is Keywords Mode only (owner, 2026-11-12).** `MAX_SCRIPT_WORDS` (500) binds a project only when
+`projects.source_type == "topic"` (Keywords Only). PDF Only and PDF + Keywords (`source_type: pdf`) have **no fixed
+word limit**: PDF-based lessons have no fixed 500-word script limit; they remain bounded by the configured duration
+and rendering ceiling (`MAX_RENDER_DURATION_MS`, 600 s, plus the cautious duration estimator) and by the claim checks.
+The 50 MB / 50-page limits are upload limits and are unchanged. The rule is
+`domain.script_words.word_limit_for(source_type, limit)` (`None` = no limit); `services.script_word_limit.limit_for_project`
+applies it everywhere the limit was read - generation planning, budget trim, the first-500-words cut, the final gate,
+approval, narration, storyboard, render, the script and coverage reads (`word_limit` is `null`, `over_word_limit` false for
+a PDF project; the coverage read ignores a PDF script's old word-limit job metadata). The web app applies the same rule
+from the project's mode (`lib/script-limit.ts: forProject / wordLimitApplies`). No migration, no data rewritten.
+Tests: `tests/test_word_limit_keywords_only.py` and the web `*.test.*` files that name "PDF".
+
+**Company handover pass (2026-12-05/06; documents in `docs/handover/`).** **Employees create videos**:
+`domain.roles.PROJECT_OWNER_ROLES` is administrator, employee and anonymous visitor; ownership alone decides
+which projects a caller sees (nobody, administrators included, opens another person's - 404). `/v1/admin` stays
+administrator-only; the web app has a `/admin/users` page (invite, role, suspend) and shows employees the
+project screens plus "My learning". This supersedes the older "project routes are administrator-only" text
+above. No migration (head stays **0025**). `AUTH_MODE=anonymous` is refused unless `ENVIRONMENT` is
+development or test (`ANON_ALLOW_OUTSIDE_DEVELOPMENT` overrides); the local-workspace shortcut also needs a
+loopback `Host` header; `docker-compose.yml` publishes Postgres, Redis and MinIO on loopback only.
+`scripts/backup-edutoon.ps1` backs up database, referenced files (verified, `apps/api/scripts/backup_files.py`),
+voices, a Git bundle and uncommitted work, secrets only encrypted; `scripts/check-laptop.ps1` checks a machine.
+**Disk space is the owner's to manage**: a 7B model run grows the Windows pagefile; unloading the model
+(`ollama stop`) releases it. Never push to the public repository.
+
 **Phase 12 has not started and needs the owner's explicit approval.**
 
 ## Commands
@@ -459,6 +585,37 @@ make lint            # lint TypeScript and Python
 make contracts       # regenerate packages/contracts (openapi.json + TypeScript types) after an API change
 make contracts-check # fail if the committed contract is stale
 ```
+
+### Running tests - rules (owner, 2026-11-12)
+
+- **Never run two resource-heavy pytest sessions at the same time**, and do not run the backend and web
+  suites together when they compete for CPU or memory: run them one after the other. Do not run several
+  browser QA sessions at once.
+- If a test times out under contention, **rerun it on its own once the machine is idle**.
+- **Never report a timeout, an interrupted run or a skipped test as passed.** Say what ran, what was
+  stopped or deselected, and record any separately executed result with its own count.
+- The web suite is capped at 6 Vitest workers (`apps/web/vitest.config.mts`; the default of one per core
+  made passing tests time out on a busy machine). Run it as `pnpm exec vitest run`, alone, and do not
+  raise the global timeout to hide a slow test.
+- **Never restart, shut down or sleep the machine - or let it be restarted - while a long test run, render or
+  database operation is in progress.** Check for a pending Windows restart first; finish or stop the work
+  cleanly, then restart. (The full backend run of 2026-11-12 was ended at about 90 % by a Windows restart
+  and could not be counted; see `docs/master-checklist.md`, "The interrupted backend run".) Do not change
+  Windows Update policies or system settings to prevent it without the owner's decision.
+
+### Editing files - line endings (owner, 2026-11-12)
+
+- **Find out a file's line-ending convention before editing it, and keep it**: a CRLF file stays CRLF, an LF
+  file stays LF. Never normalise a whole file for a small change; check `git diff --stat` for an edit that
+  touches every line.
+- **Do not rely on Git Bash `grep` alone to check line endings.** It once reported zero CRLF lines in a file
+  that a byte-level count showed was entirely CRLF. Count CRLF, bare LF and bare CR with a byte-level
+  inspection or a small script (read the file in binary, or with `newline=''`).
+- **Never run `prettier --write` over a directory** (`components`, `lib`, ...): this repository's working
+  copies are partly CRLF and it rewrites them to LF. Format only the files you changed, and recheck their
+  line endings.
+- After editing, check again for **mixed line endings**: in a CRLF file the bare-LF and bare-CR counts must be
+  zero (and the reverse for an LF file).
 
 The web app needs **Node >= 22** (`.nvmrc`, `engines`) and pnpm through Corepack. API shapes
 in TypeScript are generated from the API's OpenAPI document (`@edutoon/contracts`); never

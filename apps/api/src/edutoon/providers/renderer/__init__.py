@@ -10,6 +10,7 @@ from edutoon.providers.renderer.base import (
     RenderedChunk,
     Renderer,
     RendererError,
+    SpeechClip,
 )
 from edutoon.providers.renderer.engine import PillowFfmpegRenderer
 
@@ -28,5 +29,6 @@ __all__ = [
     "RenderedChunk",
     "Renderer",
     "RendererError",
+    "SpeechClip",
     "get_renderer",
 ]

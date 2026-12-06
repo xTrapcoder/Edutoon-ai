@@ -1,0 +1,67 @@
+[
+  {
+    "text": "",
+    "words": 0,
+    "why": "empty text"
+  },
+  {
+    "text": "   \n\t ",
+    "words": 0,
+    "why": "only whitespace"
+  },
+  {
+    "text": "one",
+    "words": 1,
+    "why": "a single word"
+  },
+  {
+    "text": "one two  three",
+    "words": 3,
+    "why": "repeated spaces"
+  },
+  {
+    "text": "one\ntwo\n\nthree\tfour",
+    "words": 4,
+    "why": "newlines and tabs separate words"
+  },
+  {
+    "text": "  padded at both ends  ",
+    "words": 4,
+    "why": "leading and trailing space"
+  },
+  {
+    "text": "no\u00a0break",
+    "words": 2,
+    "why": "a no-break space separates words"
+  },
+  {
+    "text": "a\u0085b",
+    "words": 1,
+    "why": "U+0085 is not whitespace to JavaScript"
+  },
+  {
+    "text": "a\u200bb",
+    "words": 1,
+    "why": "a zero-width space is not whitespace"
+  },
+  {
+    "text": "x\ufeffy",
+    "words": 2,
+    "why": "the byte order mark is whitespace to JavaScript"
+  },
+  {
+    "text": "a\u3000b",
+    "words": 2,
+    "why": "an ideographic space separates words"
+  },
+  {
+    "text": "It is well-known that 3.5 percent (about 1/2) of data-driven work fails.",
+    "words": 12,
+    "why": "punctuation stays inside its word"
+  },
+  {
+    "text": "Data science [1] uses statistics, mathematics and computing.",
+    "words": 8,
+    "why": "a citation marker is a word"
+  }
+]

@@ -11,9 +11,97 @@ import pytest
 
 from edutoon.domain.script_duration import (
     allocate_topic_budgets,
+    effective_section_floor,
     max_provider_calls,
     split_topic_budget,
 )
+
+# --- effective_section_floor -------------------------------------------------------
+# The owner's "dynamic topic count" rule (2026-10-27): standard depth when the target has
+# time for it, concise coverage when it does not, refusal only when even the absolute
+# floor cannot fit.
+
+
+def test_floor_stays_standard_when_every_topic_fits_at_the_standard_floor() -> None:
+    # 10 topics x 30 s = 300 s <= 600 s target -> standard floor, not concise.
+    result = effective_section_floor(
+        topic_count=10,
+        target_duration_ms=600_000,
+        standard_floor_ms=30_000,
+        absolute_floor_ms=10_000,
+    )
+    assert result.floor_ms == 30_000
+    assert result.concise is False
+
+
+def test_floor_drops_to_largest_below_standard_when_topics_exceed_standard_fit() -> None:
+    # 25 topics x 30 s = 750 s > 600 s target. 600 // 25 = 24 s, still above the 10 s
+    # absolute floor, so coverage is concise at 24 s per section.
+    result = effective_section_floor(
+        topic_count=25,
+        target_duration_ms=600_000,
+        standard_floor_ms=30_000,
+        absolute_floor_ms=10_000,
+    )
+    assert result.floor_ms == 24_000
+    assert result.concise is True
+
+
+def test_floor_at_the_absolute_edge_is_still_accepted_as_concise() -> None:
+    # 60 topics x 10 s = exactly 600 s target -> accepted at the absolute floor.
+    result = effective_section_floor(
+        topic_count=60,
+        target_duration_ms=600_000,
+        standard_floor_ms=30_000,
+        absolute_floor_ms=10_000,
+    )
+    assert result.floor_ms == 10_000
+    assert result.concise is True
+
+
+def test_floor_between_standard_and_absolute_is_target_divided_by_topic_count() -> None:
+    # 59 topics against 600 s: 600_000 // 59 = 10_169 ms per section. Concise, and still
+    # above the 10 s absolute floor (just).
+    result = effective_section_floor(
+        topic_count=59,
+        target_duration_ms=600_000,
+        standard_floor_ms=30_000,
+        absolute_floor_ms=10_000,
+    )
+    assert result.floor_ms == 10_169
+    assert result.concise is True
+
+
+def test_refuses_when_even_the_absolute_floor_cannot_fit() -> None:
+    # 61 topics x 10 s = 610 s > 600 s target -> cannot fit even the absolute floor.
+    with pytest.raises(ValueError, match="absolute floor"):
+        effective_section_floor(
+            topic_count=61,
+            target_duration_ms=600_000,
+            standard_floor_ms=30_000,
+            absolute_floor_ms=10_000,
+        )
+
+
+def test_refuses_a_configuration_bug_with_absolute_above_standard() -> None:
+    with pytest.raises(ValueError, match="standard_floor_ms must be >="):
+        effective_section_floor(
+            topic_count=1,
+            target_duration_ms=600_000,
+            standard_floor_ms=10_000,
+            absolute_floor_ms=30_000,
+        )
+
+
+def test_refuses_zero_topics() -> None:
+    with pytest.raises(ValueError, match="topic_count"):
+        effective_section_floor(
+            topic_count=0,
+            target_duration_ms=600_000,
+            standard_floor_ms=30_000,
+            absolute_floor_ms=10_000,
+        )
+
 
 # --- allocate_topic_budgets --------------------------------------------------------
 
@@ -222,3 +310,18 @@ def test_decide_length_correction(estimated, limited, expected):
     from edutoon.domain.script_duration import decide_length_correction
 
     assert decide_length_correction(estimated, 300_000, 0.15, evidence_limited=limited) == expected
+
+
+def test_a_topic_can_be_given_a_larger_floor_of_its_own():
+    """A section shared by two topics needs the topic floor for each (2026-10-29)."""
+    shared, single = uuid4(), uuid4()
+    budgets = allocate_topic_budgets(
+        topic_ids=[shared, single],
+        claim_counts={shared: 1, single: 9},
+        target_duration_ms=25_000,
+        min_section_duration_ms=10_000,
+        min_durations_ms={shared: 11_500},
+    )
+    assert [b.duration_ms for b in budgets][0] >= 11_500
+    assert [b.duration_ms for b in budgets][1] >= 10_000
+    assert sum(b.duration_ms for b in budgets) == 25_000

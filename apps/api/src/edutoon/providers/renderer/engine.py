@@ -15,7 +15,8 @@ from pathlib import Path
 
 import structlog
 
-from edutoon.providers.renderer import ffmpeg_tools
+from edutoon.domain import mouth_track
+from edutoon.providers.renderer import ffmpeg_tools, speech_levels
 from edutoon.providers.renderer.base import (
     AssemblySpec,
     ChunkSpec,
@@ -40,6 +41,17 @@ class PillowFfmpegRenderer:
 
     def _render_chunk_sync(self, spec: ChunkSpec, dest: Path) -> RenderedChunk:
         started = time.perf_counter()
+        mouth: tuple[int, ...] | None = None
+        if spec.presenter and spec.speech:
+            # The presenter's mouth follows the narration; a narration that cannot be read fails the
+            # chunk rather than rendering a mouth that silently never moves.
+            mouth = mouth_track.chunk_shapes(
+                [
+                    mouth_track.MouthClip(speech_levels.shapes_for_wav(clip.path), clip.offset_ms)
+                    for clip in spec.speech
+                ],
+                spec.duration_ms,
+            )
         try:
             compositor = SceneCompositor(
                 template=spec.template,
@@ -50,6 +62,9 @@ class PillowFfmpegRenderer:
                 duration_ms=spec.duration_ms,
                 enter_fade_ms=spec.enter_fade_ms,
                 exit_fade_ms=spec.exit_fade_ms,
+                badge=spec.badge,
+                presenter=spec.presenter,
+                mouth=mouth,
             )
         except Exception as exc:  # noqa: BLE001 - any drawing failure is a render failure
             log.error("render.scene_setup_failed", template=spec.template, error=repr(exc))

@@ -13,7 +13,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from edutoon.domain.roles import AssignableStatus, InvitationStatus, Role, normalise_email
+from edutoon.domain.roles import (
+    AssignableStatus,
+    InvitationStatus,
+    Role,
+    StoredRole,
+    normalise_email,
+)
 from edutoon.services.invitations import InvitationCreated, InvitationRecord
 from edutoon.services.users import UserRecord
 
@@ -24,7 +30,7 @@ class MeResponse(BaseModel):
     id: UUID
     email: str
     display_name: str | None
-    role: Role
+    role: StoredRole
 
     @classmethod
     def from_record(cls, user: UserRecord) -> MeResponse:

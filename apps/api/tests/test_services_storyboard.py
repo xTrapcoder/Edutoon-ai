@@ -934,12 +934,16 @@ async def test_a_structurally_invalid_visual_is_dropped_the_scene_and_job_surviv
     assert job.status == "succeeded"
     assert job.result["outcome"] == "complete"
     assert status.is_complete is True
+    # With no picture left, the loose labels are not drawn as one: the narration is shown instead.
     [scene] = status.segments[0].scenes
+    assert scene.scene.template == "split_text_illustration"
+    assert scene.scene.content["text"] == WATER
     illustration = scene.scene.content["illustration"]
     assert "visual" not in illustration
     assert illustration["visual_dropped"] is True
-    assert illustration["description"] == "The water cycle"  # the rest of the scene is kept
-    assert scene.scene.content["labels"] == [{"text": "Ocean", "position": "left"}]
+    assert illustration["description"] == "The water cycle"
+    assert "labels" not in scene.scene.content
+    assert job.result["empty_diagram_count"] == 1
 
 
 async def test_dropping_a_visual_is_never_silent_it_is_counted_in_the_status_and_the_job(
@@ -1007,14 +1011,19 @@ async def test_dropped_visuals_are_counted_across_scenes_and_segments(db_session
         0: _diagram(invalid, with_labels=True) * 2,
         1: _diagram(_flow_visual("Water evaporates", "Rain falls")),
     }
-    _job, status, _ = await _run(
+    job, status, _ = await _run(
         db_session,
         monkeypatch,
         responses,
         narrations=[WATER, WATER],
         durations=[10_000, 8_000],
     )
-    assert status.dropped_visual_count == 2
+    # The job counts every diagram it dropped; the read model counts the scenes that are stored,
+    # and two empty pictures of one segment become a single statement of its narration.
+    assert job.result["dropped_visual_count"] == 2
+    assert job.result["empty_diagram_count"] == 2
+    assert [len(segment.scenes) for segment in status.segments] == [1, 1]
+    assert status.dropped_visual_count == 1
     assert status.is_complete is True
 
 
@@ -1355,7 +1364,10 @@ async def test_a_rewrite_that_fixes_an_invented_word_is_accepted_and_the_first_d
         "'Basics'" in text and "not in the narration" in text for text in llm.received_corrections
     )
     [scene] = await scenes_repo.list_by_segment_id(db_session, segments[0].id)
-    assert scene.content == {"title": "Photosynthesis", "subtitle": "In the leaf"}
+    assert {k: v for k, v in scene.content.items() if k != "rules_version"} == {
+        "title": "Photosynthesis",
+        "subtitle": "In the leaf",
+    }
 
 
 async def test_scene_text_that_stays_fabricated_falls_back_to_the_narrations_own_words(
@@ -1396,8 +1408,9 @@ async def test_scene_text_that_stays_fabricated_falls_back_to_the_narrations_own
         assert job.result["failed_segment_ids"] == []
         assert job.result["provenance_text_fallback_count"] == 1
         [scene] = await scenes_repo.list_by_segment_id(db_session, segments[0].id)
-        assert scene.template == "bullet_points"
-        assert scene.content["bullets"] == ["Now, let's talk", "about divergent boundaries"]
+        # One short sentence with no real clause break is shown whole, never cut in two.
+        assert scene.template == "split_text_illustration"
+        assert scene.content["text"] == "Now, let's talk about divergent boundaries."
         assert "42" not in str(scene.content)
     finally:
         get_settings.cache_clear()

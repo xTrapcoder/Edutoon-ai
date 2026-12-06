@@ -27,3 +27,13 @@ test-output*.txt
 
 # Downloaded local model files (Piper TTS voices - `make voices`)
 apps/api/var/
+
+.next-qa-*/
+
+# Logs and process ids written by scripts/start-edutoon.ps1
+.run/
+
+# Local media and QA voice samples (voice licence undecided; never committed)
+Claude outputs/
+apps/web/public/qa-voice-samples/
+/video-*.mp4

@@ -245,6 +245,33 @@ async def update_for_project(
     return _from_row(row) if row is not None else None
 
 
+async def set_status_for_project(
+    session: AsyncSession, *, project_id: UUID, topic_ids: Sequence[UUID], status: str
+) -> list[ProjectTopicRecord]:
+    """Give every topic in ``topic_ids`` that belongs to ``project_id`` the review decision
+    ``status``, in one statement, and return the rows that actually changed (a topic that already
+    had ``status`` is left untouched, so its ``updated_at`` does not move). Ids that belong to
+    another project match nothing - the same project scoping as :func:`update_for_project`.
+    """
+    if not topic_ids:
+        return []
+    stmt = (
+        project_topics.update()
+        .where(
+            project_topics.c.project_id == project_id,
+            project_topics.c.id.in_(list(topic_ids)),
+            project_topics.c.status != status,
+        )
+        .values(status=status)
+        .returning(*project_topics.c)
+    )
+    try:
+        result = await session.execute(stmt)
+    except IntegrityError as exc:
+        raise_conflict_from_integrity_error(exc)
+    return [_from_row(row) for row in result.mappings().all()]
+
+
 async def delete_derived_by_project(session: AsyncSession, project_id: UUID) -> int:
     """Delete every topic of ``project_id`` that was *not* typed in by the
     user (``origin != 'user'``), and - via the ``parent_id`` and

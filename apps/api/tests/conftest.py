@@ -52,6 +52,11 @@ _TEST_ENV = {
     "SCRIPT_FALLBACK_TO_CLAIMS": "false",
     "STORYBOARD_FALLBACK_TO_TEXT": "false",
     "SCRIPT_FIXED_CLOSING": "false",
+    "SCRIPT_FIXED_OPENING": "false",
+    # The production word limit is 500 (``MAX_SCRIPT_WORDS``); test_script_word_limit.py holds the
+    # default and runs every case with the real limit. The older script tests pad one passage to a
+    # five-minute target (675 words) to test something else, so here the limit is out of the way.
+    "MAX_SCRIPT_WORDS": "100000",
 }
 
 for key, value in _TEST_ENV.items():

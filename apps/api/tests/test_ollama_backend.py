@@ -311,6 +311,33 @@ async def test_embeddings_are_requested_untruncated_and_padded_to_the_column_wid
     assert seen[0]["options"] == {"num_ctx": 8192}
 
 
+async def test_embeddings_on_the_cpu_ask_ollama_for_no_gpu_layers() -> None:
+    """Regression (2026-10-29): on a 4 GB GPU the embedding model evicted the language model on
+    every claim; ``num_gpu: 0`` keeps it on the CPU."""
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json={"embeddings": [[1.0, 0.0]]})
+
+    client = LocalEmbeddingsClient(
+        base_url="http://ollama.test",
+        timeout_seconds=30,
+        num_ctx=8192,
+        on_cpu=True,
+        transport=httpx.MockTransport(handler),
+    )
+    await Embeddings(client, model="embed-test").embed(["alpha"])
+
+    assert seen[0]["options"] == {"num_ctx": 8192, "num_gpu": 0}
+
+
+def test_the_embedding_model_runs_on_the_cpu_by_default() -> None:
+    from edutoon.core.config import Settings
+
+    assert Settings.model_fields["OLLAMA_EMBED_ON_CPU"].default is True
+
+
 def _cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b, strict=True))
     return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))

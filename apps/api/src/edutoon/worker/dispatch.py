@@ -127,7 +127,11 @@ async def _handle_generate_script(
     if await deck_lesson_service.job_is_for_deck(session, job_id):
         return await deck_lesson_service.run_generate_script_job(session, job_id=job_id)
     return await scripts_service.run_generate_script_job(
-        session, providers.script_llm, job_id=job_id, sessionmaker=sessionmaker
+        session,
+        providers.script_llm,
+        job_id=job_id,
+        sessionmaker=sessionmaker,
+        embeddings=providers.embeddings,
     )
 
 
@@ -140,7 +144,7 @@ async def _handle_extract_topics(
     if await deck_lesson_service.job_is_for_deck(session, job_id):
         return await deck_lesson_service.run_extract_topics_job(session, job_id=job_id)
     return await topic_extraction_service.run_extract_topics_job(
-        session, providers.llm, job_id=job_id
+        session, providers.llm, job_id=job_id, sessionmaker=sessionmaker
     )
 
 
@@ -153,7 +157,13 @@ async def _handle_extract_claims(
     if await deck_lesson_service.job_is_for_deck(session, job_id):
         return await deck_lesson_service.run_extract_claims_job(session, job_id=job_id)
     return await claim_extraction_service.run_extract_claims_job(
-        session, providers.embeddings, providers.llm, job_id=job_id
+        session,
+        providers.embeddings,
+        providers.llm,
+        job_id=job_id,
+        # In the worker each finished topic is committed as it ends (resumable); tests that pass
+        # no sessionmaker keep the whole job in their own transaction.
+        checkpoint=sessionmaker is not None,
     )
 
 

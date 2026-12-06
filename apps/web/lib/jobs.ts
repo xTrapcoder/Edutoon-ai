@@ -336,6 +336,17 @@ export interface RemovedSentence {
   topic: string | null;
   /** The rest of that passage was too short to read out, so the whole passage went. */
   segmentDropped: boolean;
+  /**
+   * The sentence was not lost: it was replaced by the verified statement it paraphrased, which is
+   * read out (and cited) in its place.
+   */
+  restated: boolean;
+  /**
+   * Why it was taken out: `judge` - the AI support judge found no verified claim for it; `rule` - it
+   * broke the script's own rules (it cited nothing, or named a figure or name no claim contains).
+   * `null` for a script written before the cause was recorded.
+   */
+  cause: 'judge' | 'rule' | null;
 }
 
 export interface SupportCheck {
@@ -368,6 +379,52 @@ export interface ScriptChecks {
    * claims cannot carry more (nothing was padded), or claims went unused. `null` otherwise.
    */
   shortfall: ScriptLength | null;
+  /**
+   * True when this script covers more topics than its target has standard-depth time for: each
+   * topic got a shorter section (down to the absolute floor) rather than the generation being
+   * refused. The job's own ``section_floor_ms`` says how short, in ms per section.
+   */
+  conciseCoverage: boolean;
+  /** The actual per-section floor used (ms), or `null` when the generation ran at standard depth. */
+  sectionFloorMs: number | null;
+  /**
+   * True when neighbouring topics share sections (more topics than sections of the shortest
+   * useful length fit in the target); the topic-coverage report says what each one got.
+   */
+  groupedSections: boolean;
+  /**
+   * Set when the written script was well over its target and whole passages were left out to fit
+   * it (never a topic's last explanation or its definition); `null` when nothing was left out.
+   */
+  targetFit: TargetFit | null;
+  /** The accepted topics left out so every topic in the lesson gets a real explanation. */
+  topicSelection: TopicSelection | null;
+}
+
+export interface TopicSelection {
+  accepted: number;
+  selected: number;
+  omitted: string[];
+  /** Accepted topics nothing verified supports: left out of the lesson, never taught. */
+  noEvidence: string[];
+  /** The target that would let every accepted topic be explained properly. */
+  neededForAllMs: number;
+  /** True when the word limit, not the target length, is what the lesson was planned inside. */
+  wordLimited: boolean;
+}
+
+export interface TargetFit {
+  targetMs: number;
+  beforeMs: number;
+  afterMs: number;
+  /** False when every topic was down to its last explanation and the script stayed long. */
+  withinTolerance: boolean;
+  removedPassages: number;
+  /**
+   * True when some topic had to go below the meaningful share every topic is otherwise kept at
+   * (`topic_floor_ms`) to bring the script within the target's tolerance.
+   */
+  floorRelaxed: boolean;
 }
 
 /**
@@ -401,6 +458,8 @@ export function readScriptChecks(
           reason: typeof entry.reason === 'string' ? entry.reason : '',
           topic: typeof entry.topic === 'string' ? entry.topic : null,
           segmentDropped: entry.segment_dropped === true,
+          restated: entry.restated === true,
+          cause: entry.cause === 'judge' || entry.cause === 'rule' ? entry.cause : null,
         });
       }
     }
@@ -429,7 +488,69 @@ export function readScriptChecks(
     reason !== null && estimatedMs !== null && targetMs !== null
       ? { estimatedMs, targetMs, reason }
       : null;
-  return { generalKnowledge, support, shortfall };
+  const conciseCoverage = job.result.concise_coverage === true;
+  const sectionFloorMs = conciseCoverage ? asCount(job.result.section_floor_ms) : null;
+  const groupedSections = job.result.grouped_sections === true;
+  const rawFit: unknown = job.result.target_fit;
+  let targetFit: TargetFit | null = null;
+  if (isRecord(rawFit)) {
+    const fitTarget = asCount(rawFit.target_ms);
+    const before = asCount(rawFit.before_ms);
+    const after = asCount(rawFit.after_ms);
+    const removedPassages = Array.isArray(rawFit.removed) ? rawFit.removed.length : 0;
+    const withinTolerance = rawFit.within_tolerance !== false;
+    if (
+      fitTarget !== null &&
+      before !== null &&
+      after !== null &&
+      (removedPassages > 0 || !withinTolerance)
+    ) {
+      targetFit = {
+        targetMs: fitTarget,
+        beforeMs: before,
+        afterMs: after,
+        withinTolerance,
+        removedPassages,
+        floorRelaxed: rawFit.floor_relaxed === true,
+      };
+    }
+  }
+  const rawSelection: unknown = job.result.topic_selection;
+  let topicSelection: TopicSelection | null = null;
+  if (isRecord(rawSelection) && Array.isArray(rawSelection.omitted)) {
+    const omitted = rawSelection.omitted.filter((t): t is string => typeof t === 'string');
+    const noEvidence = Array.isArray(rawSelection.no_evidence)
+      ? rawSelection.no_evidence.filter((t): t is string => typeof t === 'string')
+      : [];
+    const accepted = asCount(rawSelection.accepted);
+    const selected = asCount(rawSelection.selected);
+    const neededForAllMs = asCount(rawSelection.needed_for_all_ms);
+    if (
+      omitted.length + noEvidence.length > 0 &&
+      accepted !== null &&
+      selected !== null &&
+      neededForAllMs !== null
+    ) {
+      topicSelection = {
+        accepted,
+        selected,
+        omitted,
+        noEvidence,
+        neededForAllMs,
+        wordLimited: rawSelection.word_limited === true,
+      };
+    }
+  }
+  return {
+    generalKnowledge,
+    support,
+    shortfall,
+    conciseCoverage,
+    sectionFloorMs,
+    groupedSections,
+    targetFit,
+    topicSelection,
+  };
 }
 
 export interface WeakCitation {

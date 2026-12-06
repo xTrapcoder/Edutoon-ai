@@ -9,6 +9,8 @@
  * shows a raw response.
  */
 
+import { isAnonymousMode } from '@/lib/auth/mode';
+
 export type ApiErrorKind =
   | 'network'
   | 'timeout'
@@ -206,6 +208,13 @@ export function describeError(error: unknown, options: DescribeOptions = {}): Er
     };
   }
 
+  if (error.status === 429) {
+    return {
+      title: `We couldn't ${action} right now`,
+      message: error.serverMessage ?? 'There have been too many requests. Please try again later.',
+    };
+  }
+
   switch (error.kind) {
     case 'network':
       return {
@@ -218,10 +227,16 @@ export function describeError(error: unknown, options: DescribeOptions = {}): Er
         message: `We didn't get a reply in time. Nothing is lost - please try to ${action} again.`,
       };
     case 'unauthorized':
-      return {
-        title: 'Your session has ended',
-        message: 'Please sign in again to continue.',
-      };
+      return isAnonymousMode
+        ? {
+            title: 'Your visit was reset',
+            message:
+              'Reload the page to start again. Projects from the earlier visit are not kept.',
+          }
+        : {
+            title: 'Your session has ended',
+            message: 'Please sign in again to continue.',
+          };
     case 'not_found':
       return {
         title: "We couldn't find that",

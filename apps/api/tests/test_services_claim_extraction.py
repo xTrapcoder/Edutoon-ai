@@ -574,6 +574,64 @@ async def test_a_malformed_response_for_one_topic_does_not_stop_the_others(db_se
     assert await claim_verifications_repo.list_claim_texts_by_topic(db_session, bad_topic.id) == []
 
 
+async def test_in_the_worker_each_finished_topic_is_committed_as_it_ends(db_session, monkeypatch):
+    """Regression (2026-10-29): a 40-topic extraction ran for hours in one transaction, so a stopped
+    worker lost every verified claim. In the worker (``checkpoint``) the job's start and each
+    finished topic are committed; a failed topic commits nothing of its own."""
+    owner, project = await _project(db_session)
+    await _accepted_keyword_topic(db_session, project, "Good")
+    await _accepted_keyword_topic(db_session, project, "Bad")
+    await _accepted_keyword_topic(db_session, project, "Also good")
+    llm, _ = _dispatching_llm(
+        monkeypatch,
+        claims_responses=[
+            _message({"claims": [{"text": "A good claim."}]}, name="submit_claims"),
+            _message({"not_claims": []}, name="submit_claims"),
+            _message({"claims": [{"text": "Another claim."}]}, name="submit_claims"),
+        ],
+    )
+    embeddings = _fake_embeddings(monkeypatch)
+    commits: list[int] = []
+
+    async def counted_commit() -> None:  # the test's transaction is rolled back afterwards
+        commits.append(1)
+
+    monkeypatch.setattr(db_session, "commit", counted_commit)
+    job = await jobs_repo.create(
+        db_session,
+        project_id=project.id,
+        kind="extract_claims",
+        payload={"project_id": str(project.id), "replace": False},
+    )
+
+    finished = await service.run_extract_claims_job(
+        db_session, embeddings, llm, job_id=job.id, checkpoint=True
+    )
+
+    assert finished.result["topics_processed"] == 2
+    assert len(commits) == 1 + 2  # the start, then each of the two finished topics
+
+
+async def test_outside_the_worker_nothing_is_committed_mid_job(db_session, monkeypatch):
+    owner, project = await _project(db_session)
+    await _accepted_keyword_topic(db_session, project, "Good")
+    llm, _ = _dispatching_llm(
+        monkeypatch,
+        claims_responses=[_message({"claims": [{"text": "A good claim."}]}, name="submit_claims")],
+    )
+    embeddings = _fake_embeddings(monkeypatch)
+    commits: list[int] = []
+
+    async def counted_commit() -> None:
+        commits.append(1)
+
+    monkeypatch.setattr(db_session, "commit", counted_commit)
+
+    finished = await _run(db_session, llm, embeddings, project_id=project.id)
+
+    assert finished.status == "succeeded" and commits == []
+
+
 async def test_every_topic_failing_marks_the_whole_job_failed(db_session, monkeypatch):
     owner, project = await _project(db_session)
     await _accepted_keyword_topic(db_session, project)

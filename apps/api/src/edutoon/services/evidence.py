@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edutoon.core.config import get_settings
 from edutoon.core.errors import ConflictError, JobAbandonedError, NotFoundError
 from edutoon.core.pagination import DEFAULT_PAGE_SIZE, Page
+from edutoon.domain.claim_attribution import splice_rationale, spliced_claim
 from edutoon.domain.claim_grounding import (
     CITATION_COVERAGE_FLOOR,
     best_covering_passage,
@@ -417,6 +418,15 @@ async def verify_claim(
         if invented:
             status = "partially_supported"
             rationale = downgrade_rationale(rationale, invented)
+    if status == "supported":
+        # Every word of a claim can be on the page it cites and the page still not say it: the
+        # judge approved "The exit load is a percentage of the fund's assets" from a page that says
+        # that of the expense ratio. A claim whose predicate was taken from a sentence about
+        # something it never names is not treated as established (``domain.claim_attribution``).
+        spliced = spliced_claim(claim_text, [chunk.content for chunk, _ in cited])
+        if spliced is not None:
+            status = "partially_supported"
+            rationale = splice_rationale(rationale, spliced)
 
     # A passage can be cited once per verification (a uniqueness rule in the database); a judge that
     # names the same passage twice, or a corrected citation that lands on one it already cited,

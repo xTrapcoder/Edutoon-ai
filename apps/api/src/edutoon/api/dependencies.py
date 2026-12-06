@@ -9,13 +9,16 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from edutoon.core.config import get_settings
 from edutoon.core.errors import AccountInactiveError, UnauthorizedError
 from edutoon.db.session import get_session
+from edutoon.domain import anonymous_session as anonymous_domain
 from edutoon.providers.cache import Redis
 from edutoon.providers.clerk import ClerkTokenError, verify_token
 from edutoon.providers.embeddings import Embeddings
 from edutoon.providers.llm import LLM
 from edutoon.providers.storage import Storage
+from edutoon.services.anonymous_sessions import adopt_local_workspace_owner, resolve_visitor
 from edutoon.services.auth import resolve_user
 from edutoon.services.users import UserRecord
 
@@ -75,6 +78,7 @@ def _extract_bearer_token(authorization: str | None) -> str:
 
 
 async def get_current_user(
+    request: Request,
     session: Annotated[AsyncSession, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> UserRecord:
@@ -89,11 +93,24 @@ async def get_current_user(
     (``api.policies``), which every route must declare.
     """
     token = _extract_bearer_token(authorization)
-    try:
-        claims = verify_token(token)
-    except ClerkTokenError as exc:
-        raise UnauthorizedError("Invalid or expired authentication token.") from exc
-    user = await resolve_user(session, claims)
+    if anonymous_domain.looks_like_token(token):
+        # An anonymous visitor's session (``AUTH_MODE=anonymous`` only; refused otherwise).
+        user = await resolve_visitor(session, token)
+        settings = get_settings()
+        if anonymous_domain.local_workspace_applies(
+            environment=settings.ENVIRONMENT,
+            owner_email=settings.LOCAL_WORKSPACE_OWNER_EMAIL,
+            client_host=request.client.host if request.client else None,
+            host_header=request.headers.get("host"),
+            header_names=list(request.headers.keys()),
+        ):
+            user = await adopt_local_workspace_owner(session, user)
+    else:
+        try:
+            claims = verify_token(token)
+        except ClerkTokenError as exc:
+            raise UnauthorizedError("Invalid or expired authentication token.") from exc
+        user = await resolve_user(session, claims)
     if user.status != "active":
         raise AccountInactiveError("This account is not active.")
     return user

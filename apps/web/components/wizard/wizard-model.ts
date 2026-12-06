@@ -1,5 +1,5 @@
 import type { Language, Orientation, ProjectSourceType } from '@edutoon/contracts';
-import { durationProblem } from '@/lib/generation-settings';
+import { durationProblem, type DurationRange } from '@/lib/generation-settings';
 import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
 
 /**
@@ -8,10 +8,23 @@ import { INSTRUCTIONS_OFFERED, OFFERED_MODES } from '@/lib/scope';
  * before an upload, with a message that says what to do.
  */
 
-export const MAX_UPLOAD_MB = 100;
+export const MAX_UPLOAD_MB = 50;
 export const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
-export const MAX_KEYWORDS = 30;
+/** Mirrors `MAX_PDF_PAGES` in the API: strictly 50 pages, independent of the size limit. */
+export const MAX_PDF_PAGES = 50;
+/** Mirrors `MAX_USER_KEYWORDS` in the API: a resource ceiling, not a topic cap - topics are read in batches. */
+export const MAX_KEYWORDS = 500;
 export const MAX_KEYWORD_CHARS = 120;
+/** The most words one keyword may have: a word or a short phrase, never a passage. */
+export const MAX_KEYWORD_WORDS = 6;
+/** Entries in one action from which the person is asked to confirm (not a cap - see MAX_KEYWORDS). */
+export const BULK_KEYWORD_THRESHOLD = 50;
+/** What a person is asked when they submit that many keywords at once. */
+export const BULK_KEYWORDS_MESSAGE =
+  "You've added a large number of keywords at once. If you pasted an article or document, EduToon reads documents through PDF upload. Keywords Only is designed for individual terms and short phrases. Would you like to continue?";
+/** What a person is told when an entry is over - the same sentence the API sends. */
+export const KEYWORD_PHRASE_MESSAGE =
+  'EduToon Keywords Only accepts keywords and short phrases, not paragraphs or article passages. If you want to create a lesson from existing content, upload your PDF instead.';
 export const MAX_TITLE_CHARS = 200;
 /** Mirrors `domain.pasted_text` in the API: the least and most pasted text it accepts. */
 export const MIN_TEXT_CHARS = 300;
@@ -19,14 +32,24 @@ export const MAX_TEXT_CHARS = 200_000;
 /** Mirrors `domain.instructions` in the API: the most instruction text it accepts. */
 export const MAX_INSTRUCTIONS_CHARS = 2_000;
 
-export type SourceMode = 'pdf' | 'pptx' | 'text' | 'both' | 'instructions' | 'scan';
+/**
+ * Every mode the form knows. Only the four in `lib/scope.ts` are offered; `instructions`, `scan`
+ * and `pptx` are kept so the model still describes projects made before 2026-10-27.
+ */
+export type SourceMode = 'pdf' | 'keywords' | 'both' | 'pptx' | 'text' | 'instructions' | 'scan';
 
 /** What a person is told when a mode is not offered. */
 export const MODE_UNAVAILABLE_MESSAGE =
-  'That way of making a video is not offered. Upload a PDF or paste your own text instead.';
+  'That way of making a video is not offered. Upload a PDF, type keywords, do both, or paste text.';
 
-/** Whether the wizard offers a mode at all (`lib/scope.ts`): the five offered modes only. */
+/** Whether the wizard offers a mode at all (`lib/scope.ts`): the four offered modes only. */
 export const isModeAvailable = (mode: SourceMode): boolean => OFFERED_MODES.includes(mode);
+
+/**
+ * A keywords-only lesson has no document to check against: it rests on the AI's general knowledge,
+ * which the API records as exactly that and the video says aloud in its first sentence.
+ */
+export const usesGeneralKnowledge = (mode: SourceMode): boolean => mode === 'keywords';
 
 export interface WizardValues {
   title: string;
@@ -41,6 +64,8 @@ export interface WizardValues {
   /** The target length in milliseconds - any whole number of seconds in range. */
   durationMs: number;
   language: Language;
+  /** The chosen PDF's page count when it could be read here; null or absent when unknown. */
+  filePages?: number | null;
 }
 
 export const usesPdf = (mode: SourceMode): boolean =>
@@ -48,22 +73,29 @@ export const usesPdf = (mode: SourceMode): boolean =>
 export const usesDeck = (mode: SourceMode): boolean => mode === 'pptx';
 /** Whether the project is made from an uploaded file (a PDF or a PowerPoint deck). */
 export const usesFile = (mode: SourceMode): boolean => usesPdf(mode) || usesDeck(mode);
-export const usesKeywords = (mode: SourceMode): boolean => mode === 'both';
+export const usesKeywords = (mode: SourceMode): boolean => mode === 'keywords' || mode === 'both';
 export const usesText = (mode: SourceMode): boolean => mode === 'text';
-/** Whether the mode asks for instructions: "PDF + instructions" does, and needs them. */
+/**
+ * Whether the form shows the optional instructions box: every PDF mode does. Instructions steer
+ * what is read and how it is taught; they never add a fact the PDF does not contain.
+ */
 export const usesInstructions = (mode: SourceMode): boolean =>
-  INSTRUCTIONS_OFFERED && mode === 'instructions';
-
-/** Whether the mode is the scanned-PDF one, whose pages are read by local OCR. */
-export const usesOcr = (mode: SourceMode): boolean => mode === 'scan';
+  INSTRUCTIONS_OFFERED && usesPdf(mode);
 
 /**
- * The API has three source types the product uses; "PDF + keywords", "PDF + instructions" and
- * "scanned PDF" are PDF projects (with keywords, with instructions, or read by OCR).
+ * Whether scanned pages are read by local OCR. Every PDF mode does this on its own: a page with no
+ * text layer is read on this machine, so a scan needs no mode of its own.
+ */
+export const usesOcr = (mode: SourceMode): boolean => usesPdf(mode);
+
+/**
+ * The API source type behind a mode. Both PDF modes are PDF projects (one with keywords); a
+ * keywords-only project is the API's `topic` type.
  */
 export function projectSourceType(mode: SourceMode): ProjectSourceType {
   if (mode === 'pptx') return 'pptx';
   if (mode === 'text') return 'text';
+  if (mode === 'keywords') return 'topic';
   return 'pdf';
 }
 
@@ -93,6 +125,43 @@ export function fileProblem(file: File, kind: FileKind = 'pdf'): string | null {
   return null;
 }
 
+/** A readable problem with a PDF's page count, or null if it is within the limit or unknown. */
+export function pageProblem(pages: number | null | undefined): string | null {
+  if (pages == null || pages <= MAX_PDF_PAGES) return null;
+  return `That PDF has ${pages} pages; the most one upload can have is ${MAX_PDF_PAGES}. Split it and upload the part you need.`;
+}
+
+/**
+ * The page count a PDF's own page tree declares, read from its raw bytes, or null when it cannot be
+ * found here (the page tree can sit in a compressed object stream). A best-effort early warning
+ * only: the API counts the pages itself and refuses a PDF over the limit whatever this says.
+ */
+export function pdfPageCount(raw: string): number | null {
+  let largest: number | null = null;
+  for (const match of raw.matchAll(/\/Count\s+(\d+)/g)) {
+    const at = match.index ?? 0;
+    const start = raw.lastIndexOf('<<', at);
+    const end = raw.indexOf('>>', at);
+    if (start < 0 || end < 0) continue;
+    // The page tree's root counts every page; outline dictionaries also carry /Count, so only a
+    // dictionary of /Type /Pages is read.
+    if (!/\/Type\s*\/Pages\b/.test(raw.slice(start, end))) continue;
+    const count = Number(match[1]);
+    if (largest === null || count > largest) largest = count;
+  }
+  return largest;
+}
+
+/** Read a chosen PDF's page count in the browser (see {@link pdfPageCount}); null when unknown. */
+export async function readPdfPageCount(file: Blob): Promise<number | null> {
+  try {
+    const buffer = await file.arrayBuffer();
+    return pdfPageCount(new TextDecoder('latin1').decode(buffer));
+  } catch {
+    return null;
+  }
+}
+
 /** Split typed or pasted text into keywords: commas, semicolons and new lines separate them. */
 export function splitKeywords(raw: string): string[] {
   return raw
@@ -101,8 +170,28 @@ export function splitKeywords(raw: string): string[] {
     .filter((part) => part.length > 0);
 }
 
+/** Whether `raw` has enough entries (`BULK_KEYWORD_THRESHOLD`) to be confirmed before it is added. */
+export function needsBulkConfirmation(raw: string): boolean {
+  return splitKeywords(raw).length >= BULK_KEYWORD_THRESHOLD;
+}
+
+/** How many words an entry has: runs of non-whitespace, the way the API counts them. */
+export function keywordWordCount(entry: string): number {
+  return entry.match(/\S+/g)?.length ?? 0;
+}
+
+/**
+ * The entries of typed or pasted text (split by `splitKeywords`) that are over the word limit.
+ * Each entry is judged on its own - the whole input may be as long as it likes. Never shortened.
+ */
+export function overlongKeywordEntries(raw: string): string[] {
+  return splitKeywords(raw).filter((entry) => keywordWordCount(entry) > MAX_KEYWORD_WORDS);
+}
+
 export interface KeywordMerge {
   keywords: string[];
+  /** Entries over `MAX_KEYWORD_WORDS` words: refused whole, in the order given. */
+  tooManyWords: string[];
   tooLong: number;
   duplicates: number;
   overLimit: number;
@@ -112,12 +201,15 @@ export interface KeywordMerge {
 export function mergeKeywords(current: readonly string[], raw: string): KeywordMerge {
   const keywords = [...current];
   const seen = new Set(keywords.map((keyword) => keyword.toLowerCase()));
+  const tooManyWords: string[] = [];
   let tooLong = 0;
   let duplicates = 0;
   let overLimit = 0;
 
   for (const candidate of splitKeywords(raw)) {
-    if (candidate.length > MAX_KEYWORD_CHARS) {
+    if (keywordWordCount(candidate) > MAX_KEYWORD_WORDS) {
+      tooManyWords.push(candidate);
+    } else if (candidate.length > MAX_KEYWORD_CHARS) {
       tooLong += 1;
     } else if (seen.has(candidate.toLowerCase())) {
       duplicates += 1;
@@ -128,7 +220,7 @@ export function mergeKeywords(current: readonly string[], raw: string): KeywordM
       seen.add(candidate.toLowerCase());
     }
   }
-  return { keywords, tooLong, duplicates, overLimit };
+  return { keywords, tooManyWords, tooLong, duplicates, overLimit };
 }
 
 /** "data_structures-notes.pdf" becomes "Data structures notes". */
@@ -184,7 +276,8 @@ export function sourceErrors(values: WizardValues): SourceErrors {
       errors.file =
         kind === 'pptx' ? 'Choose a PowerPoint deck to upload.' : 'Choose a PDF to upload.';
     else {
-      const problem = fileProblem(values.file, kind);
+      const problem =
+        fileProblem(values.file, kind) ?? (kind === 'pdf' ? pageProblem(values.filePages) : null);
       if (problem) errors.file = problem;
     }
   }
@@ -193,20 +286,21 @@ export function sourceErrors(values: WizardValues): SourceErrors {
     if (problem) errors.text = problem;
   }
   if (usesKeywords(values.mode) && values.keywords.length === 0) {
-    errors.keywords = 'Add at least one keyword.';
+    errors.keywords =
+      values.mode === 'keywords'
+        ? 'Add the topics you want explained.'
+        : 'Add at least one keyword.';
   }
   if (usesInstructions(values.mode)) {
     const problem = instructionsProblem(values.instructions);
     if (problem) errors.instructions = problem;
-    else if (values.instructions.trim() === '')
-      errors.instructions = 'Say how you want the lesson, in your own words.';
   }
   return errors;
 }
 
 export const hasErrors = (errors: object): boolean => Object.keys(errors).length > 0;
 
-export function settingsErrors(values: WizardValues): { duration?: string } {
-  const problem = durationProblem(values.durationMs);
+export function settingsErrors(values: WizardValues, range: DurationRange): { duration?: string } {
+  const problem = durationProblem(values.durationMs, range);
   return problem === null ? {} : { duration: problem };
 }

@@ -26,6 +26,8 @@ import {
 import { deriveWorkflow } from './workflow';
 
 const pdf = project({ source_type: 'pdf' });
+/** Keywords Mode: the only mode with a word limit. */
+const keywordsProject = project({ source_type: 'topic' });
 
 /** Build the pipeline for a project from what the API would return. */
 function pipeline(over: Partial<PipelineInput> & { project?: typeof pdf } = {}) {
@@ -180,6 +182,82 @@ describe('derivePipeline', () => {
     );
   });
 
+  it('walks the script stage through pending, writing, review, over the limit, failed and approved', () => {
+    const detailOf = (over: Parameters<typeof script>[0], mode = keywordsProject) =>
+      pipeline({ project: mode, scripts: [script(over)] }).find((stage) => stage.id === 'script')!;
+
+    expect(detailOf({ status: 'pending' })).toMatchObject({ status: 'processing' });
+    expect(detailOf({ status: 'failed' })).toMatchObject({ status: 'failed' });
+    expect(detailOf({ status: 'approved' })).toMatchObject({ status: 'completed' });
+
+    // A draft awaits the person's approval: pending, with its real word count.
+    expect(detailOf({ status: 'draft', word_count: 412, word_limit: 500 })).toMatchObject({
+      status: 'pending',
+      detail: 'Ready for your review · 412 words - approve it to continue',
+    });
+    expect(detailOf({ status: 'draft' }).detail).toBe(
+      'Ready for your review - approve it to continue',
+    );
+    // At the limit is fine; one over is not "ready" - it cannot be approved.
+    expect(detailOf({ status: 'draft', word_count: 500, word_limit: 500 }).status).toBe('pending');
+    expect(detailOf({ status: 'draft', word_count: 937, word_limit: 500 })).toMatchObject({
+      status: 'failed',
+      detail: 'Over the 500-word limit — regeneration required · 937 words',
+    });
+  });
+
+  it('does not mark a PDF script failed for its word count: 522, 800 and 1,200 words proceed', () => {
+    const detailOf = (over: Parameters<typeof script>[0]) =>
+      pipeline({ project: pdf, scripts: [script(over)] }).find((stage) => stage.id === 'script')!;
+
+    for (const words of [522, 800, 1200]) {
+      // The API says there is no limit ...
+      expect(detailOf({ status: 'draft', word_count: words, word_limit: null }).status).toBe(
+        'pending',
+      );
+      // ... and an older response that still says "over 500" is not believed for a PDF project.
+      const stale = detailOf({
+        status: 'draft',
+        word_count: words,
+        word_limit: 500,
+        over_word_limit: true,
+      });
+      expect(stale.status).toBe('pending');
+      expect(stale.detail).not.toMatch(/word limit|regeneration/i);
+    }
+    expect(
+      detailOf({ status: 'approved', word_count: 800, word_limit: 500, over_word_limit: true })
+        .status,
+    ).toBe('completed');
+  });
+
+  it('never shows a legacy over-limit script as ready or approved, and blocks what follows', () => {
+    const stages = (over: Parameters<typeof script>[0]) =>
+      pipeline({ project: keywordsProject, scripts: [script(over)] });
+    const byId = (list: ReturnType<typeof stages>, id: string) =>
+      list.find((stage) => stage.id === id)!;
+
+    for (const status of ['draft', 'approved'] as const) {
+      // The API's own verdict (`over_word_limit`) is what counts ...
+      const list = stages({ status, word_count: 937, word_limit: 500, over_word_limit: true });
+      expect(byId(list, 'script')).toMatchObject({
+        status: 'failed',
+        detail: 'Over the 500-word limit — regeneration required · 937 words',
+      });
+      // ... and nothing downstream is offered: narration waits for an approved script.
+      expect(byId(list, 'narration').status).toBe('blocked');
+      expect(byId(list, 'storyboard').status).toBe('blocked');
+      expect(byId(list, 'video').status).toBe('blocked');
+    }
+    // A verdict of "within the limit" is believed, whatever the figures.
+    expect(
+      byId(
+        stages({ status: 'draft', word_count: 400, word_limit: 500, over_word_limit: false }),
+        'script',
+      ).status,
+    ).toBe('pending');
+  });
+
   it('reports narration from the measured duration, the API gate for a narrated script', () => {
     const notYet = pipeline({
       scripts: [approved],
@@ -223,14 +301,14 @@ describe('derivePipeline', () => {
       ...base,
       render: renderStatus({
         is_complete: true,
-        output: renderOutput({ quality: 'high', width: 1920, height: 1080, fps: 60 }),
+        output: renderOutput({ quality: 'high', width: 1280, height: 720, fps: 60 }),
         quality: 'high',
       }),
       renderJob: null,
     });
     expect(statuses(finished).video).toBe('completed');
     expect(finished.find((stage) => stage.id === 'video')?.detail).toContain('60 FPS');
-    expect(finished.find((stage) => stage.id === 'video')?.detail).toContain('1920×1080');
+    expect(finished.find((stage) => stage.id === 'video')?.detail).toContain('1280×720');
 
     const rendering = pipeline({
       ...base,
@@ -264,6 +342,97 @@ describe('derivePipeline', () => {
       failed: new Set<PipelineStageId>(['narration']),
     });
     expect(statuses(stages).narration).toBe('unknown');
+  });
+});
+
+describe('derivePipeline for a keywords-only project', () => {
+  const keywords = project({ source_type: 'topic' });
+  const own = (over: Parameters<typeof topic>[0]) => topic({ origin: 'user', ...over });
+  const run = (over: Partial<PipelineInput> = {}) =>
+    pipeline({ project: keywords, sources: [], jobs: [], claims: [], ...over });
+  const stage = (stages: ReturnType<typeof pipeline>, id: PipelineStageId) =>
+    stages.find((entry) => entry.id === id);
+
+  it('starts with every keyword needing review: topics pending, nothing after them ready', () => {
+    const stages = run({
+      topics: [own({ id: 'a', status: 'proposed' }), own({ id: 'b', status: 'proposed' })],
+    });
+    expect(stage(stages, 'topics')).toMatchObject({
+      status: 'pending',
+      detail: '2 to review · 0 accepted · 0 rejected',
+    });
+    expect(statuses(stages)).toMatchObject({
+      source: 'completed',
+      topics: 'pending',
+      claims: 'blocked',
+      script: 'blocked',
+    });
+  });
+
+  it('is still pending while a single keyword is undecided', () => {
+    const stages = run({
+      topics: [own({ id: 'a', status: 'accepted' }), own({ id: 'b', status: 'proposed' })],
+    });
+    expect(stage(stages, 'topics')).toMatchObject({
+      status: 'pending',
+      detail: '1 to review · 1 accepted · 0 rejected',
+    });
+  });
+
+  it('is pending, with its own words, when every keyword was rejected', () => {
+    const stages = run({ topics: [own({ status: 'rejected' })] });
+    expect(stage(stages, 'topics')).toMatchObject({
+      status: 'pending',
+      detail: 'Accept at least one topic',
+    });
+  });
+
+  it('completes only when every keyword has a decision and one is accepted', () => {
+    const stages = run({
+      topics: [own({ id: 'a', status: 'accepted' }), own({ id: 'b', status: 'rejected' })],
+    });
+    expect(stage(stages, 'topics')).toMatchObject({
+      status: 'completed',
+      detail: '1 accepted · 1 rejected',
+    });
+    expect(stage(stages, 'claims')?.status).toBe('pending');
+  });
+
+  it('never reports claims as completed while the topics still need review', () => {
+    // The screenshots: Topics "Ready to extract" beside Claims "Completed".
+    const stages = run({
+      topics: [own({ status: 'proposed' })],
+      jobs: [job({ kind: 'extract_claims', status: 'succeeded' })],
+      claims: [claim({ status: 'general_knowledge' as never })],
+    });
+    expect(stage(stages, 'topics')?.status).toBe('pending');
+    expect(stage(stages, 'claims')?.status).toBe('blocked');
+  });
+
+  it('shows claims as completed once the topics are reviewed and claims exist', () => {
+    const stages = run({
+      topics: [own({ status: 'accepted' })],
+      jobs: [job({ kind: 'extract_claims', status: 'succeeded' })],
+      claims: [claim()],
+    });
+    expect(stage(stages, 'topics')?.status).toBe('completed');
+    expect(stage(stages, 'claims')?.status).toBe('completed');
+  });
+
+  it('reflects a decision changed later: sending a topic back to review reopens the stage', () => {
+    const decided = run({
+      topics: [own({ status: 'accepted' })],
+      jobs: [job({ kind: 'extract_claims', status: 'succeeded' })],
+      claims: [claim()],
+    });
+    const reopened = run({
+      topics: [own({ status: 'proposed' })],
+      jobs: [job({ kind: 'extract_claims', status: 'succeeded' })],
+      claims: [claim()],
+    });
+    expect(stage(decided, 'topics')?.status).toBe('completed');
+    expect(stage(reopened, 'topics')?.status).toBe('pending');
+    expect(stage(reopened, 'claims')?.status).toBe('blocked');
   });
 });
 

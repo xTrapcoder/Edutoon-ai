@@ -13,7 +13,7 @@ import pytest
 from edutoon.domain.storyboard_template import TEMPLATES, validate_scene_content
 from edutoon.providers.renderer.compositor import (
     SceneCompositor,
-    background,
+    empty_frame,
     fit_text,
     font,
     wrap_text,
@@ -44,19 +44,23 @@ def _pixels(image) -> np.ndarray:
 
 
 def _differs_from_background(image) -> np.ndarray:
-    bg = _pixels(background(*image.size))
+    bg = _pixels(empty_frame(*image.size))
     return np.any(_pixels(image) != bg, axis=2)
 
 
 @pytest.mark.parametrize("orientation", ["horizontal", "vertical"])
 @pytest.mark.parametrize("template", sorted(TEMPLATES))
 def test_every_template_draws_something_readable_from_text_alone(template, orientation):
-    frame = _compositor(template, orientation).frame(DURATION_MS / 2)
+    compositor = _compositor(template, orientation)
+    frame = compositor.frame(DURATION_MS / 2)
     changed = _differs_from_background(frame)
     # A sentence set large on an otherwise empty frame is deliberately sparse; every other
-    # template fills more of it.
-    floor = 0.01 if template == "split_text_illustration" else 0.04
-    assert changed.mean() > floor, f"{template}/{orientation} looks blank"
+    # template fills more of it. Measured inside the content box the scene is laid out in (the
+    # rest of the frame belongs to the logo and the footer).
+    box = compositor.box
+    inside = changed[box.y : box.y + box.height, box.x : box.x + box.width]
+    floor = 0.01 if template == "split_text_illustration" else 0.035
+    assert inside.mean() > floor, f"{template}/{orientation} looks blank"
     # More than a flat fill: real content has many distinct colours (text, borders, shapes).
     assert len(np.unique(_pixels(frame).reshape(-1, 3), axis=0)) > 20
 

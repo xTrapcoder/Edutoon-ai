@@ -198,3 +198,39 @@ async def test_list_by_owner_carries_each_projects_settings(db_session):
 
     [item] = page.items
     assert (item.orientation, item.target_duration_ms) == ("vertical", 60_000)
+
+
+async def test_an_older_project_over_ten_minutes_stays_editable_but_cannot_keep_a_long_target(
+    db_session,
+):
+    """A project saved before the 10:00 ceiling (the database still holds up to 60 minutes) can
+    still be renamed; only a new target over the ceiling is refused, and nothing changes."""
+    import pytest
+
+    from edutoon.core.errors import ValidationError
+    from edutoon.services import projects as projects_service
+
+    owner = await _make_user(db_session)
+    project = await projects_repo.create(
+        db_session,
+        owner_id=owner.id,
+        title="Old long project",
+        source_type="pdf",
+        target_duration_ms=1_800_000,
+    )
+
+    renamed = await projects_service.update_project(
+        db_session, project_id=project.id, owner_id=owner.id, title="Renamed"
+    )
+    assert renamed.title == "Renamed" and renamed.target_duration_ms == 1_800_000
+
+    with pytest.raises(ValidationError) as refusal:
+        await projects_service.update_project(
+            db_session, project_id=project.id, owner_id=owner.id, target_duration_ms=1_800_000
+        )
+    assert refusal.value.details == {"reason": "target_too_long", "max_target_duration_ms": 600_000}
+
+    lowered = await projects_service.update_project(
+        db_session, project_id=project.id, owner_id=owner.id, target_duration_ms=600_000
+    )
+    assert lowered.target_duration_ms == 600_000

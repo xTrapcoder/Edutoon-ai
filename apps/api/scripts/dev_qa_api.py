@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import socket
 import sys
 
 import uvicorn
@@ -80,10 +81,31 @@ async def _ensure_qa_users() -> None:
     await get_engine().dispose()
 
 
+def _refuse_if_port_taken() -> None:
+    """Fail before any database work if something else already listens on the QA port.
+
+    Without this the launcher did its setup, then died on the bind - while the QA web app kept
+    calling whatever was on the port (on 2026-11-03 a normal Clerk-verifying API) and every page
+    failed.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if probe.connect_ex(("127.0.0.1", QA_API_PORT)) == 0:
+            sys.exit(
+                f"Port {QA_API_PORT} is already in use by another process, so the QA API did not "
+                "start.\n"
+                "It may be the normal API (which rejects the QA stand-in token). Do not stop it: "
+                "choose another port, e.g.\n"
+                "  QA_API_PORT=8011 QA_WEB_ORIGIN=http://localhost:3001 "
+                "uv run python scripts/dev_qa_api.py\n"
+                "and start the QA web app with MOCK_API_URL=http://localhost:8011."
+            )
+
+
 def main() -> None:
     settings = get_settings()
     if settings.ENVIRONMENT != "development":
         sys.exit("dev_qa_api.py only runs with ENVIRONMENT=development.")
+    _refuse_if_port_taken()
     # Before anything opens a connection: QA's stand-in people and projects live in their own
     # database, never beside the normal app's.
     use_qa_database()

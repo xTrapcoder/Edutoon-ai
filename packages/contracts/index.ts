@@ -22,11 +22,14 @@ export type SourceChunk = Schemas['SourceChunkResponse'];
 export type Topic = Schemas['TopicResponse'];
 export type TopicEvidence = Schemas['TopicEvidenceResponse'];
 export type TopicUpdateRequest = Schemas['TopicUpdateRequest'];
+export type TopicDecisionsRequest = Schemas['TopicDecisionsRequest'];
 
 export type Job = Schemas['JobResponse'];
 
 export type Script = Schemas['ScriptResponse'];
 export type ScriptDetail = Schemas['ScriptDetailResponse'];
+export type ScriptCoverage = Schemas['ScriptCoverageResponse'];
+export type TopicCoverage = Schemas['TopicCoverageResponse'];
 export type ScriptSegment = Schemas['ScriptSegmentResponse'];
 export type CitedClaim = Schemas['CitedClaimResponse'];
 
@@ -51,7 +54,11 @@ export type RenderProgressStatus = Schemas['RenderProgressStatusResponse'];
 export type ClaimVerification = Schemas['ClaimVerificationResponse'];
 
 export type Me = Schemas['MeResponse'];
+export type Limits = Schemas['LimitsResponse'];
 export type UserSummary = Schemas['UserResponse'];
+export type UserUpdateRequest = Schemas['UserUpdateRequest'];
+export type Invitation = Schemas['InvitationResponse'];
+export type InvitationCreated = Schemas['InvitationCreatedResponse'];
 export type Role = Me['role'];
 
 export type Course = Schemas['CourseResponse'];

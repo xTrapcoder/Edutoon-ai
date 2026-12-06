@@ -82,6 +82,8 @@ interface ClaimExtractionPanelProps {
   jobs: readonly Job[];
   onRefreshJobs: () => void;
   refreshingJobs: boolean;
+  /** Topics still waiting for a decision. While any remain, claims cannot be started. */
+  reviewPending?: number;
 }
 
 /**
@@ -96,6 +98,7 @@ export function ClaimExtractionPanel({
   jobs,
   onRefreshJobs,
   refreshingJobs,
+  reviewPending = 0,
 }: ClaimExtractionPanelProps) {
   const start = useStartClaimExtraction(projectId);
   const { project } = useWorkspaceContext();
@@ -180,7 +183,18 @@ export function ClaimExtractionPanel({
           </Alert>
         ) : null}
 
-        {eligible.length > 0 ? (
+        {reviewPending > 0 ? (
+          <>
+            <Button disabled leadingIcon={<ShieldCheck className="size-4" aria-hidden />}>
+              {failed ? 'Try again' : 'Extract & verify claims'}
+            </Button>
+            <p className="flex items-center gap-2 text-sm text-ink-600">
+              <CircleAlert className="size-4 shrink-0" aria-hidden />
+              Review every topic first: {reviewPending}{' '}
+              {reviewPending === 1 ? 'topic still needs' : 'topics still need'} your decision.
+            </p>
+          </>
+        ) : eligible.length > 0 ? (
           <Button
             onClick={begin}
             loading={start.isPending}

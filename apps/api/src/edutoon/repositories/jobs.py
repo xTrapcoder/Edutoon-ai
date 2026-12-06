@@ -267,6 +267,21 @@ async def get_latest_by_project_kind(
     return _from_row(row) if row is not None else None
 
 
+async def list_recent_by_project_kind(
+    session: AsyncSession, *, project_id: UUID, kind: str, limit: int
+) -> list[JobRecord]:
+    """The ``limit`` most recently created jobs of ``kind`` for ``project_id``, newest first,
+    whatever their status (a topic extraction reuses the parts an earlier attempt already read)."""
+    stmt = (
+        select(jobs)
+        .where(jobs.c.project_id == project_id, jobs.c.kind == kind)
+        .order_by(jobs.c.created_at.desc(), jobs.c.id.desc())
+        .limit(limit)
+    )
+    rows = (await session.execute(stmt)).mappings().all()
+    return [_from_row(row) for row in rows]
+
+
 # A job in either of these states is *in flight*: it will still run, or is
 # running now. ``succeeded`` / ``failed`` / ``cancelled`` are terminal.
 ACTIVE_STATUSES: tuple[str, ...] = ("queued", "running")

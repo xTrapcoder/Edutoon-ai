@@ -2,7 +2,16 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { claim, job, PROJECT_ID, script, scriptDetail, source, topic } from '@/test/fixtures';
+import {
+  claim,
+  job,
+  PROJECT_ID,
+  project,
+  script,
+  scriptDetail,
+  source,
+  topic,
+} from '@/test/fixtures';
 import { renderProjectPage, serveProject } from '@/test/render';
 import { API, server } from '@/test/server';
 import { ScriptPage } from './script-view';
@@ -13,6 +22,8 @@ const ready = {
   topics: [topic()],
   jobs: [job({ kind: 'extract_topics' })],
 };
+/** Keywords Mode - the only mode that has a word limit. */
+const keywordsReady = { ...ready, project: project({ source_type: 'topic' }) };
 
 describe('Script step', () => {
   it('explains that verification is required, and does not try to generate anything', async () => {
@@ -240,6 +251,8 @@ describe('Script step', () => {
         approved = true;
         return HttpResponse.json(draft());
       }),
+      // Script Studio's topic-coverage card reads the report; nothing here is about it.
+      http.get(`${base}/scripts/:id/coverage`, () => new HttpResponse(null, { status: 404 })),
     );
 
     renderProjectPage(<ScriptPage />, 'script');
@@ -311,6 +324,142 @@ describe('Script step', () => {
     // An entry for a passage that does not exist is ignored, and approval is still offered.
     expect(within(notice).getAllByRole('listitem').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Approve script' })).toBeEnabled();
+  });
+
+  it("shows the script's own word count against its limit, and the same figure after a refresh", async () => {
+    const detail = scriptDetail({ word_count: 412, word_limit: 500 });
+    serveProject({ ...keywordsReady });
+    server.use(
+      http.get(`${base}/scripts`, () =>
+        HttpResponse.json({
+          items: [script({ status: 'draft', word_count: 412, word_limit: 500 })],
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${base}/scripts/:id`, () => HttpResponse.json(detail)),
+    );
+
+    const first = renderProjectPage(<ScriptPage />, 'script');
+    expect(await screen.findByText('412 of 500')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve script' })).toBeEnabled();
+    expect(screen.queryByTestId('over-word-limit')).not.toBeInTheDocument();
+    first.unmount();
+
+    // A refresh (a new page load) reads the same stored figure again.
+    renderProjectPage(<ScriptPage />, 'script');
+    expect(await screen.findByText('412 of 500')).toBeInTheDocument();
+  });
+
+  it('lets a PDF project approve a 522-word script: no word limit, no false error', async () => {
+    // The stored response is the worst case: an older server that still reports 522 of 500, over.
+    const detail = scriptDetail({ word_count: 522, word_limit: 500, over_word_limit: true });
+    serveProject({ ...ready });
+    server.use(
+      http.get(`${base}/scripts`, () =>
+        HttpResponse.json({
+          items: [
+            script({ status: 'draft', word_count: 522, word_limit: 500, over_word_limit: true }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${base}/scripts/:id`, () => HttpResponse.json(detail)),
+      http.get(`${base}/scripts/:id/coverage`, () => new HttpResponse(null, { status: 404 })),
+    );
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByText('522')).toBeInTheDocument(); // the count, with no maximum
+    expect(screen.queryByText('522 of 500')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('over-word-limit')).not.toBeInTheDocument();
+    expect(screen.queryByText(/word limit/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/regeneration required/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve script' })).toBeEnabled();
+  });
+
+  it('keeps narration, storyboard and video open for an approved PDF script of 800 words', async () => {
+    const detail = scriptDetail({
+      status: 'approved',
+      word_count: 800,
+      word_limit: 500,
+      over_word_limit: true,
+    });
+    serveProject({ ...ready, scriptDetail: detail });
+    server.use(
+      http.get(`${base}/scripts`, () =>
+        HttpResponse.json({
+          items: [
+            script({ status: 'approved', word_count: 800, word_limit: 500, over_word_limit: true }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${base}/scripts/:id/coverage`, () => new HttpResponse(null, { status: 404 })),
+    );
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByRole('heading', { name: 'Narration', level: 2 })).toBeInTheDocument();
+    expect(screen.queryByTestId('over-word-limit')).not.toBeInTheDocument();
+  });
+
+  it('will not offer to approve a draft over the word limit, and says why', async () => {
+    const detail = scriptDetail({ word_count: 937, word_limit: 500 });
+    serveProject({ ...keywordsReady });
+    server.use(
+      http.get(`${base}/scripts`, () =>
+        HttpResponse.json({
+          items: [script({ status: 'draft', word_count: 937, word_limit: 500 })],
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${base}/scripts/:id`, () => HttpResponse.json(detail)),
+    );
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByText('937 of 500')).toBeInTheDocument();
+    const reason = await screen.findByTestId('over-word-limit');
+    expect(reason).toHaveTextContent(
+      'This script has 937 words, which is over the configured limit',
+    );
+    expect(reason).toHaveTextContent('kept as a record');
+    expect(
+      screen.getAllByText('Over the 500-word limit — regeneration required').length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText('Ready for your review')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve script' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Write a new version' })).toBeEnabled();
+  });
+
+  it('offers no narration, storyboard or video for a legacy over-limit script, even if approved', async () => {
+    const detail = scriptDetail({ status: 'approved', word_count: 937, word_limit: 500 });
+    serveProject({ ...keywordsReady });
+    server.use(
+      http.get(`${base}/scripts`, () =>
+        HttpResponse.json({
+          items: [
+            script({ status: 'approved', word_count: 937, word_limit: 500, over_word_limit: true }),
+          ],
+          next_cursor: null,
+        }),
+      ),
+      http.get(`${base}/scripts/:id`, () =>
+        HttpResponse.json({ ...detail, over_word_limit: true }),
+      ),
+    );
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(await screen.findByTestId('over-word-limit')).toBeInTheDocument();
+    expect(screen.queryByText('Approved')).not.toBeInTheDocument();
+    for (const name of ['Narration', 'Storyboard', 'Video']) {
+      expect(screen.queryByRole('heading', { name, level: 2 })).not.toBeInTheDocument();
+    }
+    expect(
+      screen.queryByRole('button', { name: /narrate|generate storyboard|render/i }),
+    ).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve script' })).toBeDisabled();
   });
 
   it('shows no weak-citation notice when none were flagged or the script predates the flag', async () => {

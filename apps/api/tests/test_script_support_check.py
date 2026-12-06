@@ -23,7 +23,10 @@ from tests.test_services_scripts import _enqueued, _mock_llm, _project_with_topi
 
 pytestmark = pytest.mark.provider_mocked
 
-CLAIM = "Water availability limits photosynthesis by causing plants to close their stomata."
+CLAIM = (
+    "Water availability limits photosynthesis by causing plants to close their stomata, which "
+    "lets in less carbon dioxide."
+)
 GOOD = "A plant that is short of water closes its stomata."
 BAD = "Plants need water to open their stomata."
 GOOD_TWO = "Closed stomata let in less carbon dioxide."
@@ -466,12 +469,19 @@ async def test_a_short_script_the_checks_left_alone_is_still_corrected(db_sessio
     assert job.result["support_check"]["removed_sentences"] == []
 
 
+@pytest.mark.parametrize(
+    ("top_up", "shortfall"), [(False, "writer_short"), (True, "evidence_limited")]
+)
 async def test_a_short_script_that_ignores_most_of_its_claims_is_still_corrected(
-    db_session, monkeypatch
+    db_session, monkeypatch, top_up: bool, shortfall: str
 ):
     """The evidence limit is real only when the script already draws on most of its claims. Here
-    the writer cited one of four, so a second pass (asking it to cover more) is still worth it."""
+    the writer cited one of four, so a second pass (asking it to cover more) is still worth it.
+
+    With the floor top-up (2026-10-30, ``domain.topic_floor``) the three claims the writer left out
+    are then read out as they stand, so what is still short is short for want of evidence."""
     monkeypatch.setenv("MAX_SCRIPT_CORRECTION_ATTEMPTS", "1")
+    monkeypatch.setenv("SCRIPT_TOP_UP_TO_FLOOR", str(top_up))
     get_settings.cache_clear()
     owner, project, [topic], claims_by_topic = await _project_with_topics(
         db_session,
@@ -500,6 +510,85 @@ async def test_a_short_script_that_ignores_most_of_its_claims_is_still_corrected
     assert job.status == "succeeded"
     assert section.await_count > 3  # a correction pass ran after the first pass's three calls
     assert job.result["correction_applied"] is True
-    # still short after the second pass, and three of the four claims were never used: not the
-    # evidence's doing, so the page can say a new version may be longer
-    assert job.result["shortfall_reason"] == "writer_short"
+    # Without the top-up: still short after the second pass, and three of the four claims never
+    # used - not the evidence's doing, so the page can say a new version may be longer.
+    assert job.result["shortfall_reason"] == shortfall
+    assert bool(job.result["floor_top_ups"]) is top_up
+
+
+async def test_a_rejection_only_for_leaving_something_out_gets_the_explicit_check(
+    db_session, monkeypatch
+):
+    """Saying less than a claim is not saying something it does not: a sentence rejected only for
+    an omission is re-asked with the stricter "does a claim state this explicitly?" check, and kept
+    when it does (measured: every fair sentence the real judge wrongly rejected was rejected so)."""
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=CLAIM)
+    partial = "A thirsty plant takes in a smaller amount of carbon dioxide."
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{GOOD} {partial}", [str(claim.id)])]]},
+    )
+
+    def decide(sentence: str, second_opinion: bool) -> ns.SentenceJudgement:
+        if sentence == partial and not second_opinion:
+            return ns.SentenceJudgement(
+                "unsupported", "The sentence omits that it limits photosynthesis."
+            )
+        return ns.SentenceJudgement("supported", "a claim states it")
+
+    judge = _judge_with(monkeypatch, llm, decide)
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert job.status == "succeeded"
+    assert await _texts(db_session, enq) == [f"{GOOD} {partial}"]
+    assert job.result["support_check"]["omission_rechecks"] == 1
+    assert job.result["support_check"]["removed_sentences"] == []
+    rechecked = [c.args[0] for c in judge.await_args_list if c.kwargs.get("second_opinion")]
+    assert rechecked == [partial]
+
+
+async def test_a_rejection_that_names_an_addition_is_never_reconsidered(db_session, monkeypatch):
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=CLAIM)
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{GOOD} {BAD}", [str(claim.id)])]]},
+    )
+
+    def decide(sentence: str, second_opinion: bool) -> ns.SentenceJudgement:
+        if sentence == BAD:
+            return ns.SentenceJudgement(
+                "unsupported", "It omits the limit and adds that water opens the stomata."
+            )
+        return ns.SentenceJudgement("supported", "ok")
+
+    judge = _judge_with(monkeypatch, llm, decide)
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert BAD not in " ".join(await _texts(db_session, enq))
+    assert job.result["support_check"]["omission_rechecks"] == 0
+    assert not [c for c in judge.await_args_list if c.kwargs.get("second_opinion")]
+
+
+async def test_an_explaining_sentence_of_words_no_claim_has_is_removed_though_the_judge_passes_it(
+    db_session, monkeypatch
+):
+    """Regression - Blocker B. The judge (a small local model) said "supported" to a writer-added
+    sentence that explains something no claim says; it must not be read out as a verified fact."""
+    claim_text = "An investor can make a lump sum investment by putting in a single amount at once."
+    _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=claim_text)
+    added = "This method allows investors to start investing immediately with a full amount."
+    stated = "An investor can make a lump sum investment by putting in a single amount at once."
+    llm, _outline, _section = _mock_llm(
+        monkeypatch,
+        sections_by_topic={topic.id: [[_segment(f"{stated} {added}", [str(claim.id)])]]},
+    )
+    _judge_with(monkeypatch, llm, lambda sentence, second: ns.SentenceJudgement("supported", "ok"))
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert job.status == "succeeded"
+    assert await _texts(db_session, enq) == [stated]
+    removed = job.result["support_check"]["removed_sentences"]
+    assert any(added in str(entry) for entry in removed)

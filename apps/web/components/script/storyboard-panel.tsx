@@ -53,6 +53,15 @@ interface StoryboardPanelProps {
 /** Render state per scene, keyed `segmentId:sceneIndex`. */
 type RenderStates = ReadonlyMap<string, RenderSceneState>;
 
+/**
+ * The storyboard actions sit in a narrow side column (320px at its widest), where two nowrap buttons
+ * side by side were wider than the card and ran off its right edge. Each button may be as narrow as
+ * the card (`min-w-0 max-w-full`), prefers about 13rem (`basis-52`), grows to share a row when two
+ * fit and otherwise wraps onto its own full-width row; its label may wrap rather than overflow.
+ */
+const ACTION_BUTTON =
+  'h-auto min-h-10 min-w-0 max-w-full flex-1 basis-52 py-2 text-center whitespace-normal';
+
 const RENDER_STATE_ICON: Record<RenderSceneState, LucideIcon> = {
   ready: Check,
   needs_render: CircleDashed,
@@ -437,16 +446,16 @@ export function StoryboardPanel({ project, script, renderSelection }: Storyboard
           // stays available as a secondary action. Before completion only the enqueue action is
           // shown — the Video page refuses a render without a complete storyboard anyway.
           complete ? (
-            <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="flex flex-wrap gap-2">
               <ButtonLink
                 href={`/projects/${project.id}/video`}
-                className="sm:flex-1"
+                className={ACTION_BUTTON}
                 leadingIcon={<Video className="size-4" aria-hidden />}
               >
                 Continue to Video
               </ButtonLink>
               <Button
-                className="sm:flex-1"
+                className={ACTION_BUTTON}
                 variant="secondary"
                 onClick={() => enqueue.mutate()}
                 loading={enqueue.isPending}

@@ -1321,6 +1321,10 @@ async function route(req: IncomingMessage, res: ServerResponse) {
     return res.end(wav);
   }
 
+  // The limits the real API reports (`GET /v1/limits`): the shipped 1:00 to 10:00 policy.
+  if (path === '/v1/limits' && method === 'GET')
+    return send(res, 200, { min_target_duration_ms: 60_000, max_target_duration_ms: 600_000 });
+
   if (path === '/v1/projects' && method === 'GET')
     return send(
       res,
@@ -1379,6 +1383,33 @@ async function route(req: IncomingMessage, res: ServerResponse) {
         return send(res, 200, page(sources.filter((s) => s.project_id === pid).reverse()));
       if (method === 'GET' && b === 'chunks')
         return send(res, 200, { items: chunks.filter((c) => c.source_id === a) });
+      if (method === 'POST' && a === 'text' && !b) {
+        // Pasted text as a `text` project's source (`domain.pasted_text`: 300 to 200,000 characters).
+        const { title, text } = JSON.parse((await readBody(req)).toString() || '{}') as {
+          title?: string | null;
+          text?: string;
+        };
+        const length = (text ?? '').replace(/\s+/g, ' ').trim().length;
+        if (length < 300 || length > 200_000)
+          return fail(
+            res,
+            422,
+            'validation_error',
+            length < 300
+              ? `The pasted text is too short: ${length} characters, and at least 300 are needed to check a video against.`
+              : `The pasted text is too long: ${length} characters, and the limit is 200000. Paste the parts you need.`,
+          );
+        const s = source(pid, (title ?? '').trim() || 'Pasted text', 1, {
+          kind: 'text',
+          content_type: 'text/plain',
+          page_count: null,
+          created_at: now(),
+          updated_at: now(),
+          byte_size: (text ?? '').length,
+        });
+        touch();
+        return done(201, s);
+      }
       if (method === 'POST' && !a) {
         const raw = (await readBody(req)).toString('latin1');
         const name = /filename="([^"]+)"/.exec(raw)?.[1] ?? 'upload.pdf';
@@ -1603,6 +1634,91 @@ async function route(req: IncomingMessage, res: ServerResponse) {
             })),
           });
         }
+      }
+
+      if (a && b === 'coverage' && method === 'GET') {
+        // The topic-coverage report, derived from the mock's own topics and segments: a topic is
+        // "concise" when a segment is filed under it, "missing" when accepted and none is, and
+        // "excluded" when not accepted - the same classes the real API computes from claims.
+        const sc = mine.find((s) => s.id === a);
+        if (!sc) return fail(res, 404, 'not_found', `Script ${a} not found.`);
+        const segs = segments.filter((s) => s.script_id === sc.id);
+        const rows = topics
+          .filter((t) => t.project_id === pid)
+          .map((t) => {
+            const own = segs.filter((s) => s.topic_id === t.id);
+            const narration = own.reduce((sum, s) => sum + (s.estimated_duration_ms as number), 0);
+            const coverage =
+              t.status !== 'accepted' ? 'excluded' : own.length > 0 ? 'concise' : 'missing';
+            return {
+              topic_id: t.id,
+              title: t.title,
+              depth: t.depth ?? 0,
+              status: t.status,
+              coverage,
+              claims_given: own.length,
+              claims_narrated: own.length,
+              narration_ms: narration,
+              definition_available: false,
+              definition_narrated: false,
+              segment_indexes: own.map((s) => s.segment_index),
+              scene_count: 0,
+              rendered: false,
+              reasons: coverage === 'missing' ? ['Nothing in the script is about this topic.'] : [],
+              off_topic_segment_indexes: [],
+              below_minimum: false,
+            };
+          });
+        const counts = {
+          full: 0,
+          concise: 0,
+          insufficient: 0,
+          missing: 0,
+          excluded: 0,
+          omitted: 0,
+          no_evidence: 0,
+        };
+        for (const row of rows) counts[row.coverage as keyof typeof counts] += 1;
+        return send(res, 200, {
+          script_id: sc.id,
+          complete: false,
+          inventory_count: rows.length,
+          lesson_topic_count: rows.length - counts.excluded,
+          counts,
+          narration_ms: segs.reduce((sum, s) => sum + (s.estimated_duration_ms as number), 0),
+          rendered_output: false,
+          output_duration_ms: null,
+          grouped_sections: false,
+          concise_coverage: false,
+          min_topic_ms: 0,
+          below_minimum_count: 0,
+          coverage_repairs: [],
+          inventory_source: {
+            windows: 1,
+            chars_read: null,
+            chars_total: null,
+            truncated: false,
+            front_matter_set_aside: [],
+          },
+          topics: rows,
+          off_topic: [],
+          concept_mismatches: [],
+          word_count: segs.reduce(
+            (sum, s) =>
+              sum +
+              String(s.narration_text)
+                .split(/[\s\u00a0\ufeff]+/)
+                .filter(Boolean).length,
+            0,
+          ),
+          word_limit: 500,
+          over_word_limit: false,
+          word_limit_truncated: false,
+          conclusion_present: false,
+          topics_covered: counts.full + counts.concise,
+          topics_omitted: counts.omitted,
+          topics_omitted_for_word_limit: [],
+        });
       }
 
       if (a && b === 'storyboard') {

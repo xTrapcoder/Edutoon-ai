@@ -18,11 +18,17 @@ The flow a job runs::
 
     inputs (source chunks, user topics)
       -> mode (pdf | keywords | pdf_keywords)
-      -> select_passages          (deterministic, whole-document, budgeted)
-      -> LLM.extract_topics       (Step 3: one forced tool call)
+      -> plan_windows             (the WHOLE material in contiguous, budgeted parts)
+      -> LLM.extract_topics       (one forced tool call per part; each part checkpointed)
+      -> merge_window_drafts      (de-duplicate, set front matter aside - and report it)
       -> validate_and_build       (Step 2: evidence, hierarchy, origins, seeds)
       -> persist                  (one savepoint)
       -> structured job result
+
+Until 2026-10-27 this read one evenly spaced *sample* of a long document in one call, so the topics
+between the samples - and any beyond what one answer holds - were never found. It now reads every
+part (``domain.topic_batches``); a part already read by an earlier attempt of the same project with
+the same model is reused from that job's checkpoint, so a retry continues instead of starting over.
 
 **The invariant that matters most: a failed extraction never destroys the last
 successful topic set.** Everything that can fail - the reads, the model call,
@@ -41,6 +47,7 @@ caller does not own is a 404.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -48,30 +55,44 @@ from typing import Any
 from uuid import UUID
 
 import structlog
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from edutoon.core.config import Settings, get_settings
-from edutoon.core.errors import ConflictError, JobError, NotFoundError, ValidationError
+from edutoon.core.errors import (
+    ConflictError,
+    JobAbandonedError,
+    JobError,
+    NotFoundError,
+    ValidationError,
+)
 from edutoon.domain.instructions import Note
 from edutoon.domain.llm_usage import UsageReport
 from edutoon.domain.topic import (
     KEYWORD_ONLY_UNSUPPORTED,
     MODE_KEYWORDS,
-    PassageSelection,
     SourcePassage,
+    TopicDraft,
     TopicLimits,
     TopicSeed,
     ValidatedTopicNode,
     ValidatedTopicTree,
 )
+from edutoon.domain.topic_batches import (
+    ExtractionWindow,
+    MergedDraft,
+    WindowPlan,
+    draft_from_json,
+    draft_to_json,
+    merge_window_drafts,
+    plan_windows,
+)
 from edutoon.domain.topic_tree import (
     NoTopicInputError,
     evidence_count_is_valid,
     resolve_input_mode,
-    select_passages,
     validate_and_build,
 )
-from edutoon.providers.llm import LLM, TopicBrief
+from edutoon.providers.llm import LLM, LLMResponseError, TopicBrief
 from edutoon.repositories import jobs as jobs_repo
 from edutoon.repositories import project_topics as project_topics_repo
 from edutoon.repositories import projects as projects_repo
@@ -208,7 +229,7 @@ async def enqueue_topic_extraction(
         )
     except NoTopicInputError as exc:
         raise ValidationError(str(exc)) from exc
-    if mode == MODE_KEYWORDS:
+    if mode == MODE_KEYWORDS and not get_settings().KEYWORD_ONLY_PROJECTS_ENABLED:
         raise ValidationError(KEYWORD_ONLY_UNSUPPORTED)
 
     await _check_replace_rules(session, project_id, topics=topics, replace=replace)
@@ -331,7 +352,13 @@ async def _refuse_if_scripts_reference_topics(session: AsyncSession, project_id:
 # --- run (background job) ----------------------------------------------------------------
 
 
-async def run_extract_topics_job(session: AsyncSession, llm: LLM, *, job_id: UUID) -> JobRecord:
+async def run_extract_topics_job(
+    session: AsyncSession,
+    llm: LLM,
+    *,
+    job_id: UUID,
+    sessionmaker: async_sessionmaker[AsyncSession] | None = None,
+) -> JobRecord:
     """Process one queued ``extract_topics`` job end to end.
 
     Marks it running, extracts and persists (see the module docstring), then
@@ -340,6 +367,12 @@ async def run_extract_topics_job(session: AsyncSession, llm: LLM, *, job_id: UUI
     has vanished, a model or validation failure and a persistence failure all
     end as a failed job. Only :class:`NotFoundError` for a ``job_id`` that does
     not exist at all (a caller bug), matching ``scripts.run_generate_script_job``.
+
+    With a ``sessionmaker`` (the worker passes one) the "running" transition is
+    committed at once, like a script generation, so that progress and each
+    window's checkpoint can be written from short independent sessions while
+    the document is read part by part; the topics themselves are still written
+    in one savepoint at the very end.
     """
     job = await jobs_repo.get_by_id(session, job_id)
     if job is None:
@@ -353,12 +386,20 @@ async def run_extract_topics_job(session: AsyncSession, llm: LLM, *, job_id: UUI
         attempts=job.attempts + 1,
     )
     assert running is not None  # just fetched by this id
+    if sessionmaker is not None:
+        await session.commit()
 
     report = new_usage_report()
     try:
         project_id, replace = _parse_payload(running.payload)
         result = await _extract_and_persist(
-            session, llm, project_id=project_id, replace=replace, report=report
+            session,
+            llm,
+            project_id=project_id,
+            replace=replace,
+            report=report,
+            job=running,
+            sessionmaker=sessionmaker,
         )
     except Exception as exc:  # noqa: BLE001 - any failure fails the job, never raises
         error = describe_job_failure(exc, job_id=running.id, kind=EXTRACT_TOPICS_JOB_KIND)
@@ -377,11 +418,96 @@ def _parse_payload(payload: Mapping[str, Any]) -> tuple[UUID, bool]:
     return project_id, bool(payload.get("replace", False))
 
 
+CHECKPOINT_LOOKBACK = 5
+"""How many of the project's earlier extraction jobs are searched for windows already read."""
+
+
+async def _earlier_checkpoints(
+    session: AsyncSession, *, project_id: UUID, job_id: UUID, model: str
+) -> dict[str, TopicDraft]:
+    """Window answers earlier extraction jobs of this project already paid for, by window
+    fingerprint - only those made by the same model. A retry after a failure or a worker restart
+    therefore reads only the windows it has not read yet. A checkpoint is a cache: one that cannot
+    be read is ignored and the window is simply read again."""
+    found: dict[str, TopicDraft] = {}
+    earlier = await jobs_repo.list_recent_by_project_kind(
+        session, project_id=project_id, kind=EXTRACT_TOPICS_JOB_KIND, limit=CHECKPOINT_LOOKBACK
+    )
+    for job in earlier:
+        if job.id == job_id:
+            continue
+        checkpoints = job.payload.get("window_checkpoints")
+        if not isinstance(checkpoints, dict) or checkpoints.get("model") != model:
+            continue
+        drafts = checkpoints.get("drafts")
+        if not isinstance(drafts, dict):
+            continue
+        for fingerprint, raw in drafts.items():
+            if fingerprint in found:
+                continue
+            draft = draft_from_json(raw)
+            if draft is not None:
+                found[fingerprint] = draft
+    return found
+
+
+async def _checkpoint(
+    sessionmaker: async_sessionmaker[AsyncSession] | None,
+    *,
+    job: JobRecord,
+    model: str,
+    drafts: Mapping[str, TopicDraft],
+    progress: dict[str, Any],
+) -> None:
+    """Record progress and every window read so far on the job's own payload, through a short
+    independent session (the main one holds no write until the final savepoint). Also the job's
+    heartbeat and fence: a job that recovery has failed meanwhile is told to stop."""
+    if sessionmaker is None:
+        return
+    payload = {
+        **job.payload,
+        "progress": {**progress, "updated_at": datetime.now(UTC).isoformat()},
+        "window_checkpoints": {
+            "model": model,
+            "drafts": {fingerprint: draft_to_json(draft) for fingerprint, draft in drafts.items()},
+        },
+    }
+    async with sessionmaker() as progress_session:
+        alive = await jobs_repo.record_progress(progress_session, job_id=job.id, payload=payload)
+        await progress_session.commit()
+    if not alive:
+        raise JobAbandonedError
+
+
+def _part_label(window: ExtractionWindow, count: int) -> str | None:
+    """What the model is told about the part it is reading, when there is more than one."""
+    if count <= 1:
+        return None
+    pages = ""
+    if window.page_from is not None:
+        pages = (
+            f", page {window.page_from}"
+            if window.page_to in (None, window.page_from)
+            else f", pages {window.page_from}-{window.page_to}"
+        )
+    if window.passages:
+        return f"Part {window.index + 1} of {count} of the document{pages}."
+    return f"Batch {window.index + 1} of {count} of the user's topics."
+
+
 async def _extract_and_persist(
-    session: AsyncSession, llm: LLM, *, project_id: UUID, replace: bool, report: UsageReport
+    session: AsyncSession,
+    llm: LLM,
+    *,
+    project_id: UUID,
+    replace: bool,
+    report: UsageReport,
+    job: JobRecord | None = None,
+    sessionmaker: async_sessionmaker[AsyncSession] | None = None,
 ) -> dict[str, object]:
     settings = get_settings()
-    limits = topic_limits_from_settings(settings)
+    window_limits = topic_limits_from_settings(settings)
+    project_limits = dataclasses.replace(window_limits, max_topics=settings.MAX_TOPICS_PER_PROJECT)
 
     project = await projects_repo.get_by_id(session, project_id)
     if project is None:
@@ -407,11 +533,12 @@ async def _extract_and_persist(
         mode = resolve_input_mode(has_passages=bool(chunks), has_seeds=bool(seeds))
     except NoTopicInputError as exc:
         raise ValidationError(str(exc)) from exc
-    if mode == MODE_KEYWORDS:
+    if mode == MODE_KEYWORDS and not settings.KEYWORD_ONLY_PROJECTS_ENABLED:
         # Defence in depth: enqueue refused this, but the project can change while a job waits.
         raise ValidationError(KEYWORD_ONLY_UNSUPPORTED)
 
-    selection = select_passages(
+    # The whole document, part by part - never a sample of it (domain.topic_batches).
+    plan = plan_windows(
         [
             SourcePassage(
                 chunk_id=str(chunk.id),
@@ -421,22 +548,73 @@ async def _extract_and_persist(
             )
             for chunk in chunks
         ],
+        seeds,
         budget_chars=settings.TOPIC_INPUT_BUDGET_CHARS,
+        max_seeds_per_window=settings.TOPIC_SEEDS_PER_WINDOW,
     )
+    if len(plan.windows) > settings.TOPIC_EXTRACTION_MAX_WINDOWS:
+        raise ValidationError(
+            f"This material needs {len(plan.windows)} reading passes to find its topics; one "
+            f"extraction may make at most {settings.TOPIC_EXTRACTION_MAX_WINDOWS} "
+            "(TOPIC_EXTRACTION_MAX_WINDOWS). Split the document into smaller projects, or use "
+            "instructions to name the pages or chapter to teach."
+        )
 
-    draft = await record_call(
-        report,
-        "topic_extraction",
-        llm.extract_topics(_brief_for(project), selection.passages, seeds, limits=limits),
+    cached = (
+        await _earlier_checkpoints(session, project_id=project_id, job_id=job.id, model=llm.model)
+        if job is not None
+        else {}
     )
+    brief = _brief_for(project)
+    answers: dict[str, TopicDraft] = {}
+    results: list[tuple[int, TopicDraft]] = []
+    reused = 0
+    count = len(plan.windows)
+    for window in plan.windows:
+        fingerprint = window.fingerprint
+        draft = cached.get(fingerprint)
+        if draft is not None:
+            reused += 1
+        else:
+            if job is not None:
+                await _checkpoint(
+                    sessionmaker,
+                    job=job,
+                    model=llm.model,
+                    drafts=answers,
+                    progress={
+                        "stage": "reading",
+                        "window_index": window.index,
+                        "window_count": count,
+                        "page_from": window.page_from,
+                        "page_to": window.page_to,
+                    },
+                )
+            draft = await _read_window(llm, report, brief, window, count, window_limits)
+        answers[fingerprint] = draft
+        results.append((window.index, draft))
+        if job is not None:
+            await _checkpoint(
+                sessionmaker,
+                job=job,
+                model=llm.model,
+                drafts=answers,
+                progress={
+                    "stage": "reading",
+                    "window_index": window.index + 1,
+                    "window_count": count,
+                },
+            )
 
-    # Only the passages the model was actually shown may be cited - not every
-    # chunk the project has.
+    merged = merge_window_drafts(
+        results, seeds=seeds, match_seeds=plan.seed_placement == "matched_after_merge"
+    )
+    known_chunk_ids = {UUID(p.chunk_id) for window in plan.windows for p in window.passages}
     tree = validate_and_build(
-        draft,
+        merged.draft,
         seeds=seeds,
-        known_chunk_ids={UUID(passage.chunk_id) for passage in selection.passages},
-        limits=limits,
+        known_chunk_ids=known_chunk_ids,
+        limits=project_limits,
         first_root_position=_first_free_root_position(topics),
     )
     _assert_evidence_invariant(tree)
@@ -459,12 +637,55 @@ async def _extract_and_persist(
 
     return _result(
         tree=tree,
-        selection=selection,
+        plan=plan,
+        merged=merged,
+        windows_reused=reused,
+        scoped_out=len(all_chunks) - len(chunks),
         replace=replace,
         report=report,
         model=llm.model,
         instruction_notes=scoped.notes,
     )
+
+
+WINDOW_READ_ATTEMPTS = 2
+"""How many times one window is asked before the extraction fails. A malformed answer is usually a
+one-off; a window that cannot be read twice running fails the job (with the windows already read
+kept as checkpoints, so running it again starts where it stopped)."""
+
+
+async def _read_window(
+    llm: LLM,
+    report: UsageReport,
+    brief: TopicBrief,
+    window: ExtractionWindow,
+    count: int,
+    limits: TopicLimits,
+) -> TopicDraft:
+    part_brief = dataclasses.replace(brief, part=_part_label(window, count))
+    for attempt in range(1, WINDOW_READ_ATTEMPTS + 1):
+        try:
+            return await record_call(
+                report,
+                "topic_extraction",
+                llm.extract_topics(part_brief, window.passages, window.seeds, limits=limits),
+            )
+        except LLMResponseError as exc:
+            log.warning(
+                "topics.window_unreadable",
+                window=window.index,
+                windows=count,
+                attempt=attempt,
+                reason=str(exc),
+            )
+            if attempt == WINDOW_READ_ATTEMPTS:
+                where = _part_label(window, count) or "The material"
+                raise JobError(
+                    f"{where.rstrip('.')} could not be read into topics after "
+                    f"{WINDOW_READ_ATTEMPTS} attempts ({str(exc).rstrip('.')}). The parts already "
+                    "read are kept: run the extraction again to continue from there."
+                ) from exc
+    raise AssertionError("unreachable")
 
 
 def _clip(text: str, max_chars: int) -> str:
@@ -609,23 +830,39 @@ async def _fill_seed(
 def _result(
     *,
     tree: ValidatedTopicTree,
-    selection: PassageSelection,
+    plan: WindowPlan,
+    merged: MergedDraft,
+    windows_reused: int,
+    scoped_out: int,
     replace: bool,
     report: UsageReport,
     model: str,
     instruction_notes: Sequence[Note] = (),
 ) -> dict[str, object]:
-    """The structured job result. ``truncated`` says the model saw only part of
-    the material (``chunks_used`` of ``chunks_total``), so a caller can report
-    coverage honestly. ``instructions`` is what the owner's instructions did, note by note.
-    """
+    """The structured job result. Since 2026-10-27 the whole material is read (``windows`` model
+    calls over ``chars_read`` of ``chars_total`` characters - always all of it), so ``truncated`` is
+    true only when the owner's instructions narrowed what was read (``chunks_scoped_out``).
+    ``front_matter_set_aside`` lists proposed topics that teach nothing (acknowledgements, a table
+    of contents ...), so the owner can see what was left out and why. ``instructions`` is what the
+    owner's instructions did, note by note."""
     return {
         "instructions": [{"kind": note.kind, "text": note.text} for note in instruction_notes],
         "mode": tree.mode,
         "topic_count": len(tree.nodes),
-        "chunks_total": selection.chunks_total,
-        "chunks_used": selection.chunks_used,
-        "truncated": selection.truncated,
+        "chunks_total": plan.chunks_total + scoped_out,
+        "chunks_used": plan.chunks_used,
+        "chunks_scoped_out": scoped_out,
+        "truncated": scoped_out > 0,
+        "chars_total": plan.chars_total,
+        "chars_read": plan.chars_used,
+        "chunks_split": plan.chunks_split,
+        "windows": len(plan.windows),
+        "windows_reused": windows_reused,
+        "seed_placement": plan.seed_placement,
+        "duplicates_merged": merged.duplicates_merged,
+        "front_matter_set_aside": list(merged.front_matter),
+        "parents_repaired": merged.parents_repaired,
+        "seeds_matched": merged.seeds_matched,
         "dropped_uncited": tree.dropped_uncited,
         "dropped_over_limit": tree.dropped_over_limit,
         "replaced": replace,

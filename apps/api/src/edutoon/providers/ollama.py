@@ -327,9 +327,10 @@ def pad_to_width(vector: list[float], width: int = EMBEDDING_DIMENSIONS) -> list
 
 
 class _LocalEmbeddings:
-    def __init__(self, http: httpx.AsyncClient, *, num_ctx: int) -> None:
+    def __init__(self, http: httpx.AsyncClient, *, num_ctx: int, on_cpu: bool = False) -> None:
         self._http = http
         self._num_ctx = num_ctx
+        self._on_cpu = on_cpu
 
     async def create(self, *, input: list[str], model: str) -> LocalEmbeddingResponse:  # noqa: A002 - mirrors the SDK's argument name
         payload: dict[str, Any] = {
@@ -338,7 +339,9 @@ class _LocalEmbeddings:
             # An input the model cannot hold is an error, never silently shortened.
             "truncate": False,
             "keep_alive": _KEEP_ALIVE,
-            "options": {"num_ctx": self._num_ctx},
+            # ``num_gpu: 0`` keeps the model off the GPU, so it never evicts the language model
+            # there (``OLLAMA_EMBED_ON_CPU``).
+            "options": {"num_ctx": self._num_ctx, **({"num_gpu": 0} if self._on_cpu else {})},
         }
         body = await _post_json(self._http, "/api/embed", payload, what="embed")
         vectors = body.get("embeddings")
@@ -368,8 +371,9 @@ class LocalEmbeddingsClient:
         base_url: str,
         timeout_seconds: float,
         num_ctx: int,
+        on_cpu: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.embeddings = _LocalEmbeddings(
-            _http_client(base_url, timeout_seconds, transport), num_ctx=num_ctx
+            _http_client(base_url, timeout_seconds, transport), num_ctx=num_ctx, on_cpu=on_cpu
         )

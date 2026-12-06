@@ -1,5 +1,8 @@
 import type { ScriptDetail, ScriptSegment, Topic, VerdictStatus } from '@edutoon/contracts';
+import { exceedsWordLimit, overWordLimitHeadline } from '@/lib/script-limit';
 import type { Tone } from '@/lib/workflow';
+
+export { exceedsWordLimit, overWordLimitHeadline };
 
 export const VERDICT: Record<VerdictStatus, { label: string; tone: Tone }> = {
   supported: { label: 'Supported', tone: 'success' },
@@ -25,13 +28,38 @@ export function paragraphs(text: string): string[] {
     .filter((paragraph) => paragraph.length > 0);
 }
 
+/**
+ * How many words `text` has: its runs of non-whitespace characters. The API counts the same way
+ * (`edutoon.domain.script_words.count_words`, whose whitespace is exactly this `\s`); the cases
+ * both sides must agree on are in `apps/api/tests/data/word_count_cases.json`.
+ */
 export function wordCount(text: string): number {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  return words.length;
+  return text.match(/\S+/g)?.length ?? 0;
 }
 
+/**
+ * The words of a script. The API's figure - counted from the stored text - is used when it gives
+ * one; counting the sections shown is the same number by the same method.
+ */
 export function scriptWordCount(script: ScriptDetail): number {
-  return script.segments.reduce((total, segment) => total + wordCount(segment.narration_text), 0);
+  return (
+    script.word_count ??
+    script.segments.reduce((total, segment) => total + wordCount(segment.narration_text), 0)
+  );
+}
+
+/** The most words a script may hold, as the API states it (`MAX_SCRIPT_WORDS`); null if unstated. */
+export function scriptWordLimit(script: Pick<ScriptDetail, 'word_limit'>): number | null {
+  return script.word_limit ?? null;
+}
+
+/**
+ * Whether the script holds more words than its limit. Such a script - a draft written before the
+ * limit, say - cannot be approved, narrated, storyboarded or rendered, whatever its status says.
+ */
+export function isOverWordLimit(script: ScriptDetail): boolean {
+  const limit = scriptWordLimit(script);
+  return exceedsWordLimit(script) || (limit !== null && scriptWordCount(script) > limit);
 }
 
 export interface DurationComparison {

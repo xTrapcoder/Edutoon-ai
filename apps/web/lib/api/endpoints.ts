@@ -1,6 +1,7 @@
 import type {
   ClaimVerification,
   Job,
+  Limits,
   KeywordCoverage,
   Orientation,
   Project,
@@ -11,6 +12,7 @@ import type {
   RenderQuality,
   RenderStatus,
   Script,
+  ScriptCoverage,
   ScriptDetail,
   Source,
   SourceChunk,
@@ -18,9 +20,10 @@ import type {
   StoryboardStatus,
   SynthesisStatus,
   Topic,
+  TopicDecisionsRequest,
   TopicUpdateRequest,
 } from '@edutoon/contracts';
-import { getApiToken } from '@/lib/auth/token';
+import { requireApiToken } from '@/lib/auth/token';
 import { API_BASE_URL, getApiClient, timeoutSignal, UPLOAD_TIMEOUT_MS, unwrap } from './client';
 import { apiErrorFromResponse } from './errors';
 
@@ -46,6 +49,11 @@ export async function listProjects(options: { cursor?: string | null; limit?: nu
     }),
   );
   return { items: data.items, nextCursor: data.next_cursor } satisfies Page<Project>;
+}
+
+/** The limits the server enforces (today: how short and how long a target duration may be). */
+export function getLimits(): Promise<Limits> {
+  return unwrap(getApiClient().GET('/v1/limits', { signal: timeoutSignal() }));
 }
 
 export function getProject(projectId: string): Promise<Project> {
@@ -199,6 +207,22 @@ export function startTopicExtraction(
   );
 }
 
+/** One review decision for several topics at once; resolves to the topics as stored. */
+export async function decideTopics(
+  projectId: string,
+  body: TopicDecisionsRequest,
+  key: string,
+): Promise<Topic[]> {
+  const data = await unwrap(
+    getApiClient().POST('/v1/projects/{project_id}/topics/decisions', {
+      params: { path: { project_id: projectId }, header: idempotent(key) },
+      body,
+      signal: timeoutSignal(),
+    }),
+  );
+  return data.items;
+}
+
 export function updateTopic(
   projectId: string,
   topicId: string,
@@ -229,17 +253,31 @@ export async function listJobs(projectId: string, limit = 20): Promise<Job[]> {
 
 // --- claims -----------------------------------------------------------------------------
 
+/** The most pages of claims read for one project (a safety stop; 100 a page is 4,000 claims). */
+const MAX_CLAIM_PAGES = 40;
+
+/**
+ * Every claim verification of a project. The API pages its list, so this follows the cursor to the
+ * end: reading only the first page made a project with 101 claims show "100 claims checked".
+ */
 export async function listClaimVerifications(
   projectId: string,
   limit = 100,
 ): Promise<ClaimVerification[]> {
-  const data = await unwrap(
-    getApiClient().GET('/v1/projects/{project_id}/claim-verifications', {
-      params: { path: { project_id: projectId }, query: { limit } },
-      signal: timeoutSignal(),
-    }),
-  );
-  return data.items;
+  const claims: ClaimVerification[] = [];
+  let cursor: string | null | undefined;
+  for (let page = 0; page < MAX_CLAIM_PAGES; page += 1) {
+    const data = await unwrap(
+      getApiClient().GET('/v1/projects/{project_id}/claim-verifications', {
+        params: { path: { project_id: projectId }, query: { limit, cursor: cursor ?? undefined } },
+        signal: timeoutSignal(),
+      }),
+    );
+    claims.push(...data.items);
+    cursor = data.next_cursor;
+    if (!cursor) break;
+  }
+  return claims;
 }
 
 export function startClaimExtraction(
@@ -272,6 +310,19 @@ export async function listScripts(projectId: string, limit = 10): Promise<Script
 export function getScript(projectId: string, scriptId: string): Promise<ScriptDetail> {
   return unwrap(
     getApiClient().GET('/v1/projects/{project_id}/scripts/{script_id}', {
+      params: { path: { project_id: projectId, script_id: scriptId } },
+      signal: timeoutSignal(),
+    }),
+  );
+}
+
+/**
+ * How well each topic is covered by a script, computed fresh by the API from what is narrated,
+ * shown in scenes and rendered - never from a topic's name appearing.
+ */
+export function getScriptCoverage(projectId: string, scriptId: string): Promise<ScriptCoverage> {
+  return unwrap(
+    getApiClient().GET('/v1/projects/{project_id}/scripts/{script_id}/coverage', {
       params: { path: { project_id: projectId, script_id: scriptId } },
       signal: timeoutSignal(),
     }),
@@ -408,12 +459,12 @@ export async function fetchRenderVideoUrl(
   orientation: Orientation,
   quality: RenderQuality,
 ): Promise<string> {
-  const token = await getApiToken();
+  const token = await requireApiToken();
   const response = await fetch(
     `${API_BASE_URL}/v1/projects/${projectId}/scripts/${scriptId}/render/video` +
       `?orientation=${orientation}&quality=${quality}`,
     {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { Authorization: `Bearer ${token}` },
       signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
     },
   );
@@ -437,11 +488,11 @@ export async function fetchSegmentAudioUrl(
   scriptId: string,
   segmentId: string,
 ): Promise<string> {
-  const token = await getApiToken();
+  const token = await requireApiToken();
   const response = await fetch(
     `${API_BASE_URL}/v1/projects/${projectId}/scripts/${scriptId}/segments/${segmentId}/audio`,
     {
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: { Authorization: `Bearer ${token}` },
       signal: timeoutSignal(UPLOAD_TIMEOUT_MS),
     },
   );

@@ -1,0 +1,1624 @@
+{
+ "source": "Copied unmodified from script_segment_scenes of the edutoon_qa database (2026-11-12 by the previous session; checked read-only on 2026-11-13): 45 of the 48 stored scenes that carry a structured visual. Not a sample of videos - see docs/master-checklist.md, 'Diagram rendering: what the 45-scene result means'.",
+ "scenes": [
+  {
+   "id": "01a19142-bcae-7e18-b534-32f5812041eb",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "form": "hub",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "Lump sum"
+       },
+       {
+        "label": "Systematic investment plans"
+       },
+       {
+        "label": "SIPs"
+       }
+      ],
+      "subject": "Main ways to invest"
+     },
+     "description": "The parts of Main ways to invest"
+    }
+   }
+  },
+  {
+   "id": "01a1905f-7277-7b02-9dac-29ce80b80247",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "form": "hub",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "Monthly"
+       },
+       {
+        "label": "Annually"
+       }
+      ],
+      "subject": "Interest is compounded"
+     },
+     "description": "The parts of Interest is compounded"
+    }
+   }
+  },
+  {
+   "id": "01a1904c-2210-7912-b65a-eb9ff89a3ba6",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "form": "hub",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "Short Guide"
+       },
+       {
+        "label": "Loan Application Process"
+       },
+       {
+        "label": "Types of Loans"
+       },
+       {
+        "label": "Credit Score"
+       },
+       {
+        "label": "Repayment Cycle"
+       }
+      ],
+      "subject": "We covered Credit and Loans"
+     },
+     "description": "The parts of We covered Credit and Loans"
+    }
+   }
+  },
+  {
+   "id": "01a19036-6ba1-70cc-99f4-eef04ae29228",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "form": "hub",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "Specifically for buying"
+       },
+       {
+        "label": "Improving a property"
+       },
+       {
+        "label": "Personal loans are more"
+       }
+      ],
+      "subject": "Unlike home loans"
+     },
+     "description": "The parts of Unlike home loans"
+    }
+   }
+  },
+  {
+   "id": "01a19143-86a1-7391-b2d0-3d32b3f725a7",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "Means investing in different"
+       },
+       {
+        "label": "Stocks",
+        "parent": 0
+       },
+       {
+        "label": "Bonds",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "Means investing in different, by type"
+    }
+   }
+  },
+  {
+   "id": "01a1916e-74b5-7cbc-8fde-760f24504e72",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "Mutual funds"
+       },
+       {
+        "label": "Equity",
+        "parent": 0
+       },
+       {
+        "label": "Debt",
+        "parent": 0
+       },
+       {
+        "label": "Hybrid funds",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "Mutual funds, by type"
+    },
+    "rules_version": 2
+   }
+  },
+  {
+   "id": "01a1904b-bae3-7283-88be-a420a5a2c58a",
+   "template": "labelled_diagram",
+   "content": {
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "Types of loans"
+       },
+       {
+        "label": "Home loans",
+        "parent": 0
+       },
+       {
+        "label": "Personal loans",
+        "parent": 0
+       },
+       {
+        "label": "Education loans",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "Types of loans, by type"
+    }
+   }
+  },
+  {
+   "id": "01a18d43-1392-7c83-9839-9163a58d22f8",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "AI/ML layer",
+      "position": "bottom"
+     },
+     {
+      "text": "categorizes inquiries",
+      "position": "left"
+     },
+     {
+      "text": "generates insights",
+      "position": "right"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "AI/ML layer",
+        "detail": "processes legal inquiries"
+       },
+       {
+        "label": "generates insights",
+        "detail": "using machine learning models",
+        "parent": 0
+       },
+       {
+        "label": "categorizes inquiries",
+        "detail": "into different categories",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "AI/ML layer processing legal inquiries",
+     "subject_labels": [
+      "legal inquiries",
+      "insights",
+      "machine learning models"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a182b5-f5ac-723d-b09e-7d5b0223cd74",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "arabica",
+      "position": "bottom"
+     },
+     {
+      "text": "high altitude",
+      "position": "left"
+     },
+     {
+      "text": "cool climate",
+      "position": "right"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "high altitude",
+        "detail": "prefers cooler, higher altitudes"
+       },
+       {
+        "label": "cool climate",
+        "detail": "thrives in cooler conditions"
+       }
+      ],
+      "subject": "arabica"
+     },
+     "description": "arabica coffee growing in a cooler, higher altitude environment",
+     "subject_labels": [
+      "arabica",
+      "high altitude",
+      "cool climate"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1873b-b295-707a-b13b-28fb14c85ac4",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "atria",
+      "position": "top"
+     },
+     {
+      "text": "ventricles",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "atria",
+        "detail": "upper chambers"
+       },
+       {
+        "label": "ventricles",
+        "detail": "lower chambers"
+       }
+      ],
+      "subject": "heart"
+     },
+     "description": "The heart with its chambers labeled",
+     "subject_labels": [
+      "atria",
+      "ventricles"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a182d7-01b7-7b4f-864b-9e3249988b2d",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "atrium",
+      "position": "top"
+     },
+     {
+      "text": "tricuspid valve",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "atrium",
+        "detail": "upper chamber"
+       },
+       {
+        "label": "tricuspid valve",
+        "detail": "between atrium and ventricle"
+       }
+      ],
+      "subject": "heart"
+     },
+     "description": "The heart with valves",
+     "subject_labels": [
+      "atrium",
+      "ventricle",
+      "tricuspid valve"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e50-80d7-790a-88ff-d6b387cb62e5",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "chlorophyll",
+      "position": "centre"
+     },
+     {
+      "text": "light energy",
+      "position": "top"
+     },
+     {
+      "text": "leaf",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "chlorophyll",
+        "detail": "absorbs light energy"
+       },
+       {
+        "label": "stomata",
+        "detail": "open to let in carbon dioxide"
+       },
+       {
+        "label": "veins",
+        "detail": "carry water and nutrients"
+       }
+      ],
+      "subject": "leaf"
+     },
+     "description": "A leaf with chlorophyll molecules absorbing light energy",
+     "subject_labels": [
+      "chlorophyll",
+      "light energy",
+      "leaf"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a182b2-e940-7aed-8439-25b7a3fcdc53",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "coffee bean",
+      "position": "centre"
+     },
+     {
+      "text": "grinding",
+      "position": "bottom"
+     },
+     {
+      "text": "particles",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "coffee bean",
+        "detail": "whole"
+       },
+       {
+        "label": "grinding",
+        "detail": "particles get smaller"
+       },
+       {
+        "label": "particles",
+        "detail": "extract flavour slowly"
+       }
+      ]
+     },
+     "description": "A coffee bean being ground, with particles getting smaller.",
+     "subject_labels": [
+      "coffee bean",
+      "grinding",
+      "particles"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e3f-fe8d-75ca-a950-c82fd2077605",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Data input",
+      "position": "bottom"
+     },
+     {
+      "text": "Processing",
+      "position": "bottom"
+     },
+     {
+      "text": "Output",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Data input",
+        "detail": "Data enters the system"
+       },
+       {
+        "label": "Processing",
+        "detail": "Data is processed"
+       },
+       {
+        "label": "Output",
+        "detail": "Processed data is output"
+       }
+      ]
+     },
+     "description": "A data flow diagram showing data moving through a system"
+    }
+   }
+  },
+  {
+   "id": "01a151c3-9d2e-7c00-b5a0-797ae1356109",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Direction",
+      "position": "bottom"
+     },
+     {
+      "text": "Distance",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "Sun",
+        "detail": "Source of light and heat"
+       },
+       {
+        "label": "Food",
+        "detail": "Direction and distance from the Sun",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "A diagram showing the direction of the food relative to the sun and its distance."
+    }
+   }
+  },
+  {
+   "id": "01a182d7-cb14-7e2d-849b-3e16be2c4d41",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Electrical signal",
+      "position": "bottom"
+     },
+     {
+      "text": "Signal travels",
+      "position": "bottom"
+     },
+     {
+      "text": "Heart contracts",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Electrical signal",
+        "detail": "Generated in the sinoatrial node"
+       },
+       {
+        "label": "Signal travels",
+        "detail": "Through the atrioventricular node"
+       },
+       {
+        "label": "Heart contracts",
+        "detail": "Initiating a heartbeat"
+       }
+      ]
+     },
+     "description": "The heart sending out an electrical signal"
+    }
+   }
+  },
+  {
+   "id": "01a151c2-5e98-72d9-a137-389fe4e097e3",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "forager bee",
+      "position": "bottom"
+     },
+     {
+      "text": "honey stomach",
+      "position": "right"
+     },
+     {
+      "text": "flower",
+      "position": "left"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "forager bee",
+        "detail": "collects nectar"
+       },
+       {
+        "label": "honey stomach",
+        "detail": "stores nectar"
+       },
+       {
+        "label": "flower",
+        "detail": "nectar source"
+       }
+      ]
+     },
+     "description": "A forager bee with a honey stomach, collecting nectar from a flower.",
+     "subject_labels": [
+      "forager bee",
+      "honey stomach",
+      "flower"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18d40-7e62-74ed-a9fb-3aefbbcb3e08",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "frontend",
+      "position": "top"
+     },
+     {
+      "text": "backend",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "frontend",
+        "detail": "closest to the user"
+       },
+       {
+        "label": "backend",
+        "detail": "server-side logic"
+       }
+      ],
+      "subject": "layers"
+     },
+     "description": "A layered structure with the frontend layer at the top",
+     "subject_labels": [
+      "frontend",
+      "backend"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1826d-debc-7b43-be0b-0d44c1be713f",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Heart",
+      "position": "centre"
+     },
+     {
+      "text": "Arteries",
+      "position": "right"
+     },
+     {
+      "text": "Veins",
+      "position": "left"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "hub",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "Heart",
+        "detail": "Pumps blood"
+       },
+       {
+        "label": "Arteries",
+        "detail": "Carry blood away from the heart"
+       },
+       {
+        "label": "Veins",
+        "detail": "Return blood to the heart"
+       }
+      ],
+      "subject": "circulatory system"
+     },
+     "description": "Heart and blood vessels forming a network",
+     "subject_labels": [
+      "Heart",
+      "Arteries",
+      "Veins"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a182dd-43a6-79d2-817a-bb36b3c74646",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "heart",
+      "position": "centre"
+     },
+     {
+      "text": "coronary arteries",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "coronary arteries",
+        "detail": "supply the heart muscle"
+       },
+       {
+        "label": "heart muscle",
+        "detail": "receives oxygen and nutrients"
+       }
+      ],
+      "subject": "heart"
+     },
+     "description": "The heart with its coronary arteries",
+     "subject_labels": [
+      "heart",
+      "coronary arteries"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e53-b0b2-7b9d-b954-e99f07137fa5",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "land",
+      "position": "bottom"
+     },
+     {
+      "text": "river",
+      "position": "centre"
+     },
+     {
+      "text": "ocean",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "land",
+        "detail": "where water starts"
+       },
+       {
+        "label": "river",
+        "detail": "flows downhill"
+       },
+       {
+        "label": "ocean",
+        "detail": "where river ends"
+       }
+      ]
+     },
+     "description": "A river flowing from land to an ocean",
+     "subject_labels": [
+      "land",
+      "river",
+      "ocean"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a15597-0f66-7512-8920-689366d90c25",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Magma",
+      "position": "bottom"
+     },
+     {
+      "text": "New crust",
+      "position": "bottom"
+     },
+     {
+      "text": "Continental movement",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Magma rises",
+        "detail": "from the mantle"
+       },
+       {
+        "label": "Cooling and solidification",
+        "detail": "form new crust"
+       },
+       {
+        "label": "Crust moves away",
+        "detail": "from the ridge axis"
+       }
+      ]
+     },
+     "description": "Mid-ocean ridge with new crust formation"
+    }
+   }
+  },
+  {
+   "id": "01a151df-a4b8-7be7-97b9-bef1724eb798",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Mauna Loa",
+      "position": "centre"
+     },
+     {
+      "text": "lava type",
+      "position": "bottom"
+     },
+     {
+      "text": "shape",
+      "position": "top"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "Mauna Loa",
+        "detail": "volcano"
+       },
+       {
+        "label": "lava type",
+        "detail": "affects shape",
+        "parent": 0
+       },
+       {
+        "label": "pahoehoe",
+        "detail": "flows smoothly",
+        "parent": 1
+       },
+       {
+        "label": "a'a",
+        "detail": "flows in chunks",
+        "parent": 1
+       }
+      ]
+     },
+     "description": "Mauna Loa volcano with different lava types affecting its shape",
+     "subject_labels": [
+      "Mauna Loa",
+      "lava type",
+      "shape"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a151c2-f378-72cc-b489-dc6b8c097332",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Nectar",
+      "position": "bottom"
+     },
+     {
+      "text": "Hive",
+      "position": "centre"
+     },
+     {
+      "text": "Processed Nectar",
+      "position": "top"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "focus": 3,
+      "nodes": [
+       {
+        "label": "Collected",
+        "detail": "Worker bees collect nectar from flowers"
+       },
+       {
+        "label": "Returned",
+        "detail": "Worker bees bring nectar back to the hive"
+       },
+       {
+        "label": "Processed",
+        "detail": "Nectar is mixed with enzymes and stored in honeycomb cells"
+       },
+       {
+        "label": "Cured",
+        "detail": "Nectar undergoes a chemical change to become honey"
+       },
+       {
+        "label": "Stored",
+        "detail": "Honey is sealed in cells to preserve it"
+       }
+      ]
+     },
+     "description": "Nectar being processed into honey in the hive",
+     "subject_labels": [
+      "Nectar",
+      "Hive",
+      "Processed Nectar"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a15599-fef2-7c56-8f35-f159c1fdfc75",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Oceanic plate",
+      "position": "bottom"
+     },
+     {
+      "text": "Continental plate",
+      "position": "top"
+     },
+     {
+      "text": "Volcanic chain",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "focus": 1,
+      "nodes": [
+       {
+        "label": "Oceanic plate",
+        "detail": "subducts under continental plate"
+       },
+       {
+        "label": "Volcanic arc",
+        "detail": "forms along the subduction zone"
+       },
+       {
+        "label": "Island arc",
+        "detail": "may form if oceanic plate is rich in water"
+       }
+      ]
+     },
+     "description": "An oceanic plate subducting under a continental plate, forming a volcanic chain.",
+     "subject_labels": [
+      "oceanic plate",
+      "continental plate",
+      "volcanic chain"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e51-e477-7a62-9861-10b1894b4da0",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "oceans",
+      "position": "bottom"
+     },
+     {
+      "text": "lakes",
+      "position": "bottom"
+     },
+     {
+      "text": "rivers",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "focus": 1,
+      "nodes": [
+       {
+        "label": "oceans",
+        "detail": "evaporate water"
+       },
+       {
+        "label": "atmosphere",
+        "detail": "water vapor"
+       },
+       {
+        "label": "precipitation",
+        "detail": "rain, snow, etc."
+       }
+      ]
+     },
+     "description": "Water cycles: evaporation from oceans, lakes, and rivers.",
+     "subject_labels": [
+      "oceans",
+      "lakes",
+      "rivers"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1559a-571b-70c8-b8e5-5e9d78305407",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Plate A",
+      "position": "right"
+     },
+     {
+      "text": "Plate B",
+      "position": "left"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Plate A",
+        "detail": "moving right"
+       },
+       {
+        "label": "Plate B",
+        "detail": "moving left"
+       }
+      ]
+     },
+     "description": "Two tectonic plates moving horizontally, side by side, like a zipper being pulled apart."
+    }
+   }
+  },
+  {
+   "id": "01a18e51-7a39-75ce-97e7-255a06054d6f",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "seed",
+      "position": "bottom"
+     },
+     {
+      "text": "root",
+      "position": "bottom"
+     },
+     {
+      "text": "stem",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "hierarchy",
+      "nodes": [
+       {
+        "label": "seed",
+        "detail": "embryo and nutrients"
+       },
+       {
+        "label": "root",
+        "detail": "absorbs water and nutrients",
+        "parent": 0
+       },
+       {
+        "label": "stem",
+        "detail": "supports plant",
+        "parent": 0
+       }
+      ]
+     },
+     "description": "A plant growing from a seed to a mature plant, with stages labeled.",
+     "subject_labels": [
+      "seed",
+      "root",
+      "stem"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1826a-3599-7a04-a8c3-ef8d7f50c678",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "tricuspid valve",
+      "position": "bottom"
+     },
+     {
+      "text": "mitral valve",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "tricuspid valve",
+        "detail": "between right atrium and right ventricle"
+       },
+       {
+        "label": "mitral valve",
+        "detail": "between left atrium and left ventricle"
+       }
+      ],
+      "subject": "heart"
+     },
+     "description": "The heart with its valves",
+     "subject_labels": [
+      "left atrium",
+      "left ventricle",
+      "right atrium"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18d45-6158-75f7-9372-5db14e6d2069",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "User Input",
+      "position": "bottom"
+     },
+     {
+      "text": "Storage",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "User Input",
+        "detail": "Data enters the system"
+       },
+       {
+        "label": "Processing",
+        "detail": "Data is processed"
+       },
+       {
+        "label": "Storage",
+        "detail": "Data is saved"
+       }
+      ]
+     },
+     "description": "A diagram showing data flow from user input to storage",
+     "subject_labels": [
+      "User Input",
+      "Storage"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1826b-bec0-7312-a2f7-32984036dacf",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Valve",
+      "position": "centre"
+     },
+     {
+      "text": "Blood",
+      "position": "right"
+     },
+     {
+      "text": "Close",
+      "position": "left"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Open",
+        "detail": "Allow blood through"
+       },
+       {
+        "label": "Close",
+        "detail": "Prevent backflow"
+       }
+      ]
+     },
+     "description": "A valve with arrows showing blood flow and a close action",
+     "subject_labels": [
+      "Valve",
+      "Blood",
+      "Close"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a1826a-d436-742d-bfdb-607bd872fec5",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "Valves",
+      "position": "bottom"
+     },
+     {
+      "text": "Blood flow",
+      "position": "top"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "focus": 0,
+      "nodes": [
+       {
+        "label": "Valves",
+        "detail": "Prevent blood from flowing backwards"
+       },
+       {
+        "label": "Blood",
+        "detail": "Flows in one direction"
+       }
+      ]
+     },
+     "description": "Valves ensuring blood flows in one direction",
+     "subject_labels": [
+      "Valves",
+      "Blood flow"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e52-3daa-7218-befc-fdf00b0c867f",
+   "template": "labelled_diagram",
+   "content": {
+    "labels": [
+     {
+      "text": "water vapor",
+      "position": "bottom"
+     },
+     {
+      "text": "clouds",
+      "position": "bottom"
+     }
+    ],
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Water vapor",
+        "detail": "in the air"
+       },
+       {
+        "label": "Condensation",
+        "detail": "forming tiny droplets"
+       },
+       {
+        "label": "Clouds",
+        "detail": "formed by droplets"
+       }
+      ]
+     },
+     "description": "Water vapor condensing to form clouds",
+     "subject_labels": [
+      "water vapor",
+      "clouds"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a151de-e7bf-7ec8-b860-c5c0bf708c58",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "A lava dome forms when thick lava is squeezed out slowly and piles up around the vent instead of flowing away.",
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "thick lava",
+        "detail": "piles up around the vent"
+       },
+       {
+        "label": "vent",
+        "detail": "where lava is squeezed out slowly"
+       }
+      ],
+      "subject": "lava dome"
+     },
+     "description": "A lava dome forming around a volcanic vent"
+    }
+   }
+  },
+  {
+   "id": "01a15598-3b20-79be-b289-c95f9d66686a",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "As they move, magma rises to form new crust.",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Magma",
+        "detail": "rises"
+       },
+       {
+        "label": "New crust",
+        "detail": "forms"
+       }
+      ]
+     },
+     "description": "Magma rising to form new crust"
+    }
+   }
+  },
+  {
+   "id": "01a151dd-29be-7c28-b463-11e14b1786d2",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "changes to lava once it reaches the surface",
+    "illustration": {
+     "visual": {
+      "type": "comparison",
+      "columns": [
+       {
+        "points": [
+         "molten rock",
+         "stored beneath the earth's surface"
+        ],
+        "heading": "magma"
+       },
+       {
+        "points": [
+         "molten rock",
+         "flows on the earth's surface"
+        ],
+        "heading": "lava"
+       }
+      ],
+      "relation": "versus"
+     },
+     "description": "magma and lava",
+     "subject_labels": [
+      "magma",
+      "lava"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a15245-8a63-7a62-addd-877fc80a47a5",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "Detecting these small earthquakes helps monitor volcanic activity.",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Seismic waves",
+        "detail": "Travel through Earth"
+       },
+       {
+        "label": "Seismograph",
+        "detail": "Records waves"
+       },
+       {
+        "label": "Data analysis",
+        "detail": "Identifies patterns"
+       }
+      ]
+     },
+     "description": "A seismograph recording small earthquakes"
+    }
+   }
+  },
+  {
+   "id": "01a18beb-7fcf-7b78-95cb-85a0d71de803",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "However, it can be expensive for those looking for affordable options.",
+    "illustration": {
+     "visual": {
+      "type": "comparison",
+      "columns": [
+       {
+        "points": [
+         "Step-by-step guidance",
+         "Expensive"
+        ],
+        "heading": "LegalZoom"
+       },
+       {
+        "points": [
+         "Simpler process",
+         "More cost-effective"
+        ],
+        "heading": "Affordable Option"
+       }
+      ],
+      "relation": "versus"
+     },
+     "description": "A cost comparison between LegalZoom and a more affordable option"
+    }
+   }
+  },
+  {
+   "id": "01a182dd-bc34-750e-b09b-9314203fea89",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "if these arteries become blocked, a heart attack can occur",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "arteries",
+        "detail": "become blocked"
+       },
+       {
+        "label": "heart attack",
+        "detail": "occurs"
+       }
+      ]
+     },
+     "description": "arteries becoming blocked"
+    }
+   }
+  },
+  {
+   "id": "01a151df-f8a3-7a24-96ed-24f552b8cb1b",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "Its runny lava flows for many kilometres, creating gentle, wide slopes.",
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "runny lava",
+        "detail": "flows for many kilometres"
+       },
+       {
+        "label": "gentle slopes",
+        "detail": "wide, formed by lava flow"
+       }
+      ],
+      "subject": "lava flow"
+     },
+     "description": "Runny lava flows creating gentle, wide slopes"
+    }
+   }
+  },
+  {
+   "id": "01a15597-0f66-773b-9747-7ba65ff067c9",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "Seafloor spreading occurs at mid-ocean ridges where new crust is formed. This process drives the movement of continents.",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Magma rises",
+        "detail": "from the mantle"
+       },
+       {
+        "label": "Cooling and solidification",
+        "detail": "form new crust"
+       },
+       {
+        "label": "Crust moves away",
+        "detail": "from the ridge axis"
+       }
+      ]
+     },
+     "description": "Mid-ocean ridge with new crust formation"
+    }
+   }
+  },
+  {
+   "id": "01a182da-bfd5-7dbe-b2b4-3b037fa71b1f",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "The aorta is the largest artery in the body.",
+    "illustration": {
+     "visual": {
+      "form": "layers",
+      "type": "labelled_components",
+      "parts": [
+       {
+        "label": "aorta",
+        "detail": "the largest artery in the body"
+       },
+       {
+        "label": "artery",
+        "detail": "carries oxygenated blood from the heart"
+       }
+      ],
+      "subject": "aorta"
+     },
+     "description": "The aorta, the largest artery in the body."
+    }
+   }
+  },
+  {
+   "id": "01a1559b-4a9b-7a35-8e6e-5b99fbf80687",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "This released energy travels through the Earth as seismic waves.",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "Energy release",
+        "detail": "At the fault line"
+       },
+       {
+        "label": "Wave propagation",
+        "detail": "Through Earth's layers"
+       },
+       {
+        "label": "Surface impact",
+        "detail": "At the Earth's surface"
+       }
+      ]
+     },
+     "description": "Seismic waves traveling through the Earth"
+    }
+   }
+  },
+  {
+   "id": "01a19035-8da5-7981-94f1-53955178d371",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "Unlike home loans, personal loans can be used for various personal needs.",
+    "illustration": {
+     "visual": {
+      "type": "comparison",
+      "columns": [
+       {
+        "points": [
+         "purchase property",
+         "long-term financing",
+         "fixed interest rates"
+        ],
+        "heading": "Home loans"
+       },
+       {
+        "points": [
+         "various personal needs",
+         "short-term financing",
+         "variable interest rates"
+        ],
+        "heading": "Personal loans"
+       }
+      ],
+      "relation": "versus"
+     },
+     "description": "Home loans vs Personal loans",
+     "subject_labels": [
+      "Home loans",
+      "Personal loans"
+     ]
+    }
+   }
+  },
+  {
+   "id": "01a18e53-5215-75db-a528-c8aff74a1740",
+   "template": "split_text_illustration",
+   "content": {
+    "text": "Water infiltrates the ground to become groundwater.",
+    "illustration": {
+     "visual": {
+      "type": "process_flow",
+      "nodes": [
+       {
+        "label": "water",
+        "detail": "at the surface"
+       },
+       {
+        "label": "soil",
+        "detail": "absorbs water"
+       },
+       {
+        "label": "groundwater",
+        "detail": "formed"
+       }
+      ]
+     },
+     "description": "Water moving into the soil",
+     "subject_labels": [
+      "water",
+      "soil"
+     ]
+    }
+   }
+  }
+ ]
+}

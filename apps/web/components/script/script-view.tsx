@@ -11,7 +11,12 @@ import { EditSettingsModal } from '@/components/workspace/edit-settings-modal';
 import { QueryGate } from '@/components/workspace/query-gate';
 import { useWorkspaceContext } from '@/components/workspace/workspace-context';
 import { ApiError, describeError } from '@/lib/api/errors';
-import { useGenerateScript, useScriptDetail, useSupportedClaimCount } from '@/lib/api/queries';
+import {
+  useDurationRange,
+  useGenerateScript,
+  useScriptDetail,
+  useSupportedClaimCount,
+} from '@/lib/api/queries';
 import {
   isActiveJob,
   jobFailureMessage,
@@ -21,6 +26,7 @@ import {
   readWeakCitations,
   scriptGenerationStageLabel,
 } from '@/lib/jobs';
+import { forProject } from '@/lib/script-limit';
 import { ApprovedPanel } from './approved-panel';
 import { ScriptStudio } from './script-studio';
 import { InsufficientEvidenceNotice, readEvidenceShortfall } from './insufficient-evidence-notice';
@@ -102,6 +108,7 @@ function GenerateScriptCard({
 function ScriptDetailView({ scriptId }: { scriptId: string }) {
   const { project, topics, workflow, jobs } = useWorkspaceContext();
   const detail = useScriptDetail(project.id, scriptId);
+  const { maxMs: longestMs } = useDurationRange(); // the longest video the API will make
 
   const weak = useMemo(() => readWeakCitations(jobs.data, scriptId), [jobs.data, scriptId]);
   const checks = useMemo(() => readScriptChecks(jobs.data, scriptId), [jobs.data, scriptId]);
@@ -132,7 +139,13 @@ function ScriptDetailView({ scriptId }: { scriptId: string }) {
   return (
     <div className="space-y-6">
       {workflow.stage === 'approved' ? <ApprovedPanel projectId={project.id} /> : null}
-      {checks ? <SupportCheckNotice checks={checks} /> : null}
+      {checks ? (
+        <SupportCheckNotice
+          checks={checks}
+          longestMs={longestMs}
+          wordLimit={forProject(detail.data, project).word_limit ?? null}
+        />
+      ) : null}
       {weak && weak.length > 0 ? (
         <WeakCitationNotice script={detail.data} topics={topics.data ?? []} weak={weak} />
       ) : null}

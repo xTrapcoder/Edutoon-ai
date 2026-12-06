@@ -72,6 +72,19 @@ describe('Instructions card', () => {
     expect(bodies).toEqual([{ instructions: 'Focus on chapter 2.' }, { instructions: null }]);
   });
 
+  it('lets its Save and Cancel buttons wrap, so a narrow card never pushes Cancel outside it', async () => {
+    // jsdom does no layout; the real overflow (Cancel 48px past the card at 1024px) was measured in
+    // a browser. This pins the class that fixes it.
+    serveProject({ project: project() });
+    renderProjectPage(<InstructionsCard />);
+
+    await userEvent.click(await screen.findByRole('button', { name: /Edit|Add/ }));
+    const save = screen.getByRole('button', { name: 'Save instructions' });
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel.parentElement).toBe(save.parentElement);
+    expect(save.parentElement).toHaveClass('flex', 'flex-wrap');
+  });
+
   it('refuses over-long instructions before sending, naming the limit', async () => {
     serveProject({ project: project() });
     renderProjectPage(<InstructionsCard />);

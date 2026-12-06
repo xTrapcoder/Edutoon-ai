@@ -219,3 +219,8 @@ async def refresh_status(session: AsyncSession, *, project_id: UUID) -> str | No
             projects.update().where(projects.c.id == project_id).values(status=derived)
         )
     return derived
+
+
+async def count_by_owner(session: AsyncSession, owner_id: UUID) -> int:
+    stmt = select(func.count()).select_from(projects).where(projects.c.owner_id == owner_id)
+    return int((await session.execute(stmt)).scalar_one())

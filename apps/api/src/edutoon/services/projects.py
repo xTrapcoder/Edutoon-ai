@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edutoon.core.config import get_settings
 from edutoon.core.errors import NotFoundError, ValidationError
 from edutoon.core.pagination import Page
+from edutoon.domain.evidence_sufficiency import format_clock
 from edutoon.domain.generation_settings import (
     DEFAULT_LANGUAGE,
     DEFAULT_ORIENTATION,
@@ -30,8 +31,24 @@ from edutoon.repositories import script_segment_audio as script_segment_audio_re
 from edutoon.repositories import uploaded_sources as uploaded_sources_repo
 from edutoon.repositories.projects import ProjectRecord as ProjectRecord
 from edutoon.repositories.uploaded_sources import StorageLocation as StorageLocation
+from edutoon.services.limits import max_target_duration_ms
 
 log = structlog.get_logger()
+
+
+def _check_target_duration(target_duration_ms: object) -> None:
+    """A new or changed target may not be longer than the longest video that can be made
+    (``MAX_RENDER_DURATION_MS``, 10:00) - refused here so a client that skips the form's own limit
+    still cannot ask for one (owner's requirement, 2026-10-29). The schema and the database still
+    hold up to 60 minutes, so an older project with a longer target stays readable and editable in
+    every other field; it is asked to lower the target before a script is written."""
+    ceiling = max_target_duration_ms()  # the same number ``GET /v1/limits`` tells the web app
+    if isinstance(target_duration_ms, int) and target_duration_ms > ceiling:
+        raise ValidationError(
+            f"A target of {format_clock(target_duration_ms)} is longer than the longest video "
+            f"that can be made ({format_clock(ceiling)}). Choose {format_clock(ceiling)} or less.",
+            details={"reason": "target_too_long", "max_target_duration_ms": ceiling},
+        )
 
 
 async def create_project(
@@ -47,12 +64,13 @@ async def create_project(
     instructions: str | None = None,
 ) -> ProjectRecord:
     settings = get_settings()
-    if source_type == "topic":
+    if source_type == "topic" and not settings.KEYWORD_ONLY_PROJECTS_ENABLED:
         raise ValidationError(KEYWORD_ONLY_UNSUPPORTED)
     if source_type == "pptx" and not settings.PPTX_PROJECTS_ENABLED:
         raise ValidationError(PPTX_UNSUPPORTED)
     if instructions and instructions.strip() and not settings.INSTRUCTIONS_ENABLED:
         raise ValidationError(INSTRUCTIONS_UNSUPPORTED)
+    _check_target_duration(target_duration_ms)
     return await projects_repo.create(
         session,
         owner_id=owner_id,
@@ -105,6 +123,7 @@ async def update_project(
         and not get_settings().INSTRUCTIONS_ENABLED
     ):
         raise ValidationError(INSTRUCTIONS_UNSUPPORTED)
+    _check_target_duration(fields.get("target_duration_ms"))
     project = await projects_repo.update(
         session, project_id=project_id, owner_id=owner_id, **fields
     )

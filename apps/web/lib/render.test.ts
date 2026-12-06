@@ -67,8 +67,8 @@ describe('derivePhase - a video is only ever "complete" when it truly is', () =>
       output: {
         orientation: 'horizontal',
         quality: 'low',
-        width: 960,
-        height: 540,
+        width: 640,
+        height: 360,
         fps: 30,
         duration_ms: 1,
         byte_size: 1,
