@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Literal
 
-from edutoon.domain.claim_dedupe import content_words
+from edutoon.domain.claim_dedupe import content_words, is_negated
 
 SentenceVerdict = Literal["supported", "unsupported"]
 
@@ -277,13 +277,20 @@ def restating_claim_index(
     safer text.
     When the rejected sentence contains most of one *verified* claim's content words, that claim -
     which a cited passage backs - can be read out instead. Nothing the judge rejected is kept: what
-    is read out is the claim's own text. A claim already said in ``said`` is not said again, and a
+    is read out is the claim's own text. A claim already said in ``said`` is not said again, one
+    that is negated where the sentence is not (or the reverse) is never read in its place - a
+    lesson once opened on "Solar power does not generate electricity at night" because a rejected
+    "... solar ... power ... used to generate electricity" shared most of its words - and a
     sentence that is only loosely about a claim (:data:`RESTATE_MIN_COVERAGE`) is simply removed.
     """
     sentence_words = content_words(sentence)
     best: int | None = None
     best_coverage = 0.0
     for index, text in enumerate(claim_texts):
+        # A claim that denies what the sentence says (or the reverse) is not a wording of it,
+        # however many words they share.
+        if is_negated(text) != is_negated(sentence):
+            continue
         claim_words = content_words(text)
         shared = len(sentence_words & claim_words)
         if not claim_words or shared < RESTATE_MIN_SHARED_WORDS:

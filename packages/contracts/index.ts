@@ -56,6 +56,9 @@ export type ClaimVerification = Schemas['ClaimVerificationResponse'];
 export type Me = Schemas['MeResponse'];
 export type Limits = Schemas['LimitsResponse'];
 export type UserSummary = Schemas['UserResponse'];
+export type UserUpdateRequest = Schemas['UserUpdateRequest'];
+export type Invitation = Schemas['InvitationResponse'];
+export type InvitationCreated = Schemas['InvitationCreatedResponse'];
 export type Role = Me['role'];
 
 export type Course = Schemas['CourseResponse'];

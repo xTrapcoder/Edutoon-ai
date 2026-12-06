@@ -5,6 +5,7 @@ import type {
   AssessmentPutRequest,
   AttemptSubmitRequest,
   ModulePublishRequest,
+  UserUpdateRequest,
 } from '@edutoon/contracts';
 import * as training from './training';
 import { useIdempotentMutation } from './queries';
@@ -20,6 +21,7 @@ export const trainingKeys = {
   assessment: (moduleId: string) => ['training', 'assessment', moduleId] as const,
   enrolments: (courseId: string) => ['training', 'courses', courseId, 'enrolments'] as const,
   users: ['training', 'users'] as const,
+  invitations: ['training', 'invitations'] as const,
 };
 
 // --- who am I ---------------------------------------------------------------------------
@@ -214,6 +216,37 @@ export function useInviteUser() {
   return useIdempotentMutation(
     (body: { email: string; role: 'employee' | 'admin'; display_name?: string | null }, key) =>
       training.inviteUser(body, key),
+    {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: trainingKeys.users });
+        void queryClient.invalidateQueries({ queryKey: trainingKeys.invitations });
+      },
+    },
+  );
+}
+
+export function useUpdateUser() {
+  const queryClient = useQueryClient();
+  return useIdempotentMutation(
+    ({ userId, ...body }: UserUpdateRequest & { userId: string }, key) =>
+      training.updateUser(userId, body, key),
     { onSuccess: () => void queryClient.invalidateQueries({ queryKey: trainingKeys.users }) },
+  );
+}
+
+export function usePendingInvitations() {
+  return useQuery({
+    queryKey: trainingKeys.invitations,
+    queryFn: training.listPendingInvitations,
+  });
+}
+
+export function useRevokeInvitation() {
+  const queryClient = useQueryClient();
+  return useIdempotentMutation(
+    (invitationId: string, key) => training.revokeInvitation(invitationId, key),
+    {
+      onSuccess: () => void queryClient.invalidateQueries({ queryKey: trainingKeys.invitations }),
+    },
   );
 }

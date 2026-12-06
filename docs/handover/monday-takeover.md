@@ -1,0 +1,146 @@
+# Takeover checklist, Monday 7 December 2026
+
+"Owner" means whoever holds the company's accounts. Current statuses and evidence are in
+[final-validation-2026-12-06.md](final-validation-2026-12-06.md).
+
+**Rule from day one:** every generated script and video is a review-required draft, not verified
+educational content. Before a generated video is used for teaching or employee training, a human
+reviewer must compare the generated script against the original source in Script Studio (facts,
+dates and numbers, conditions, qualifications, negations, associations, omissions and unsupported
+claims) and watch and listen to the video. The software does not enforce this:
+[required human review](operations.md#human-review-is-required-before-any-teaching-or-training-use).
+
+## A. Required before company use
+
+- [ ] Get an approved encrypted external drive and take an **independent** backup (section E). Until
+      then every copy is on the laptop's own disk.
+- [ ] Restart Windows (a restart is pending), only when no video, test run or backup is in progress.
+      Then start the application and check <http://localhost:8000/health>.
+- [ ] Review `git status`. With the owner's approval, commit; push only as in the
+      [transfer checklist](#company-private-repository-transfer).
+- [ ] Name the reviewers for the mandatory source-to-script comparison.
+- [ ] A named person watches and listens to the candidate video from start to end and records name,
+      date, decision and faults (record sheet in the validation report, section 2).
+- [ ] Review each video made in the other three modes before any of them is shown to staff.
+- [ ] Company confirms the **starting database**: empty `edutoon` (what a new installation creates;
+      recommended) or any data from this laptop. Today **NOT VERIFIED as a company decision**; the
+      technical facts are in [install.md, 4.4](install.md#44-which-database-a-new-installation-uses-checked-6-december-2026).
+      `edutoon_handover`, `edutoon_qa` and `edutoon_audit_render` are test databases, and this
+      laptop's `edutoon` holds test projects (vaccines, bridges, keywords); none is the company database.
+- [ ] Written company decision on the licences: Indian-English voice (AGPL-3.0), Piper and FFmpeg
+      (GPL), H.264/AAC patents, Docker Desktop seats, the company logo in lesson videos.
+
+## B. Required before production deployment
+
+- [ ] Choose the deployment model and prepare the machine ([deployment.md](deployment.md)). Nothing
+      is deployed; the server steps are untested.
+- [ ] Company Clerk application, invite-only; first administrator with a company email address
+      ([admin-and-security.md](admin-and-security.md)).
+- [ ] Run the sign-in acceptance checks with one real administrator and two real employees.
+- [ ] `ENVIRONMENT=production`, `AUTH_MODE=clerk`, company database and storage passwords, HTTPS.
+- [ ] Install on a clean company computer by [install.md](install.md); never rehearsed so far.
+- [ ] Scheduled backups to company storage and one restore tried.
+- [ ] A named person responsible for updates, backups, access and security review.
+
+## C. Future improvements (none built, none required for the handover)
+
+- Enforce the source-to-script review in Script Studio, with reviewer identity and time stamp.
+- Let the reviewer edit the script wording in Script Studio.
+- Reduce lost information and unsupported statements; replace the legacy de-duplication rule.
+- Make topic extraction repeatable.
+- Do not cut fallback slide lines at 80 characters; draw more meaningful diagrams.
+- Test sentence removal together with the word limit.
+- Faster generation (a larger graphics card is the likely route; not measured).
+
+## D. Blocked until the company approves
+
+| Task                                              | Approval needed                                   |
+| ------------------------------------------------- | ------------------------------------------------- |
+| Commit the release                                | owner                                             |
+| Push to a company private repository              | owner and company, with the repository's address  |
+| Archive or keep the old public repository         | owner and company                                 |
+| Remove or keep the personal OneDrive copy         | owner, under the company's data policy            |
+| Hand over database, stored files and voices       | company: which storage, who may receive them      |
+| Use of the voices, Piper, FFmpeg/x264, H.264/AAC  | company (legal)                                   |
+| Create employee accounts and send invitations     | company                                           |
+| Deployment                                        | company                                           |
+
+## E. Needs an authorised account or an external drive
+
+| Task                                       | Needs                                       | How                                                                                                       |
+| ------------------------------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Real sign-in, roles, invitation email      | company Clerk app and test accounts         | [admin-and-security.md](admin-and-security.md#acceptance-checks-the-company-must-run-with-two-real-accounts) |
+| A video rendered by a signed-in employee   | one real employee account                   | the same checks                                                                                           |
+| Independent encrypted backup               | approved drive, already encrypted; passphrase for the settings | [steps](readiness-report-2026-12-06.md#independent-encrypted-backup), then, to keep the handover test evidence, repeat with `-Database edutoon_handover` (test evidence only; never restore it as the company database) |
+| Push of the source and history             | company private repository access           | below                                                                                                     |
+
+## Company private repository transfer
+
+Nothing has been pushed. **Never push to the public repository `xTrapcoder/Edutoon-ai`.**
+
+- [ ] 1. The company creates a private repository under a company organisation.
+- [ ] 2. Ownership confirmed: the repository belongs to the company, not a person.
+- [ ] 3. Authorised administrators named, with two-factor sign-in.
+- [ ] 4. Employee access decided: who may read, who may write; protect the main branch.
+- [ ] 5. Review `git status`, approve and make the release commit; the work is uncommitted until then.
+- [ ] 6. Review the history before sending it. A pattern search on 6 December found no live-looking
+      Clerk, Anthropic or OpenAI key and no committed `.env` file in any commit; this is not a full
+      audit. Commit details and older documents hold personal email addresses, and commits hold the
+      company logo. Decide: full history, or a fresh single commit. Nothing has been rewritten.
+- [ ] 7. Review what the public repository already exposes (its history holds a personal email
+      address).
+- [ ] 8. Decide whether to archive, make private or keep the public repository.
+- [ ] 9. Decide, under the company's data policy, about the personal OneDrive copy
+      (`C:\Users\durge\OneDrive\edutoon-safety-2026-12-05`) and the settings copies in
+      `C:\Users\durge\edutoon-backups` (`api.env.*.bak`, not encrypted).
+- [ ] 10. New company secrets and settings; hand them over through the company password store, never
+      through the repository or chat. Replace the development Clerk keys.
+- [ ] 11. Installation instructions for office laptops: [install.md](install.md).
+- [ ] 12. Database: `uv run alembic upgrade head` (version 0025) on the new, empty `edutoon`; data
+      moves by [restore](operations.md#restore-onto-a-new-computer), not by Git. **Restore nothing
+      from this laptop unless the company has decided to** (item A, "starting database"): its
+      `edutoon` and the three test databases hold test projects.
+- [ ] 13. Storage: the four buckets are created by `docker compose up minio-init`; stored files move
+      by restore.
+- [ ] 14. Docker Desktop, Ollama, FFmpeg, Node and uv as in [install.md](install.md), 2.
+- [ ] 15. Backup and restore procedure agreed and rehearsed ([operations.md](operations.md#backup)).
+- [ ] 16. Licensing review completed ([admin-and-security.md](admin-and-security.md#licences-the-company-must-decide-engineering-cannot)).
+- [ ] 17. Written deployment approval.
+
+Only after approval, in the project folder, with the company's address:
+
+```powershell
+git remote add company <company-private-repository-address>
+```
+
+```powershell
+git push company --all
+```
+
+```powershell
+git push company --tags
+```
+
+`origin` still points at the public repository: never run a bare `git push`. A fresh clone from the
+company repository has no link to it.
+
+## Order of work on the first company computer
+
+- [ ] 1. Access the private repository and clone it ([install.md](install.md), 3).
+- [ ] 2. Set company passwords and settings (4).
+- [ ] 3. Install programs, packages, voices and AI models (2, 5).
+- [ ] 4. `scripts\check-laptop.ps1` shows no `FAIL` (6).
+- [ ] 5. Start; <http://localhost:8000/health> all `ok`, `worker` included (7).
+- [ ] 6. Make a short pasted-text video; play and download it.
+- [ ] 7. Make one with language English (UK) and one with English (India); **listen to both**.
+- [ ] 8. Make a vertical one; **watch it**.
+- [ ] 9. Take a backup to company storage and try the restore steps on a spare computer.
+- [ ] 10. Create the company Clerk application, invite staff on the **Users** page (employees; only
+      account and training managers as administrators) and run the acceptance checks.
+
+Also open: whether the drawn presenter (off by default) is acceptable, and whether administrators
+should ever see employees' projects (today they cannot).
+
+## Restart and update
+
+Daily start and stop, updates and problems: [operations.md](operations.md).

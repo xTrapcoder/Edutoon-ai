@@ -15,7 +15,8 @@ from __future__ import annotations
 from typing import Final, Literal, get_args
 
 Role = Literal["admin", "employee"]
-"""``admin`` creates and manages training content; ``employee`` takes it."""
+"""``employee`` creates their own videos and takes the training they are enrolled in; ``admin``
+can make their own videos too, and also manages users, invitations and training courses."""
 
 ROLE_ADMIN: Final[Role] = "admin"
 ROLE_EMPLOYEE: Final[Role] = "employee"
@@ -28,8 +29,9 @@ is why :data:`Role` (what may be assigned) does not include it."""
 
 ROLE_ANONYMOUS: Final[StoredRole] = "anonymous"
 
-PROJECT_OWNER_ROLES: Final[frozenset[str]] = frozenset({ROLE_ADMIN, ROLE_ANONYMOUS})
-"""Who may create and own projects. Ownership still decides which projects a caller can see."""
+PROJECT_OWNER_ROLES: Final[frozenset[str]] = frozenset({ROLE_ADMIN, ROLE_EMPLOYEE, ROLE_ANONYMOUS})
+"""Who may create and own projects. Ownership still decides which projects a caller can see: no
+role, administrator included, can open another person's project."""
 
 UserStatus = Literal["active", "suspended", "deleted"]
 """Mirrors ``ck_users_status`` (migration 0002). Only ``active`` may use the API."""

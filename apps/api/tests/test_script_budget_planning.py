@@ -20,7 +20,7 @@ from edutoon.domain.script_words import count_script_words, count_words
 from edutoon.repositories import scripts as scripts_repo
 from edutoon.services import scripts as scripts_service
 from edutoon.services import topic_coverage as coverage_service
-from tests.test_script_word_limit import _words
+from tests.test_script_word_limit import _keep_repeated_sentences, _words
 from tests.test_services_scripts import _mock_llm, _project_with_topics, _segment
 
 pytestmark = pytest.mark.provider_mocked
@@ -213,6 +213,7 @@ async def test_a_topic_that_loses_all_its_narration_to_the_cut_is_omitted_not_mi
     """The last-resort cut (first 500 words) removes later topics entirely when whole-passage
     trimming cannot (each topic's only explanation is protected). The coverage report must say so,
     from the stored text: omitted, with the word limit as the reason - not 'nothing is about it'."""
+    _keep_repeated_sentences(monkeypatch)  # the long passages below repeat their two claims
     owner, project, topics, sections = await _lesson(db_session, 6, target_ms=480_000)
     # Make every topic's one passage long, so six of them cannot fit 500 words and none can be
     # trimmed away by whole passages: only the first-N-words cut can bring the script within.

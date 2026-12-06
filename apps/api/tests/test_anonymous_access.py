@@ -21,7 +21,7 @@ from edutoon.domain import anonymous_session as domain
 from edutoon.repositories import users as users_repo
 from edutoon.services import anonymous_sessions
 from tests.role_fixtures import idem
-from tests.test_route_policies import NIL_ID, _concrete, api_routes, policies_of
+from tests.test_route_policies import _concrete, api_routes, policies_of
 
 pytestmark = pytest.mark.real_auth
 
@@ -279,12 +279,17 @@ async def test_administrators_never_see_or_edit_visitors(role_client, auth_mode,
     assert edit.status_code == 404
 
 
-async def test_an_employee_still_cannot_use_project_routes(role_client, auth_mode, make_person):
+async def test_an_employee_never_sees_a_visitors_project(role_client, auth_mode, make_person):
     auth_mode()
+    visitor, _ = await _visitor(role_client)
+    project_id = await _project(role_client, visitor)
     employee = await make_person(role="employee")
+
     listing = await role_client.get("/v1/projects", headers=employee.headers)
-    one = await role_client.get(f"/v1/projects/{NIL_ID}", headers=employee.headers)
-    assert listing.status_code == 403 and one.status_code == 404
+    one = await role_client.get(f"/v1/projects/{project_id}", headers=employee.headers)
+
+    assert listing.status_code == 200 and listing.json()["items"] == []
+    assert one.status_code == 404
 
 
 async def test_the_database_keeps_the_two_kinds_of_user_apart(db_session):

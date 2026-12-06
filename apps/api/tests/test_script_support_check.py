@@ -523,7 +523,7 @@ async def test_a_rejection_only_for_leaving_something_out_gets_the_explicit_chec
     an omission is re-asked with the stricter "does a claim state this explicitly?" check, and kept
     when it does (measured: every fair sentence the real judge wrongly rejected was rejected so)."""
     _o, _p, topic, claim, enq = await _enqueued(db_session, claim_text=CLAIM)
-    partial = "Plants close their stomata when water is short."
+    partial = "A thirsty plant takes in a smaller amount of carbon dioxide."
     llm, _outline, _section = _mock_llm(
         monkeypatch,
         sections_by_topic={topic.id: [[_segment(f"{GOOD} {partial}", [str(claim.id)])]]},

@@ -74,22 +74,24 @@ Unauthenticated is still `401`. A 403 means a capability is missing (role, invit
 a project, or any resource, the caller does not own is still `404` (rule 9).
 
 **Every route declares a role policy** (`api/policies.py`): `require_admin`,
-`require_admin_for_project`, `require_employee`, `require_authenticated`, or `public_route`
-(`/health` only). All existing project-generation routes are administrator-only, and an employee is
-answered like this:
+`require_member`, `require_member_for_project`, `require_employee`, `require_authenticated`, or
+`public_route` (`/health` only), among others listed in the module.
 
-* a route that **names a project** (anything under `/v1/projects/{project_id}`) is
-  `require_admin_for_project`: an employee gets **`404 not_found`**, with the same body an
-  administrator gets for a project that does not exist, whether or not the project exists - so
-  nothing about which projects exist can be learned, and nothing the employee sends is acted on;
-* a route that names **no** project (`GET` / `POST /v1/projects`, everything under `/v1/admin`) is
-  `require_admin`: an employee gets **`403 forbidden`**.
+**Employees make videos (2026-12-05; they could not before).** The project routes are
+`require_member` / `require_member_for_project`: administrators, employees and anonymous visitors
+(`domain.roles.PROJECT_OWNER_ROLES`). **Ownership, not role, decides which project a caller can
+see**: another person's project - an administrator's included, in either direction - answers
+**`404 not_found`**, with the same body as a project that does not exist. Everything under
+`/v1/admin` stays `require_admin`: an employee gets **`403 forbidden`** (404 on a route naming a
+training course or module).
 
 `tests/test_route_policies.py` walks every route of the real application and fails if one declares
 none or several, pins which policy each route has (a `{project_id}` in the path must mean
-`require_admin_for_project`), then calls every administrator route as an employee, a suspended
-administrator, an uninvited person and an anonymous caller, and compares an employee's responses for
-an existing project and a missing one. Adding a route without a policy fails the suite.
+`require_member_for_project`), calls every administrator route as an employee, and every route as a
+suspended administrator, an uninvited person and an anonymous caller, and compares an employee's
+responses for someone else's project and a missing one. `tests/test_employee_video_creator.py` holds
+what an employee can do and the attacks they cannot. Adding a route without a policy fails the
+suite.
 
 **Invitations** (admin only, `Idempotency-Key` required): `POST /v1/admin/invitations`
 (`{email, role?, display_name?}`; role defaults to `employee`), `GET /v1/admin/invitations`,
@@ -2247,6 +2249,43 @@ tension"; the source says strong in both, and it did not reach the script); a cl
 claim or passage says it; and invented everyday examples ("cows eat grass", "things that move, like cars")
 survive. A lexical backstop on each sentence was measured and rejected: the scores of leaks (0.11 to 0.29 of a
 sentence's words in the section's claims) interleave with those of fair sentences (0.14 to 0.33).
+
+### Opening, repeated explanations and empty diagrams (2026-12-05)
+
+Found by reading a real lesson made from pasted notes on renewable energy.
+
+- **A lesson says what it is about.** The writer's own introduction was rejected by the sentence check, and the
+  lesson began on a negated claim read out in its place ("Solar power does not generate electricity at night.").
+  A script that does not begin by naming its subject now gets a fixed opening made only of the accepted main
+  topic titles (`domain.script_opening`, `SCRIPT_FIXED_OPENING`, on by default; job result `opening_added`). It
+  states nothing about the subject, cites nothing and belongs to no topic. A claim that denies what a rejected
+  sentence says is never read out in its place (`domain.narration_support.restating_claim_index`).
+- **Nothing is told twice that adds nothing.** Two overlapping topics told one explanation twice.
+  `domain.repetition.tells` drops a claim or sentence only when another **tells everything it does**: all its
+  content words and figures are in the other, neither negates what the other states, at least four words are
+  shared, and the wording is nearly identical or the embeddings are close. It is applied to claims before
+  writing, to the written passages (a sentence that says it is looking back stays, and a topic's last passage
+  is never emptied) and to the top-up. Job result `repeated_explanations`; if embeddings fail, the script is
+  still written and `available` is false. **A paraphrase in other words is not caught and may be narrated
+  twice**: that is the chosen trade-off. A first version that merged such paraphrases was read against 1,999
+  stored claims of 39 real lessons and joined distinct facts (convergent and transform boundaries, living and
+  non-living factors).
+- **The word-overlap rule no longer merges contradictions.** `domain.claim_dedupe` made one fact of claims that
+  differ in negation or in a figure ("prior approval is mandatory" and "sales employees do not need prior
+  approval"), or that use opposite words ("raises" and "lowers the pressure", "supervised" and
+  "unsupervised"); `contradictory` now keeps both. The list of opposite words is short and cannot be complete.
+- **Two topics are not topped up with one fact** (2026-12-06): a claim owed to one topic that repeats a claim
+  already being read out for another is withdrawn from the top-up.
+- **What de-duplication still loses.** The older word-overlap rule merges claims at half their words: "left"
+  and "right ventricle", or "security" and "system testing", become one (two strict `xfail` tests). On the
+  1,999 stored claims it leaves out 454, of which 251 hold words no kept claim has (460 and 264 before these
+  guards). Not every such word is a lost fact, but **not all claims are preserved**. The rules above add no
+  loss of their own on that corpus.
+- **No picture without a relationship.** A diagram whose `visual` had been dropped was still drawn as its loose
+  words in numbered boxes. Such a scene is left out when the segment has another, otherwise replaced by the
+  narration as text, and label pills under a scene with no picture are removed
+  (`domain.storyboard_provenance.without_empty_diagrams`; job result `empty_diagram_count`;
+  `STORYBOARD_RULES_VERSION` 4, so older scene sets are rebuilt on the next storyboard run).
 
 ## Testing, and what is not yet verified against a real provider
 

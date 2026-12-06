@@ -556,6 +556,19 @@ a PDF project; the coverage read ignores a PDF script's old word-limit job metad
 from the project's mode (`lib/script-limit.ts: forProject / wordLimitApplies`). No migration, no data rewritten.
 Tests: `tests/test_word_limit_keywords_only.py` and the web `*.test.*` files that name "PDF".
 
+**Company handover pass (2026-12-05/06; documents in `docs/handover/`).** **Employees create videos**:
+`domain.roles.PROJECT_OWNER_ROLES` is administrator, employee and anonymous visitor; ownership alone decides
+which projects a caller sees (nobody, administrators included, opens another person's - 404). `/v1/admin` stays
+administrator-only; the web app has a `/admin/users` page (invite, role, suspend) and shows employees the
+project screens plus "My learning". This supersedes the older "project routes are administrator-only" text
+above. No migration (head stays **0025**). `AUTH_MODE=anonymous` is refused unless `ENVIRONMENT` is
+development or test (`ANON_ALLOW_OUTSIDE_DEVELOPMENT` overrides); the local-workspace shortcut also needs a
+loopback `Host` header; `docker-compose.yml` publishes Postgres, Redis and MinIO on loopback only.
+`scripts/backup-edutoon.ps1` backs up database, referenced files (verified, `apps/api/scripts/backup_files.py`),
+voices, a Git bundle and uncommitted work, secrets only encrypted; `scripts/check-laptop.ps1` checks a machine.
+**Disk space is the owner's to manage**: a 7B model run grows the Windows pagefile; unloading the model
+(`ollama stop`) releases it. Never push to the public repository.
+
 **Phase 12 has not started and needs the owner's explicit approval.**
 
 ## Commands

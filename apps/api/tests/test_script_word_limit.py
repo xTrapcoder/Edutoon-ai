@@ -73,6 +73,20 @@ def _passage(first: int, sentences: int = 6) -> str:
     return " ".join(SENTENCES[(first + i) % len(SENTENCES)] for i in range(sentences))
 
 
+def _keep_repeated_sentences(patch) -> None:
+    """These tests build long scripts out of repeated sentences. Their subject is the word limit,
+    so the removal of repeated sentences (``domain.repetition``, tested on its own) is switched off:
+    otherwise the script under test would never be long."""
+    patch.setattr(
+        scripts_service, "drop_repeated_explanations", lambda segments, **_: (segments, [])
+    )
+
+
+@pytest.fixture(autouse=True)
+def _repeats_stay(monkeypatch):
+    _keep_repeated_sentences(monkeypatch)
+
+
 @pytest.fixture(autouse=True)
 def _the_real_limit_and_no_correction_pass(monkeypatch):
     monkeypatch.setenv("MAX_SCRIPT_WORDS", str(LIMIT))

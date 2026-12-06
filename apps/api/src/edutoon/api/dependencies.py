@@ -101,6 +101,7 @@ async def get_current_user(
             environment=settings.ENVIRONMENT,
             owner_email=settings.LOCAL_WORKSPACE_OWNER_EMAIL,
             client_host=request.client.host if request.client else None,
+            host_header=request.headers.get("host"),
             header_names=list(request.headers.keys()),
         ):
             user = await adopt_local_workspace_owner(session, user)

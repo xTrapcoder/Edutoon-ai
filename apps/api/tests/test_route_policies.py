@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
@@ -252,7 +253,8 @@ ADMIN_FAMILY = {
     "member",
     "member_project",
 }
-NOT_FOUND_POLICIES = {"admin_project", "admin_course", "admin_module", "member_project"}
+ADMIN_ONLY = {"admin", "admin_project", "admin_course", "admin_module"}
+"""Routes an employee may never use. The ``member`` routes are theirs, for their own work."""
 
 
 def _admin_family_routes(role_app):
@@ -266,9 +268,10 @@ def _admin_family_routes(role_app):
 async def test_every_admin_route_refuses_everyone_who_is_not_an_active_administrator(
     role_app, role_client, make_person, mint_token, db_session
 ):
-    """Employee: 403 ``forbidden`` on a route with no project id, 404 ``not_found`` on a route that
-    names one. Suspended administrator, uninvited person, anonymous caller: 403 / 403 / 401 on both
-    (they are refused before any role or project is looked at)."""
+    """Employee, on every administrator-only route: 403 ``forbidden``, or 404 ``not_found`` on a
+    route naming a course or module. Suspended administrator, uninvited person, anonymous caller:
+    403 / 403 / 401 on every route that needs an account (refused before any role or resource is
+    looked at)."""
     employee = await make_person(role="employee")
     suspended_admin = await make_person(role="admin", status="suspended")
     uninvited_email = f"uninvited-{uuid4().hex}@example.com"
@@ -281,13 +284,15 @@ async def test_every_admin_route_refuses_everyone_who_is_not_an_active_administr
     failures: list[str] = []
     for method, endpoint, policy in routes:
         url = _concrete(endpoint.path)
-        employee_wants = (403, "forbidden") if policy in ("admin", "member") else (404, "not_found")
-        for who, headers, status, code in (
-            ("employee", employee.headers, *employee_wants),
+        employee_wants = (403, "forbidden") if policy == "admin" else (404, "not_found")
+        callers = [
             ("suspended admin", suspended_admin.headers, 403, "account_inactive"),
             ("uninvited", uninvited, 403, "not_invited"),
             ("anonymous", {}, 401, "unauthorized"),
-        ):
+        ]
+        if policy in ADMIN_ONLY:
+            callers.insert(0, ("employee", employee.headers, *employee_wants))
+        for who, headers, status, code in callers:
             response = await role_client.request(method, url, headers=headers)
             body = response.json() if response.content else {}
             got = (response.status_code, body.get("error", {}).get("code"))
@@ -299,26 +304,15 @@ async def test_every_admin_route_refuses_everyone_who_is_not_an_active_administr
     assert await _users_with_email(db_session, uninvited_email) == 0
 
 
-async def test_an_employee_gets_403_on_the_project_list_and_create_routes(role_client, make_person):
-    employee = await make_person(role="employee")
-
-    listing = await role_client.get("/v1/projects", headers=employee.headers)
-    create = await role_client.post(
-        "/v1/projects",
-        json={"title": "Sneaky", "source_type": "pdf"},
-        headers={**employee.headers, "Idempotency-Key": "employee-create-1"},
-    )
-
-    for response in (listing, create):
-        assert response.status_code == 403
-        assert response.json()["error"]["code"] == "forbidden"
-
-
-async def test_an_employee_gets_404_on_a_project_id_route_and_it_reveals_nothing(
+async def test_another_persons_project_is_indistinguishable_from_a_missing_one(
     role_app, role_client, make_person
 ):
-    """The same status and body (apart from the id echoed back) whether the project exists, belongs
-    to an administrator, or does not exist at all - on every route that names a project."""
+    """To an employee, an administrator's project and a project that does not exist answer with the
+    same status and body (apart from the id echoed back) on every route that names a project, and
+    never with success."""
+    # Some routes take a provider as a parameter; the refusal happens before it is ever used.
+    for name in ("embeddings", "llm", "script_llm"):
+        setattr(role_app.state, name, MagicMock())
     admin = await make_person(role="admin")
     employee = await make_person(role="employee")
     created = await role_client.post(
@@ -345,7 +339,8 @@ async def test_an_employee_gets_404_on_a_project_id_route_and_it_reveals_nothing
         )
         checked += 1
         got_existing, got_absent = normalised(existing, real_id), normalised(absent, NIL_ID)
-        if got_existing != got_absent or got_existing[0] != 404:
+        # 422: the request was refused for its shape, before any project was looked at.
+        if got_existing != got_absent or got_existing[0] not in (404, 422):
             differences.append(f"{method} {endpoint.path}: {got_existing} vs {got_absent}")
         assert "Secret plan" not in existing.text
 

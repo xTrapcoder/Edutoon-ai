@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -197,6 +197,76 @@ def content_words(text: str) -> frozenset[str]:
     return frozenset(words)
 
 
+_NEGATION: Final = re.compile(
+    r"\b(?:not|no|never|none|nor|neither|cannot|without)\b|n['’]t\b|\bnon-", re.IGNORECASE
+)
+_FIGURE: Final = re.compile(
+    r"\d+(?:[.,]\d+)*|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\b", re.IGNORECASE
+)
+
+
+def is_negated(text: str) -> bool:
+    return _NEGATION.search(text) is not None
+
+
+def figures(text: str) -> frozenset[str]:
+    """The numbers a text states, as digits or as small number words."""
+    return frozenset(match.lower() for match in _FIGURE.findall(text))
+
+
+# Words that say the opposite of each other. The list is not complete and cannot be; a pair it
+# holds only ever keeps two claims apart, so the cost of a wrong entry is a repeat, never a loss.
+_OPPOSITES: Final = tuple(
+    (re.compile(rf"\b(?:{one})\b", re.IGNORECASE), re.compile(rf"\b(?:{other})\b", re.IGNORECASE))
+    for one, other in (
+        (r"increas(?:e|es|ed|ing)", r"decreas(?:e|es|ed|ing)"),
+        (r"rais(?:e|es|ed|ing)", r"lower(?:s|ed|ing)?"),
+        (r"rises?|rose|risen|rising", r"falls?|fell|fallen|falling"),
+        (r"more", r"less|fewer"),
+        (r"high(?:er|est)?", r"low(?:er|est)?"),
+        (r"above", r"below"),
+        (r"before", r"after"),
+        (r"gains?|gained|gaining", r"loses?|lost|losing|loss(?:es)?"),
+        (r"maximum", r"minimum"),
+        (r"heats?|heated|heating", r"cools?|cooled|cooling"),
+        (r"opens?|opened|opening", r"closes?|closed|closing"),
+        (r"positive(?:ly)?", r"negative(?:ly)?"),
+        (r"absorbs?|absorbed|absorbing", r"releases?|released|releasing"),
+        (r"expands?|expanded|expanding", r"contracts?|contracted|contracting"),
+        (r"starts?|started|starting", r"stops?|stopped|stopping"),
+    )
+)
+_OPPOSING_PREFIXES: Final = ("un", "in", "dis")
+
+
+def opposite(a: str, b: str) -> bool:
+    """Whether one statement uses a word and the other its opposite: "raises" against "lowers",
+    "supervised" against "unsupervised"."""
+    for one, other in _OPPOSITES:
+        sides = {(bool(one.search(t)), bool(other.search(t))) for t in (a, b)}
+        if sides == {(True, False), (False, True)}:
+            return True
+    first, second = content_words(a), content_words(b)
+    only_first, only_second = first - second, second - first
+    return any(
+        prefix + word in theirs
+        for mine, theirs in ((only_first, only_second), (only_second, only_first))
+        for word in mine
+        for prefix in _OPPOSING_PREFIXES
+    )
+
+
+def contradictory(a: str, b: str) -> bool:
+    """Whether two statements say different things whatever words they share: one negates and the
+    other does not, they use opposite words (:func:`opposite`), or each names a figure the other
+    lacks. Word overlap cannot see any of these: it once made one fact of "prior approval is
+    mandatory" and "sales employees do not need prior approval"."""
+    if is_negated(a) != is_negated(b) or opposite(a, b):
+        return True
+    first, second = figures(a), figures(b)
+    return bool(first - second) and bool(second - first)
+
+
 def same_fact(a: frozenset[str], b: frozenset[str]) -> bool:
     """Whether two claims' content-word sets overlap enough to be one fact."""
     if not a or not b:
@@ -291,8 +361,27 @@ def shared_title_words(named_by_topic: Sequence[set[str] | frozenset[str]]) -> s
 _fit_stem = fit_stem
 
 
+def _telling_all(
+    claims: Sequence[ClaimRef], restated: Callable[[ClaimRef, ClaimRef], bool] | None
+) -> ClaimRef | None:
+    """The claim of ``claims`` that tells everything each of the others does, if there is one."""
+    if restated is None:
+        return None
+    newest = claims[-1]
+    # Cheap refusal first: the new claim must be tied to something already in the fact.
+    if not any(restated(other, newest) or restated(newest, other) for other in claims[:-1]):
+        return None
+    return next(
+        (a for a in claims if all(restated(a, b) for b in claims if b is not a)),
+        None,
+    )
+
+
 def dedupe_claims_across_topics(
-    topics: Sequence[TopicClaims], *, lesson_title: str = ""
+    topics: Sequence[TopicClaims],
+    *,
+    lesson_title: str = "",
+    restated: Callable[[ClaimRef, ClaimRef], bool] | None = None,
 ) -> dict[Hashable, list[ClaimRef]]:
     """Each topic's claims with repeated facts removed and each fact placed under the topic it fits
     best, as ``{topic_id: claims}`` (every topic is present). A claim may be placed under a topic
@@ -300,7 +389,12 @@ def dedupe_claims_across_topics(
     come out in the order they went in. Deterministic: the same input gives the same answer.
 
     ``lesson_title`` (the project's title) names the lesson's own subject: its words are never
-    evidence that a fact belongs to one topic ("PMS" in "Series XXI A PMS Distributors")."""
+    evidence that a fact belongs to one topic ("PMS" in "Series XXI A PMS Distributors").
+
+    ``restated(a, b)`` (``domain.repetition.tells``) says claim ``a`` tells everything claim ``b``
+    does, which word overlap alone may miss. A claim joins a fact this way only while one wording of
+    that fact tells all the others; that wording is the one kept, so nothing is lost. A topic that
+    still has a claim of its own is not given one of the others back to make up the minimum."""
     claim_order: dict[Hashable, int] = {}
     words_of: dict[Hashable, frozenset[str]] = {}
     for topic in topics:
@@ -311,14 +405,26 @@ def dedupe_claims_across_topics(
 
     # Group the claims into facts, in lesson order: a claim joins the first fact it repeats.
     facts: list[list[tuple[Hashable, ClaimRef]]] = []
+    # facts joined by ``restated`` rather than by their words: the wording that tells all of them
+    reworded: dict[int, ClaimRef] = {}
     for topic in topics:
         for claim in topic.claims:
             for fact in facts:
-                if same_fact(words_of[claim.id], words_of[fact[0][1].id]):
+                if same_fact(words_of[claim.id], words_of[fact[0][1].id]) and not any(
+                    contradictory(claim.text, other.text) for _, other in fact
+                ):
                     fact.append((topic.topic_id, claim))
                     break
             else:
-                facts.append([(topic.topic_id, claim)])
+                for index, fact in enumerate(facts):
+                    fullest = _telling_all([*(c for _, c in fact), claim], restated)
+                    if fullest is not None:
+                        fact.append((topic.topic_id, claim))
+                        reworded[index] = fullest
+                        break
+                else:
+                    facts.append([(topic.topic_id, claim)])
+    fact_of = {claim.id: index for index, fact in enumerate(facts) for _, claim in fact}
 
     fact_stems = [
         frozenset(
@@ -422,7 +528,7 @@ def dedupe_claims_across_topics(
     # 3. otherwise it stays with the extracting topic that fits it best, or the earliest of them
     #    when none fits at all (:data:`MIN_PLACEMENT_SCORE`).
     placed: dict[Hashable, list[ClaimRef]] = {topic.topic_id: [] for topic in topics}
-    for fact, stems in zip(facts, fact_stems, strict=True):
+    for index, (fact, stems) in enumerate(zip(facts, fact_stems, strict=True)):
         holders = {topic_id for topic_id, _ in fact}
         holder_topics = [topic for topic in topics if topic.topic_id in holders]
         named_holders = [topic for topic in holder_topics if names(topic.topic_id, stems)]
@@ -455,6 +561,8 @@ def dedupe_claims_across_topics(
                 owner_id = min(fact, key=lambda member: topic_order[member[0]])[0]
         # the owner's own wording when it has one, else the first wording anywhere
         owner = next((c for t, c in fact if t == owner_id), fact[0][1])
+        if index in reworded:
+            owner = reworded[index]  # the wording that holds everything the others say
         placed[owner_id].append(owner)
 
     kept: dict[Hashable, list[ClaimRef]] = {}
@@ -473,6 +581,8 @@ def dedupe_claims_across_topics(
             for claim in own:
                 if len(chosen) >= MIN_CLAIMS_PER_TOPIC:
                     break
+                if chosen and fact_of[claim.id] in reworded:
+                    continue  # another topic tells this one: say it once
                 chosen.setdefault(claim.id, claim)
         kept[topic.topic_id] = sorted(chosen.values(), key=lambda claim: claim_order[claim.id])
     return kept

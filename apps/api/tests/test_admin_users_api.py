@@ -313,7 +313,7 @@ async def test_an_admin_changes_a_role_and_it_applies_on_the_next_request(
 ):
     admin = await make_person(role="admin")
     employee = await make_person(role="employee")
-    assert (await role_client.get("/v1/projects", headers=employee.headers)).status_code == 403
+    assert (await role_client.get("/v1/admin/users", headers=employee.headers)).status_code == 403
 
     response = await role_client.patch(
         f"/v1/admin/users/{employee.user.id}",
@@ -322,7 +322,7 @@ async def test_an_admin_changes_a_role_and_it_applies_on_the_next_request(
     )
 
     assert response.status_code == 200 and response.json()["role"] == "admin"
-    assert (await role_client.get("/v1/projects", headers=employee.headers)).status_code == 200
+    assert (await role_client.get("/v1/admin/users", headers=employee.headers)).status_code == 200
     audit = (
         await db_session.execute(
             text(

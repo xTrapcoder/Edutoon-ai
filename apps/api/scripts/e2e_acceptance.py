@@ -18,9 +18,11 @@ remedy (reject the topics it names as having no verified evidence; choose the le
 can carry), never by padding. After the render the coverage report is fetched and printed.
 
 It talks to the QA API (``dev_qa_api.py`` on :8001, QA database) with the QA stand-in token, needs
-``dev_qa_worker.py`` running, and stops at the first failed or stuck step with the job's own
-message. Every step waits for the job it started - a successful create or upload is never counted
-as a finished video. Prints one JSON summary line at the end.
+``dev_qa_worker.py`` running. With ``--anonymous`` it instead asks the API under test for a visitor
+session, as the web app does while ``AUTH_MODE=anonymous`` (point ``--base`` at an isolated stack,
+never at the application holding real projects). It stops at the first failed or stuck step with
+the job's own message. Every step waits for the job it started - a successful create or upload is
+never counted as a finished video. Prints one JSON summary line at the end.
 """
 
 from __future__ import annotations
@@ -96,8 +98,18 @@ class Driver:
         return date.strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def anonymous_token(base: str) -> str:
+    """A new visitor session from the API under test (``AUTH_MODE=anonymous`` only)."""
+    r = httpx.post(
+        f"{base}/v1/auth/anonymous", headers={"Idempotency-Key": str(uuid.uuid4())}, timeout=30
+    )
+    if r.status_code != 201:
+        raise StopRun(f"POST /v1/auth/anonymous -> {r.status_code}: {r.text[:300]}")
+    return str(r.json()["token"])
+
+
 def run(args: argparse.Namespace) -> dict[str, Any]:
-    d = Driver(args.base, "ui-qa-token")
+    d = Driver(args.base, anonymous_token(args.base) if args.anonymous else "ui-qa-token")
     health = d.http.get("/health").json()
     if health.get("worker") != "ok":
         raise StopRun(f"No worker is running for this API: {health}")
@@ -341,6 +353,7 @@ def main() -> None:
     p.add_argument("--instructions", default="")
     p.add_argument("--target-seconds", type=int, default=90)
     p.add_argument("--base", default="http://127.0.0.1:8001")
+    p.add_argument("--anonymous", action="store_true", help="sign in as a new anonymous visitor")
     p.add_argument("--out", default="var/review/acceptance")
     args = p.parse_args()
     try:

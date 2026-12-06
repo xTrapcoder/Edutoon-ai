@@ -1,16 +1,28 @@
 name: edutoon
 
+# Every published port is bound to this computer only, on both loopback addresses: without ::1 every
+# connection to `localhost` waits two seconds on Windows. The passwords below are local development
+# defaults and Redis has none, so nothing here may be reachable from the network. If starting fails
+# with "ports are not available ... [::1]" after changing this file, run `docker compose stop` and
+# then start again (the previous containers' port forwarder had not yet let go).
+# The API, workers and web app run on the same computer and reach these through localhost.
+#
+# A company installation sets its own passwords before the first start, in a file named .env next to
+# this one (never committed): EDUTOON_POSTGRES_PASSWORD and EDUTOON_MINIO_PASSWORD (8 characters or
+# more), and the same values in apps/api/.env. Postgres keeps the password it was first created with.
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: edutoon
       POSTGRES_USER: edutoon
-      POSTGRES_PASSWORD: edutoon
+      POSTGRES_PASSWORD: ${EDUTOON_POSTGRES_PASSWORD:-edutoon}
     ports:
       # Host 5433 -> container 5432: host port 5432 is commonly taken by a
       # native PostgreSQL install on developer machines.
-      - '5433:5432'
+      - '127.0.0.1:5433:5432'
+      - '[::1]:5433:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -23,7 +35,8 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
+      - '[::1]:6379:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -35,11 +48,13 @@ services:
   minio:
     image: minio/minio
     ports:
-      - '9000:9000'
-      - '9001:9001'
+      - '127.0.0.1:9000:9000'
+      - '[::1]:9000:9000'
+      - '127.0.0.1:9001:9001'
+      - '[::1]:9001:9001'
     environment:
       MINIO_ROOT_USER: edutoon
-      MINIO_ROOT_PASSWORD: edutoon123
+      MINIO_ROOT_PASSWORD: ${EDUTOON_MINIO_PASSWORD:-edutoon123}
     command: server /data --console-address ":9001"
     volumes:
       - minio-data:/data
@@ -54,12 +69,15 @@ services:
     depends_on:
       minio:
         condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: edutoon
+      MINIO_ROOT_PASSWORD: ${EDUTOON_MINIO_PASSWORD:-edutoon123}
     entrypoint:
       - /bin/sh
       - -c
       - |
         set -e
-        mc alias set local http://minio:9000 edutoon edutoon123
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
         for bucket in edutoon-uploads edutoon-assets edutoon-segments edutoon-outputs; do
           mc mb --ignore-existing "local/$$bucket"
         done

@@ -80,6 +80,7 @@ owner scoped, and a resource the caller doesn't own is a 404, never a 403.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -102,6 +103,7 @@ from edutoon.domain import general_knowledge as general_knowledge_domain
 from edutoon.domain.claim_dedupe import (
     ClaimRef,
     TopicClaims,
+    contradictory,
     dedupe_claims_across_topics,
     same_fact,
 )
@@ -115,12 +117,14 @@ from edutoon.domain.generation_settings import MAX_TARGET_DURATION_MS
 from edutoon.domain.llm_usage import UsageReport
 from edutoon.domain.narration_support import (
     UnsupportedSentence,
+    is_recap_or_signpost,
     is_signpost_only,
     restating_claim_index,
     split_sentences,
     without_sentences,
     without_unnamed_examples,
 )
+from edutoon.domain.repetition import Similarity, drop_repeated_explanations, tells
 from edutoon.domain.script import ScriptDraft, ScriptSegmentDraft
 from edutoon.domain.script_budget import (
     ms_to_words,
@@ -147,6 +151,7 @@ from edutoon.domain.script_duration import (
     split_topic_budget,
 )
 from edutoon.domain.script_openers import drop_repeated_openers
+from edutoon.domain.script_opening import BARE_OPENING, has_opening, main_titles, opening_text
 from edutoon.domain.script_provenance import (
     CONCEPT_TOKEN_KIND,
     GROUNDED_KINDS,
@@ -179,6 +184,7 @@ from edutoon.domain.topic_tree import (
     topics_needing_review,
 )
 from edutoon.domain.tts_voice import select_voice, voice_pace_percent
+from edutoon.providers.embeddings import Embeddings
 from edutoon.providers.llm import (
     LLM,
     Claim,
@@ -207,6 +213,7 @@ from edutoon.services import script_word_limit, spend_guard
 from edutoon.services.job_errors import describe_job_failure
 from edutoon.services.llm_usage import new_usage_report, record_call
 from edutoon.services.narration_support import SupportLog, unsupported_in
+from edutoon.services.text_similarity import TextSimilarity
 
 log = structlog.get_logger()
 
@@ -609,6 +616,7 @@ async def run_generate_script_job(
     *,
     job_id: UUID,
     sessionmaker: async_sessionmaker[AsyncSession] | None = None,
+    embeddings: Embeddings | None = None,
 ) -> JobRecord:
     """Process one queued ``generate_script`` job end to end.
 
@@ -623,6 +631,9 @@ async def run_generate_script_job(
     never superseded - see ``repositories.scripts.attach_draft``). Never
     raises for a generation failure - only :class:`NotFoundError` for a
     ``job_id`` that doesn't exist at all (a caller bug).
+
+    ``embeddings`` lets the script tell an explanation reworded from a new one
+    (``domain.repetition``); without it only near-identical wording is recognised.
     """
     job = await jobs_repo.get_by_id(session, job_id)
     if job is None:
@@ -655,6 +666,7 @@ async def run_generate_script_job(
             payload=running.payload,
             sessionmaker=sessionmaker,
             report=report,
+            similarity=TextSimilarity(embeddings),
         )
     except Exception as exc:  # noqa: BLE001 - any failure fails job + script, never raises
         await scripts_repo.set_status(
@@ -855,6 +867,7 @@ def _topped_up_to_floor(
     units: Sequence[_SectionUnit],
     settings: Settings,
     extracted: Mapping[UUID, Sequence[Claim]] | None = None,
+    similarity: Similarity | None = None,
 ) -> tuple[list[ScriptSegmentDraft], list[dict[str, object]]]:
     """``segments`` with every single-topic section under ``MIN_TOPIC_EXPLANATION_MS`` given its own
     unnarrated verified claims, each read out as it stands right after the topic's last passage, up
@@ -903,7 +916,23 @@ def _topped_up_to_floor(
     # itself short; otherwise it may go back to the topic it was extracted for.
     floor_ms = settings.MIN_TOPIC_EXPLANATION_MS
     given_to = {claim_id: topic_id for topic_id, claims in claims_of.items() for claim_id in claims}
-    narrated_words = [fact_words(text_of[c]) for c in narrated if c in text_of]
+    narrated_claims = [text_of[c] for c in sorted(narrated) if c in text_of]
+    said = [
+        *(text_of[c] for c in sorted(narrated) if c in text_of),
+        *(s for segment in segments for s in split_sentences(segment.narration_text)),
+    ]
+
+    def told(text: str) -> bool:
+        """Whether the script already says this: the same fact by its words, or a sentence or claim
+        already said that tells everything ``text`` does."""
+        words = fact_words(text)
+        return any(
+            same_fact(words, fact_words(other)) and not contradictory(text, other)
+            for other in narrated_claims
+        ) or any(
+            tells(other, text, similarity(other, text) if similarity else None) for other in said
+        )
+
     for topic_id in topics:
         for claim in (extracted or {}).get(topic_id, ()):
             claim_id = str(claim.id)
@@ -912,8 +941,7 @@ def _topped_up_to_floor(
                 continue
             if holder is not None and spoken_ms.get(holder, 0) < floor_ms:
                 continue
-            words = fact_words(claim.text)
-            if any(same_fact(words, other) for other in narrated_words):
+            if told(claim.text):
                 continue
             if holder is not None:
                 del claims_of[holder][claim_id]
@@ -923,15 +951,37 @@ def _topped_up_to_floor(
     unused: dict[UUID, list[FloorClaim]] = {}
     for topic_id, claims in claims_of.items():
         for claim_id, claim in claims.items():
-            if claim_id in narrated:
+            if claim_id in narrated or told(claim.text):
                 continue
             passages[claim_id] = _repair_segment(topics[topic_id], claim, settings)
             unused.setdefault(topic_id, []).append(
                 FloorClaim(claim_id, spoken(passages[claim_id]), defines=is_definition(claim.text))
             )
+
+    def first_repeat(chosen: Sequence[str]) -> str | None:
+        """The first claim of ``chosen`` that repeats one chosen before it."""
+        read: list[str] = []
+        for claim_id in chosen:
+            text = text_of[claim_id]
+            if any(
+                (same_fact(fact_words(text), fact_words(other)) and not contradictory(text, other))
+                or tells(other, text, similarity(other, text) if similarity else None)
+                for other in read
+            ):
+                return claim_id
+            read.append(text)
+        return None
+
     # Only a topic that has a passage of its own can be added to in place.
     order = [topic_id for topic_id in topics if topic_id in last_index]
-    plans = plan_top_ups(order, spoken_ms, unused, floor_ms=settings.MIN_TOPIC_EXPLANATION_MS)
+    # Two topics may each be owed a claim and the two claims be one fact, which ``told`` cannot
+    # see because neither is in the script yet: the second is withdrawn and the plan made again.
+    while True:
+        plans = plan_top_ups(order, spoken_ms, unused, floor_ms=settings.MIN_TOPIC_EXPLANATION_MS)
+        repeat = first_repeat([claim_id for plan in plans for claim_id in plan.claim_ids])
+        if repeat is None:
+            break
+        unused = {t: [c for c in claims if c.id != repeat] for t, claims in unused.items()}
 
     added_after: dict[int, list[ScriptSegmentDraft]] = {}
     report: list[dict[str, object]] = []
@@ -1153,6 +1203,43 @@ def _general_knowledge_notice(topic_id: UUID, settings: Settings) -> ScriptSegme
         estimated_duration_ms=round(words / settings.SCRIPT_WORDS_PER_MINUTE * 60_000),
         connective=True,
         topic_id=topic_id,
+    )
+
+
+def _lesson_subject(
+    topics: Sequence[ProjectTopicRecord], inventory: Mapping[UUID, ProjectTopicRecord]
+) -> list[str]:
+    """The titles that name what the lesson is about: those of its topics that sit under no other
+    topic of the lesson (``domain.script_opening.main_titles``)."""
+    lesson = {topic.id for topic in topics}
+
+    def under_another(topic: ProjectTopicRecord) -> bool:
+        node, hops = topic.parent_id, 0
+        while node is not None and node in inventory and hops < len(inventory):
+            if node in lesson:
+                return True
+            node, hops = inventory[node].parent_id, hops + 1
+        return False
+
+    return main_titles([(topic.title, not under_another(topic)) for topic in topics])
+
+
+def _opening_segment(subject: Sequence[str], settings: Settings) -> ScriptSegmentDraft:
+    """The fixed opening of a lesson that does not begin by naming its subject
+    (``domain.script_opening``). It belongs to no topic, so it counts towards none."""
+    narration = opening_text(subject)
+    # Held to the script's own rule, like the fixed closing: no figure or name beyond the titles.
+    if unsupported_tokens(narration, " ".join(subject), kinds=GROUNDED_KINDS):
+        narration = BARE_OPENING
+    return ScriptSegmentDraft(
+        segment_index=0,
+        narration_text=narration,
+        claim_ids=[],
+        estimated_duration_ms=round(
+            count_words(narration) / settings.SCRIPT_WORDS_PER_MINUTE * 60_000
+        ),
+        connective=True,
+        topic_id=None,
     )
 
 
@@ -1812,6 +1899,7 @@ async def _generate_and_attach(
     payload: dict[str, Any],
     sessionmaker: async_sessionmaker[AsyncSession] | None,
     report: UsageReport,
+    similarity: TextSimilarity,
 ) -> dict[str, object]:
     settings = get_settings()
 
@@ -1964,6 +2052,14 @@ async def _generate_and_attach(
 
     # Neighbouring topics often hold the same fact (their claims come from the same passages): say
     # each once, under the topic it fits best, or the lesson repeats itself (domain.claim_dedupe).
+    # Overlapping topics ("Solar Power", "How Solar Panels Work") also hold a claim that another
+    # claim already tells in full; the embeddings confirm it (domain.repetition).
+    claim_texts_all = [claim.claim_text for claims in claims_by_topic.values() for claim in claims]
+    await similarity.prime(itertools.combinations(dict.fromkeys(claim_texts_all), 2))
+
+    def _restated(a: ClaimRef, b: ClaimRef) -> bool:
+        return tells(a.text, b.text, similarity.score(a.text, b.text))
+
     deduped = dedupe_claims_across_topics(
         [
             TopicClaims(
@@ -1976,6 +2072,7 @@ async def _generate_and_attach(
             for topic in topics
         ],
         lesson_title=project.title,
+        restated=_restated,
     )
     # A fact is written under the topic it fits best, which may not be the topic it was extracted
     # for (in a short source every topic is extracted from the same passages).
@@ -2166,22 +2263,67 @@ async def _generate_and_attach(
         # so this is a WPM estimate): the result is accepted from here on
         # regardless of whether it is still outside tolerance.
 
+    # A lesson begins by saying what it is about. The writer's introduction is usually an overview
+    # no single claim states, which the support check removes, so a script that does not begin by
+    # naming its subject gets a fixed opening (domain.script_opening), added below.
+    subject = _lesson_subject(topics, topics_by_id)
+    opening_needed = settings.SCRIPT_FIXED_OPENING and not (
+        segments and has_opening(segments[0].narration_text, subject)
+    )
     # The writer opens most sections with "Today, we will learn about ..."; the lesson keeps its
     # first announcement and loses the repeats, and any "Today, we have learned ..." before the
-    # closing.
+    # closing. With the fixed opening, that is the first announcement.
     segments, openers_removed = drop_repeated_openers(
-        segments, words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE
+        segments, words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE, announced=opening_needed
     )
+    # A sentence that says nothing an earlier one has not is left out (domain.repetition).
+    sentences = [s for segment in segments for s in split_sentences(segment.narration_text)]
+    await similarity.prime(itertools.combinations(dict.fromkeys(sentences), 2))
+    claim_text_of = {
+        str(claim.id): (claim.id, claim.claim_text)
+        for claims in extracted_by_topic.values()
+        for claim in claims
+    }
+
+    def _still_stands(segment: ScriptSegmentDraft) -> bool:
+        """Whether what is left of a passage still passes the citation rule
+        (``domain.script_provenance.filter_and_validate``)."""
+        if segment.connective or is_signpost_only(segment.narration_text):
+            return True
+        cited = [claim_text_of[c] for c in segment.claim_ids if c in claim_text_of]
+        return bool(relevant_claim_ids(segment.narration_text, [c for c, _ in cited], dict(cited)))
+
+    segments, repeats = drop_repeated_explanations(
+        segments,
+        stands=_still_stands,
+        split=split_sentences,
+        exempt=is_recap_or_signpost,
+        similarity=similarity.score,
+        words_per_minute=settings.SCRIPT_WORDS_PER_MINUTE,
+    )
+    if repeats:
+        log.warning(
+            "scripts.repeated_explanations",
+            removed=sum(r.removed for r in repeats),
+            kept=sum(not r.removed for r in repeats),
+        )
     # Every selected topic was planned at MIN_TOPIC_EXPLANATION_MS; the support check may since have
     # taken it under that. It is given back its own unnarrated verified claims, read out as they
     # stand, up to the minimum - never padded (domain.topic_floor).
     floor_top_ups: list[dict[str, object]] = []
     if settings.TOPIC_SELECTION_ENABLED and settings.SCRIPT_TOP_UP_TO_FLOOR:
+        narrated_text = [s for segment in segments for s in split_sentences(segment.narration_text)]
+        await similarity.prime(
+            (claim_text, sentence)
+            for claim_text in dict.fromkeys(claim_texts_all)
+            for sentence in narrated_text
+        )
         segments, floor_top_ups = _topped_up_to_floor(
             segments,
             units,
             settings,
             {topic_id: _as_claims(claims) for topic_id, claims in extracted_by_topic.items()},
+            similarity=similarity.score,
         )
     estimated_total = sum(segment.estimated_duration_ms for segment in segments)
 
@@ -2189,10 +2331,16 @@ async def _generate_and_attach(
         sessionmaker, job_id=job_id, base_payload=payload, stage="validating_provenance"
     )
 
+    opening_position: int | None = None
+    if opening_needed:
+        segments = [_opening_segment(subject, settings), *segments]
+        opening_position = 0
     if general_knowledge:
         # A lesson that rests on general knowledge says so aloud before anything else. The
         # sentence is fixed text (``domain.general_knowledge``), never written by the model.
         segments = [_general_knowledge_notice(topics[0].id, settings), *segments]
+        opening_position = None if opening_position is None else 1
+    fixed_opening = None if opening_position is None else segments[opening_position]
     # A lesson ends. The writer's own closing is often a synthesis no single claim states, which the
     # support check rightly removes, so a script that does not end in one gets a fixed closing that
     # names the topics it covered and asserts nothing else (domain.script_closing).
@@ -2294,8 +2442,9 @@ async def _generate_and_attach(
                         for claim_id in segment.claim_ids
                         if claim_id in definition_of_claim
                     ),
-                    # The spoken general-knowledge notice is never cut.
-                    removable=not (general_knowledge and position == 0),
+                    # The spoken general-knowledge notice and the fixed opening are never cut.
+                    removable=not (general_knowledge and position == 0)
+                    and segment is not fixed_opening,
                     time_shares=_time_shares(segment),
                     floor_duration_ms=_quick_ms(segment) if cautious and not by_words else None,
                 )
@@ -2586,6 +2735,21 @@ async def _generate_and_attach(
         "claims_left_out_unbacked": claims_left_out_unbacked,
         # Announcements ("Today, we will learn ...") taken out after the first one.
         "repeated_openers_removed": openers_removed,
+        # Whether the script was given its fixed opening because it did not begin by naming its
+        # subject.
+        "opening_added": opening_needed,
+        # Sentences that told an explanation a second time: taken out, or kept because they were
+        # all a topic had left. ``available`` is False when the embeddings could not be had, so
+        # only near-identical wording was recognised.
+        "repeated_explanations": {
+            "available": similarity.available,
+            "removed": [
+                {"sentence": r.sentence, "earlier": r.earlier} for r in repeats if r.removed
+            ],
+            "kept": [
+                {"sentence": r.sentence, "earlier": r.earlier} for r in repeats if not r.removed
+            ],
+        },
         # Topics the checks left under MIN_TOPIC_EXPLANATION_MS (cautious estimate), what each was
         # given back from its own unnarrated verified claims, and whether that reached the minimum.
         "floor_top_ups": floor_top_ups,

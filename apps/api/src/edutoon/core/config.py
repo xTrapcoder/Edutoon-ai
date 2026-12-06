@@ -77,6 +77,11 @@ class Settings(BaseSettings):
     # Switching back is this one setting (and the web app's NEXT_PUBLIC_AUTH_MODE); nothing is
     # rebuilt.
     AUTH_MODE: Literal["clerk", "anonymous"] = "anonymous"
+    # No sign-in is for one person's own machine. Anywhere else (``ENVIRONMENT`` other than
+    # ``development`` or ``test``) anonymous mode is refused at start-up, so a company deployment
+    # cannot be left open by forgetting ``AUTH_MODE=clerk``. This switch is the deliberate
+    # exception: a public site with no sign-in, behind the limits below.
+    ANON_ALLOW_OUTSIDE_DEVELOPMENT: bool = False
     # A public site with no sign-in can be used by anyone to spend compute, so every limit below is
     # enforced by the API, not the web app. New sessions per client address per hour, and for the
     # whole site per day (0 turns creation off: an emergency switch).
@@ -232,6 +237,9 @@ class Settings(BaseSettings):
     # the support check, which left lessons ending abruptly. Off to leave the script as the
     # writer and the checks produced it.
     SCRIPT_FIXED_CLOSING: bool = True
+    # A script that does not begin by naming its subject gets a short fixed opening made of the
+    # accepted topic titles (domain.script_opening).
+    SCRIPT_FIXED_OPENING: bool = True
     MAX_CLAIMS_PER_GENERATION: int = 40
     # How many words a minute of narration holds - what a script's length is planned and estimated
     # with. Matches the narration voice's measured pace with its default style and pauses (138 a
@@ -575,6 +583,19 @@ class Settings(BaseSettings):
     # STALE_AFTER_SECONDS is measured from the job's last sign of life (its start, or the last
     # progress it reported), so a job that keeps reporting is never reclaimed however long it runs.
     INDEXING_STALE_AFTER_SECONDS: int = Field(default=3600, ge=60)
+
+    @model_validator(mode="after")
+    def _no_sign_in_only_on_a_development_machine(self) -> Settings:
+        if (
+            self.AUTH_MODE == "anonymous"
+            and self.ENVIRONMENT not in ("development", "test")
+            and not self.ANON_ALLOW_OUTSIDE_DEVELOPMENT
+        ):
+            raise ValueError(
+                f"AUTH_MODE=anonymous (no sign-in) is refused when ENVIRONMENT={self.ENVIRONMENT}. "
+                "Set AUTH_MODE=clerk for invited users only."
+            )
+        return self
 
     @model_validator(mode="after")
     def _en_in_voice_is_labelled_for_what_it_is(self) -> Settings:

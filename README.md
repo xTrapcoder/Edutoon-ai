@@ -5,6 +5,9 @@ publish finished videos as training modules with assessments. It runs entirely o
 local language model (Ollama), local text-to-speech (Piper), local OCR (RapidOCR) and FFmpeg. There
 is no recurring paid API.
 
+**Company staff:** start with [docs/handover](docs/handover/README.md) (installation, use, operation,
+security and deployment). The rest of this file is for developers.
+
 The promise: every claim in a document-based video is checked against your source, and nothing
 unsupported is meant to reach the script or the screen. Read [What is and is not checked](#what-is-and-is-not-checked)
 before relying on that.
@@ -250,5 +253,5 @@ and the web tests time out at their 5-second default while Ollama is saturating 
 ## Known limitations
 
 See `apps/api/README.md` ("Known limitations", "Testing, and what is not yet verified against a real
-provider"). Not settled: H.264/AAC/x264/Piper licensing, `en-IN` narrates with an `en-GB` substitute voice,
-real Clerk sign-in and invitation email delivery are unverified, and no person has listened to the narration.
+provider"). Not settled: H.264/AAC/x264/Piper licensing and the AGPL-3.0 licence of the Indian-English
+voice; real Clerk sign-in and invitation email delivery are unverified.

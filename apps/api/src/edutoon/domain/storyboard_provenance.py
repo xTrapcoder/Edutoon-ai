@@ -96,7 +96,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Final, Literal
@@ -551,6 +551,79 @@ def safe_text_only_scene(narration_text: str) -> tuple[str, dict[str, object]] |
             }
     bullets = safe_text_only_content(narration_text)
     return None if bullets is None else ("bullet_points", bullets)
+
+
+_TEXT_AND_ILLUSTRATION: Final = ("split_text_illustration", "full_bleed_illustration")
+
+
+def _has_visual(content: Mapping[str, object]) -> bool:
+    illustration = content.get("illustration")
+    return isinstance(illustration, Mapping) and "visual" in illustration
+
+
+def _statement_of(
+    scene: tuple[str, Mapping[str, object]], narration_text: str
+) -> tuple[str, dict[str, object]] | None:
+    """The narration as a plain text slide, in place of a scene whose picture says nothing; the
+    scene's description and ``visual_dropped`` mark are carried over, so the reviewer is still
+    told."""
+    sentence = " ".join(narration_text.split())
+    illustration = scene[1].get("illustration")
+    illustration = illustration if isinstance(illustration, Mapping) else {}
+    if len(sentence) <= SPLIT_TEXT_MAX_CHARS:
+        shown: dict[str, object] = {"description": illustration.get("description") or sentence}
+        if illustration.get("visual_dropped") is True:
+            shown["visual_dropped"] = True
+        return "split_text_illustration", {"text": sentence, "illustration": shown}
+    bullets = safe_text_only_content(narration_text)
+    if bullets is None:
+        return None
+    return "bullet_points", {"bullets": bullets["bullets"]}
+
+
+def without_empty_diagrams(
+    scenes: Sequence[tuple[str, dict[str, object]]], narration_text: str
+) -> tuple[list[tuple[str, dict[str, object]]], int]:
+    """``scenes`` with no picture that shows no relationship, and how many were changed.
+
+    A diagram is a ``visual`` - steps, parts, a hierarchy, a comparison. Without one, a
+    ``labelled_diagram`` is only its loose words drawn as numbered boxes ("1 photovoltaic cells
+    2 convert", 2026-12-05) and the label pills under an illustrated scene are the same: they imply
+    a structure that is not there. So such a ``labelled_diagram`` or ``full_bleed_illustration`` is
+    left out when the segment has another scene, and otherwise replaced by the narration as text;
+    label pills are removed. Nothing is drawn that was not there."""
+    meaningless = [
+        template in ("labelled_diagram", "full_bleed_illustration") and not _has_visual(content)
+        for template, content in scenes
+    ]
+    others = len(scenes) - sum(meaningless)
+    result: list[tuple[str, dict[str, object]]] = []
+    changed = 0
+    for (template, content), empty in zip(scenes, meaningless, strict=True):
+        if empty:
+            changed += 1
+            if others:
+                continue
+            replacement = _statement_of((template, content), narration_text)
+            if replacement is None or check_provenance(replacement[1], narration_text):
+                result.append((template, content))  # too short to say any other way
+                changed -= 1
+                continue
+            result.append(replacement)
+            others = 1  # one statement of the narration is enough
+            continue
+        illustration = content.get("illustration")
+        if (
+            template in _TEXT_AND_ILLUSTRATION
+            and isinstance(illustration, Mapping)
+            and not _has_visual(content)
+            and illustration.get("subject_labels")
+        ):
+            trimmed = {k: v for k, v in illustration.items() if k != "subject_labels"}
+            content = {**content, "illustration": trimmed}
+            changed += 1
+        result.append((template, content))
+    return result, changed
 
 
 def resolve_provenance(

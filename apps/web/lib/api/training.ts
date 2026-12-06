@@ -6,11 +6,14 @@ import type {
   Course,
   Enrolment,
   EmployeeAssessment,
+  Invitation,
+  InvitationCreated,
   Me,
   Module,
   ModulePublishRequest,
   MyCourse,
   UserSummary,
+  UserUpdateRequest,
 } from '@edutoon/contracts';
 import { requireApiToken } from '@/lib/auth/token';
 import { API_BASE_URL, getApiClient, timeoutSignal, UPLOAD_TIMEOUT_MS, unwrap } from './client';
@@ -282,10 +285,43 @@ export function withdrawUser(courseId: string, userId: string, key: string): Pro
   );
 }
 
+export function updateUser(
+  userId: string,
+  body: UserUpdateRequest,
+  key: string,
+): Promise<UserSummary> {
+  return unwrap(
+    getApiClient().PATCH('/v1/admin/users/{user_id}', {
+      params: { path: { user_id: userId }, header: idempotent(key) },
+      body,
+      signal: timeoutSignal(),
+    }),
+  );
+}
+
+export async function listPendingInvitations(): Promise<Invitation[]> {
+  const data = await unwrap(
+    getApiClient().GET('/v1/admin/invitations', {
+      params: { query: { status: 'pending', limit: 100 } },
+      signal: timeoutSignal(),
+    }),
+  );
+  return data.items;
+}
+
+export function revokeInvitation(invitationId: string, key: string): Promise<Invitation> {
+  return unwrap(
+    getApiClient().POST('/v1/admin/invitations/{invitation_id}/revoke', {
+      params: { path: { invitation_id: invitationId }, header: idempotent(key) },
+      signal: timeoutSignal(),
+    }),
+  );
+}
+
 export function inviteUser(
   body: { email: string; role: 'employee' | 'admin'; display_name?: string | null },
   key: string,
-) {
+): Promise<InvitationCreated> {
   return unwrap(
     getApiClient().POST('/v1/admin/invitations', {
       params: { header: idempotent(key) },

@@ -33,11 +33,15 @@
   invalid visual - or one too big for its template - is dropped, never repaired: the scene is
   kept (drawn by the deterministic fallback), the job continues, the drop is logged and marked
   on the scene (``illustration.visual_dropped``), and the read model counts every such scene
-  (``dropped_visual_count``) so a reviewer is told. Provenance is checked on what the model
-  actually wrote, and it is never weakened: text in a scene's own slots that the narration does not
-  support rejects the whole segment. Unsupported text confined to a scene's *illustration* (its
-  description, labels or diagram) no longer does - that is where false positives live - it falls
-  back (``domain.storyboard_provenance.resolve_provenance``): the visual is dropped, or the scene
+  (``dropped_visual_count``) so a reviewer is told. A diagram scene left with nothing to show is
+  then left out, or replaced by the narration as text
+  (``domain.storyboard_provenance.without_empty_diagrams``); the job result's
+  ``dropped_visual_count`` and ``empty_diagram_count`` include the ones left out.
+  Provenance is checked on what the model actually wrote, and it is never weakened: text in a
+  scene's own slots that the narration does not support rejects the whole segment. Unsupported text
+  confined to a scene's *illustration* (its description, labels or diagram) no longer does - that
+  is where false positives live - it falls back
+  (``domain.storyboard_provenance.resolve_provenance``): the visual is dropped, or the scene
   becomes a text-only slide built from the narration. Either way the storyboard stays complete, no
   provider call is repeated, the fallback is logged, counted in the job's result and flagged for the
   reviewer.
@@ -78,6 +82,7 @@ from edutoon.domain.storyboard_provenance import (
     resolve_provenance,
     safe_text_only_scene,
     ungrounded_visual_words,
+    without_empty_diagrams,
     without_unnamed_scene_text,
 )
 from edutoon.domain.storyboard_template import StoryboardContentError, validate_scene_content
@@ -398,7 +403,7 @@ def _prepare_scenes(
     rejected."""
     prepared: list[tuple[str, dict[str, object]]] = []
     dropped_here = 0
-    fallbacks = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0}
+    fallbacks = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0, "empty_diagrams": 0}
     for scene in draft.scenes:
         resolution = resolve_provenance(scene.template, scene.content, narration_text)
         if resolution.fallback is not None:
@@ -463,6 +468,18 @@ def _prepare_scenes(
             dropped_here += 1
         validate_scene_content(template, content)
         prepared.append((template, content))
+    # A picture with no relationship to show is not shown (domain.storyboard_provenance).
+    prepared, emptied = without_empty_diagrams(prepared, narration_text)
+    fallbacks["empty_diagrams"] = emptied
+    if emptied:
+        log.warning(
+            "storyboard.empty_diagram_removed",
+            job_id=str(job_id),
+            script_segment_id=str(script_segment_id),
+            scenes=emptied,
+        )
+        for template, content in prepared:
+            validate_scene_content(template, content)
     return _with_section_headings(prepared, narration_text), dropped_here, fallbacks
 
 
@@ -642,7 +659,12 @@ async def _generate_storyboard(
     dropped_visuals = 0
     derived_visuals: dict[str, int] = {}
     used_visuals: set[str] = set()  # one lesson never shows the same derived diagram twice
-    provenance_fallbacks: dict[str, int] = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0}
+    provenance_fallbacks: dict[str, int] = {
+        "visual_dropped": 0,
+        "text_only": 0,
+        "text_trimmed": 0,
+        "empty_diagrams": 0,
+    }
 
     for index, segment in enumerate(segments):
         await _report_progress(
@@ -740,6 +762,7 @@ async def _generate_storyboard(
                                 "visual_dropped": 0,
                                 "text_only": 1,
                                 "text_trimmed": 0,
+                                "empty_diagrams": 0,
                             }
                             log.warning(
                                 "storyboard.segment_fell_back_to_text",
@@ -813,19 +836,22 @@ async def _generate_storyboard(
         "provenance_text_fallback_count": provenance_fallbacks["text_only"],
         # Bullets and subtitles removed because the narration never says them.
         "scene_text_trimmed_count": provenance_fallbacks["text_trimmed"],
+        # Scenes whose picture said nothing, shown as the narration or left out.
+        "empty_diagram_count": provenance_fallbacks["empty_diagrams"],
         "usage": report.as_dict(),
     }
 
 
 RULES_VERSION_KEY: Final = "rules_version"
-STORYBOARD_RULES_VERSION: Final = 3
+STORYBOARD_RULES_VERSION: Final = 4
 """The version of the rules that build a segment's scenes (what is derived, how a fallback is drawn,
 which headings and capitals a slide gets), stamped on every stored scene. Raise it when those rules
 change so a storyboard job re-attempts the segments built under an older version - narration and
 audio untouched - instead of skipping them as current. 2: derived diagrams never restate an acronym
 or cut a subject off mid-phrase; titles start with a capital; bullet slides carry their heading.
 3: a narration that divides a thing into named parts or types ("divided into three parts: ...") is
-drawn as a diagram too."""
+drawn as a diagram too. 4: a diagram with no relationship to show (loose labels as numbered boxes
+or pills) is not shown."""
 
 
 def _content_visual_was_dropped(content: dict[str, object]) -> bool:

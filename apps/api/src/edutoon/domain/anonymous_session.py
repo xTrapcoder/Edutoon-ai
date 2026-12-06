@@ -50,23 +50,44 @@ FORWARDING_HEADERS: Final = frozenset(
 (loopback) address, so their presence means "do not trust the address"."""
 
 
+LOOPBACK_HOST_NAMES: Final = frozenset({"localhost", "127.0.0.1", "[::1]"})
+
+
+def names_this_machine(host_header: str | None) -> bool:
+    """Whether a ``Host`` header (with or without a port) names the loopback interface.
+
+    A web page elsewhere can point its own host name at 127.0.0.1 and have the person's browser
+    call this API as if it were same-origin (DNS rebinding). The connection then looks local, but
+    the ``Host`` header still carries the attacker's name.
+    """
+    if not host_header:
+        return False
+    value = host_header.strip().lower()
+    name = value.partition("]")[0] + "]" if value.startswith("[") else value.partition(":")[0]
+    return name in LOOPBACK_HOST_NAMES
+
+
 def local_workspace_applies(
     *,
     environment: str,
     owner_email: str,
     client_host: str | None,
+    host_header: str | None,
     header_names: list[str],
 ) -> bool:
     """Whether an anonymous session may work as the configured local workspace owner.
 
     Every condition must hold: the feature is configured, the API runs in development, the caller
-    is the loopback address itself and no proxy has forwarded the request. Any doubt means no.
+    is the loopback address itself, it addressed this machine by a loopback name and no proxy has
+    forwarded the request. Any doubt means no.
     """
     if not owner_email.strip():
         return False
     if environment != "development":
         return False
     if client_host not in LOOPBACK_HOSTS:
+        return False
+    if not names_this_machine(host_header):
         return False
     return not any(name.lower() in FORWARDING_HEADERS for name in header_names)
 

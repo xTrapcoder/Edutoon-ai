@@ -9,10 +9,10 @@ shared one.
 | Owner | Projects | What they are |
 | --- | ---: | --- |
 | `ui-qa@example.test` (the development stand-in administrator) | 16 | Every project made by a QA session through the stand-in token: titles contain "QA", "acceptance" or "exp". **Disposable.** |
-| `durgesh200417@gmail.com` (you) | 9 | Earlier work and verification runs: `Machine Learning` (failed), `Chapter 1` (failed), `chapter 1` (the finance video, 2 videos), `Demo: Workplace safety (seeded)` (2 videos, used by the seeded demo course) and five "(verification)" / "UI paste run" projects. **Possibly useful; ambiguous: leave them.** |
+| `<owner email>` (you) | 9 | Earlier work and verification runs: `Machine Learning` (failed), `Chapter 1` (failed), `chapter 1` (the finance video, 2 videos), `Demo: Workplace safety (seeded)` (2 videos, used by the seeded demo course) and five "(verification)" / "UI paste run" projects. **Possibly useful; ambiguous: leave them.** |
 
 Users: `ui-qa@example.test` (admin), `ui-qa-employee@example.test` (employee), your admin account and
-`durgesh200417+employee@gmail.com` (employee).
+`<employee email>` (employee).
 
 ## Courses
 

@@ -7,10 +7,10 @@ router inherits it, or on the route itself:
 * :func:`require_admin` - an active administrator (anyone else: 403);
 * :func:`require_admin_for_project` - the same for a route that names a project (anyone else: 404,
   identical whether or not the project exists);
-* :func:`require_member` / :func:`require_member_for_project` - an active administrator **or an
-  anonymous visitor** (``AUTH_MODE=anonymous``): the roles that own projects. Used by the project
-  routes only; ownership, not role, then decides which project a caller can see (404 otherwise).
-  An employee still gets 403 / 404 exactly as before;
+* :func:`require_member` / :func:`require_member_for_project` - an active user whose role owns
+  projects (``domain.roles.PROJECT_OWNER_ROLES``: administrator, employee, or anonymous visitor
+  under ``AUTH_MODE=anonymous``). Used by the project routes only; ownership, not role, then
+  decides which project a caller can see (404 otherwise);
 * :func:`require_admin_for_course` / :func:`require_admin_for_module` - the same for a route that
   names a training course or module (anyone else: the fixed 404 an administrator gets for one that
   does not exist);
@@ -79,15 +79,15 @@ async def require_admin_for_project(
 
 async def require_member(user: Annotated[UserRecord, Depends(get_current_user)]) -> UserRecord:
     if user.role not in PROJECT_OWNER_ROLES:
-        raise ForbiddenError("This action needs an administrator or visitor account.")
+        raise ForbiddenError("This action needs an account that can create videos.")
     return user
 
 
 async def require_member_for_project(
     project_id: UUID, user: Annotated[UserRecord, Depends(get_current_user)]
 ) -> UserRecord:
-    """Project owners only (administrator or anonymous visitor) - to anyone else (an employee) the
-    project simply does not exist, the same 404 as for a project that is not yours (rule 9)."""
+    """Roles that own projects only - to any other role the project simply does not exist, the
+    same 404 as for a project that is not yours (rule 9). The service decides whose it is."""
     if user.role not in PROJECT_OWNER_ROLES:
         raise NotFoundError(f"Project {project_id} not found.")
     return user

@@ -127,7 +127,11 @@ async def _handle_generate_script(
     if await deck_lesson_service.job_is_for_deck(session, job_id):
         return await deck_lesson_service.run_generate_script_job(session, job_id=job_id)
     return await scripts_service.run_generate_script_job(
-        session, providers.script_llm, job_id=job_id, sessionmaker=sessionmaker
+        session,
+        providers.script_llm,
+        job_id=job_id,
+        sessionmaker=sessionmaker,
+        embeddings=providers.embeddings,
     )
 
 
