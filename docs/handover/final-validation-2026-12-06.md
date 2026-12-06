@@ -63,9 +63,11 @@ pushed, and no database was changed.
 | Real Clerk sign-in | NOT VERIFIED | no authorised test account |
 | Real invitation flow | NOT VERIFIED | no authorised test account |
 | Workflow 1, PDF Only (`vaccines.pdf`), end to end | PARTIAL | **started, not completed:** evidence, topics (7) and claims (51) succeeded; the script job was left `running` when Windows shut down at 03:31; no narration, storyboard or video (section 12) |
-| Workflow 2, PDF + Keywords (`bridges.pdf`), end to end | NOT VERIFIED | **no record that it ever started**; no project, job, log line or video |
-| Workflow 3, Keywords Only, end to end | NOT VERIFIED | **no record that it ever started** |
-| Human approval of any content from these three runs | NOT VERIFIED | nothing reached a script that could be reviewed |
+| Workflow 2, PDF + Keywords (`bridges.pdf`), pipeline and video file | PASS (second attempt, 11:48 to 12:13) | all 7 jobs succeeded; a 136.4 s 1280x720 MP4 was rendered, downloaded and decoded without errors (section 12A). The 03:20 attempt left no record |
+| Workflow 2, content against the source PDF | PARTIAL | 1 unsupported causal claim (also shown on a slide), 2 loosely worded statements, missing facts, one repeated passage; duration 13.7 % over target (section 12A) |
+| Workflow 3, Keywords Only (Photosynthesis), pipeline and video file | PASS (12:17 to 12:55) | all 6 jobs succeeded (a Keywords Only project has no evidence-building job, so 6 rows exist, not 7); a 110.2 s 1280x720 MP4 was rendered and decoded without errors (section 12B). A second Keywords Only run (water cycle) was made by another session and is not covered here |
+| Workflow 3, content (general knowledge only, no source) | PARTIAL | the spoken "not checked against a source" notice is not on screen; one slide adds a fact the narration does not say; simplified and imprecise Calvin cycle statements; repetition; no diagram drawn; "ATP, NADPH" probably mispronounced (sections 12B, 12B-2). Readiness: section 12B-3 |
+| Human approval of any content from the three source-mode runs | NOT VERIFIED (PENDING HUMAN REVIEW for Workflow 2) | Workflow 2 now has a script and video to review; nobody has read, watched or listened to them. The script's `approved` status was set by the test driver, not a person |
 | `mypy src` | PASS | exit 0, "no issues found in 190 source files", 6 December 11:24 on `f5eeb0e` (section 7) |
 | Commit `f5eeb0e` | PASS (made) / NOT VERIFIED (retested) | one local commit of 60 files; the tests ran on the same code before it, not on the commit itself (section 13) |
 | Git remote | KNOWN LIMITATION | `origin` is the public repository; nothing pushed, nothing changed (section 14) |
@@ -441,8 +443,9 @@ an authorised account or drive, and the private-repository transfer. The real-ac
 18. The sentence after the opening can be abrupt.
 19. Test gap: the word-limit tests switch repeated-sentence removal off, so the two features are not
     exercised together in that path.
-20. PDF Only, PDF + Keywords and Keywords Only have **not** been completed end to end on this laptop in
-    this handover; the only completed video is the pasted-text candidate (section 12).
+20. Three videos exist from this handover: the pasted-text candidate (section 2), the PDF + Keywords
+    video (section 12A) and the Keywords Only video (section 12B). PDF Only was interrupted. No video
+    has had a human review.
 21. A job interrupted by a shutdown stays `running` until stale-job recovery runs on the next enqueue
     (after one hour by default); Workflow 1's script job is in that state in `edutoon_handover`.
 22. The committed tree was not retested as a commit (section 13), and a Windows restart is pending
@@ -510,21 +513,295 @@ Source `vaccines.pdf` (3,823 bytes, 3 pages, read as text, no OCR; the copy in
 
 No project, source, job or log line exists for `bridges.pdf` or for a Keywords Only project from
 this run, in any of the four databases, in the API log (one project-creating request in all) or in
-the worker log. `bridges.pdf` (3,987 bytes) is present in `apps/api/var/final_inputs/` and unused. The
+the worker log. `bridges.pdf` (3,987 bytes) is present in `apps/api/var/final_inputs/`. The
 runner evidently stopped, or was stopped, during Workflow 1; the order and plan of the later two are
-not recorded. **They were not restarted** (instruction).
+not recorded. **They were not restarted** (instruction). Workflow 2 was later run again from a clean
+start (section 12A); Workflow 3 was run later (section 12B).
 
 Do not mistake older records for these runs: `edutoon` holds October 2026 projects called "Final M1 -
 How vaccines work", "Bridges ..." and several keyword projects, and `edutoon_qa` holds keyword checks.
 They belong to earlier sessions, are not part of this handover run and are not verified by it (database
 details in section 15).
 
+## 12A. Workflow 2, PDF + Keywords, second attempt (6 December, 11:48 to 12:13)
+
+Run after the restart at 11:14, from the committed tree (`196cdda`, clean before and after; the
+start-of-run code hashes are in `code-sha256-at-start.txt`). Driver: `scripts/e2e_acceptance.py
+--mode both`, exit code 0. **Pipeline completion, a decodable video, and human approval are separate
+results; only the first two are established.**
+
+| Item | Result |
+| --- | --- |
+| Database / project | `edutoon_handover`; project `01a24a00-fe69-7ee5-967c-5d36b8115024`, title "FINAL-RUN 2026-12-06 pdf+keywords bridges" |
+| Input | `bridges.pdf` (4 pages, 2,504 characters, read as text, no OCR); keywords Suspension bridges, Arch bridges, Cable-stayed bridges; `en-IN`; target 120 s; horizontal; the local model (`qwen2.5:7b-instruct`) |
+| Pipeline | **PASS**: every job `succeeded`, no error recorded |
+| Video | **PASS (file)**: `apps/api/var/evidence-2026-12-06/final-run/both/both.mp4` |
+| Human content approval | **PENDING HUMAN REVIEW**: nobody has read the script, watched the video or listened to the narration |
+
+| Job | ID | Started to finished |
+| --- | --- | --- |
+| `build_evidence` | `01a24a00-ff19-7c51-b568-d69f29e9f6dd` | 11:48:29 to 11:48:35 |
+| `extract_topics` | `01a24a01-272d-7b91-8d55-25ba03adb101` | 11:48:39 to 11:50:30 |
+| `extract_claims` | `01a24a02-eb25-78b0-8a26-1509b4b9eda0` | 11:50:36 to 11:54:08 |
+| `generate_script` | `01a24a06-380c-79a1-8ff4-5900dd84e53a` | 11:54:12 to 12:03:35 |
+| `synthesise_voice` | `01a24a0e-d726-7558-94e6-7840fec86809` | 12:03:37 to 12:04:02 |
+| `generate_storyboard` | `01a24a0f-5213-753b-894c-798110b15f62` | 12:04:08 to 12:12:51 |
+| `render_video` | `01a24a17-6472-79ef-bf9f-006265ba99e3` | 12:12:57 to 12:13:13 |
+
+**Technical check of `both.mp4`** (`ffprobe` and a full `ffmpeg` decode to a null sink with
+`-xerror`, 6 December, 12:1x; exit code 0, no decode errors): 4,519,824 bytes; H.264 High level 3.1,
+1280x720, yuv420p, 30 fps constant, 4,093 frames (matches 136.44 s x 30); AAC-LC mono 22.05 kHz;
+duration 136.44 s (video 136.43 s, audio 136.44 s); audio present, mean -17.3 dB, peak -1.4 dB (the
+render is limited to -1.5 dBFS before encoding; the measurement is rounded); SHA-256
+`4aac336cdc0e8ef96f52f17074ccb2b962ea224fe0d8c5e63b5f3076847eb32d`. Range streaming returned 206.
+Six frames were looked at (opening, a bullet slide, a quote slide, a cable-stayed slide, a beam slide,
+the closing slide): text legible, logo, topic badge and footer present. **Not checked: playing the
+video in a player, and how the narration sounds.**
+
+**Topics.** Four, all four fully covered (coverage: 4 full, 0 concise, 0 omitted). The model added
+"Beam Bridges" from the source (page 1); it is taught last, after the three keywords.
+
+**Claims.** 27: 24 supported, 2 partially supported, 1 unsupported. The 1 unsupported claim was not
+traced to a sentence; the checks that follow removed or rewrote unsupported narration (the worker log
+records one rewrite for Cable-stayed bridges).
+
+**Script against the PDF** (my reading, one reader; script text saved in `both-script-text.txt`, slide
+text in `both-storyboard-scenes.txt`, beside the video):
+
+| Finding | Detail |
+| --- | --- |
+| Duration | 127.6 s estimated, **136.4 s narrated, 13.7 % over the 120 s target** (an approximate target, not a guarantee) |
+| Unsupported statement | Segment 9 and its slide: "Compression makes the bridge stiffer; stiffness helps the bridge resist wind better." The PDF gives stiffness as a separate reason (less cable, stiffer), not as a result of compression. The slide repeats it as two bullets |
+| Loose wording | Segment 1 "a flexible deck under tension" (the PDF puts the tension in the main cables); segment 10 "more economical" without "than suspension bridges"; segment 4 "equal and opposite" where the PDF says "an equal force" |
+| Missing facts | Suspension: spans over 1,000 m, the Akashi Kaikyo Bridge (1,991 m), wind-tunnel testing, what anchorages are. Beam: the 75 m limit, "economical only for short spans". Cable-stayed: tension adjusted during construction. Arch: the curve turns the downward load into an outward push |
+| Repetition | Segments 5 and 6 both say Roman stone arch bridges and aqueducts; the opening sentence is shown twice on screen (scenes 0.0 and 0.1); most slides repeat the title card's wording in the bullets that follow |
+| Invented figures or names | None found: the numbers (200 to 800 metres, two thousand years) are in the PDF. No solar or weather statement appears in this video |
+| Slides | Three scenes had a diagram dropped and replaced by text (`visual_dropped`: hangers, load path, cable-stayed bridge) and three others used the provenance fallback; no scene shows a drawn diagram. The closing slide is titled "Final-Run": the closing title is the project's own title, shortened, so it reads as intended only when users give projects meaningful names |
+| Order | Segments follow topic order, not the PDF's page order (Beam Bridges is last) |
+
+**Limits of this review.** One reader, text and six frames only, a four-page test document. It does
+not replace the mandatory review in section 5, and it is not approval. The script's `approved` status
+was set automatically by the test driver at 12:03:36; no person approved it.
+
 ### What is verified about video output
 
-The only video made and decoded during this handover is the pasted-text candidate (section 2), which
-is **none** of the three workflows above. PDF Only, PDF + Keywords and Keywords Only therefore remain
-**NOT VERIFIED end to end**; for the PDF mode the stages up to claim verification **PASS** as
-pipeline steps with the local model, and the script stage is unverified.
+Three videos have been made and decoded during this handover: the pasted-text candidate (section 2),
+the PDF + Keywords video (section 12A) and the Keywords Only video (section 12B). **PDF Only** remains
+**PARTIAL** (interrupted at the script stage by the 03:31 shutdown). For the PDF modes the stages up
+to claim verification **PASS** as pipeline steps with the local model.
+
+## 12B. Workflow 3, Keywords Only (Photosynthesis), 6 December 12:17 to 12:55
+
+Run from the committed tree (`196cdda`; no source file changed). Driver: `scripts/e2e_acceptance.py
+--mode keywords`. **Pipeline completion, a decodable video and human approval are separate results;
+only the first two are established.**
+
+**Shared-resource warning.** Another session ran a second Keywords Only project (water cycle, project
+`01a24a18-d6c5-706e-a6f2-3a700ebabb91`) on the same API (:8002) and the same single worker, started
+at 12:14, three minutes before this one. The two runs took turns on the worker, both runners wrote
+the shared `final-run/keywords-run.log` (**interleaved; not evidence for either run**), and both
+write `final-run/keywords/keywords.mp4` by default. **Everything below comes from this project's own
+database records.** The file was attributed to this project only after its size (3,495,948 bytes)
+and duration (110,210 ms) matched this project's `render_outputs` row; the other project's row is
+3,557,885 bytes and 112,286 ms. The water-cycle run is not verified here (its own six job rows read
+`succeeded` and it has a render row; nothing of it was opened, changed or retried).
+
+**Ownership, established independently (6 December, 12:5x, read-only).** (1) The `render_outputs` row
+`01a24a3e-4e90-7f6c-959d-21d43df30abf` names project `01a24a1b-7deb-7f1a-aaa3-f482237ef023`, script
+`01a24a23-9310-79d2-b5c2-ff0731d39e4d` and job `01a24a3e-1955-72ac-a323-a716f48b9c5e` (this project's
+`render_video` job), and its storage key is `projects/01a24a1b-.../renders/01a24a23-.../horizontal-high.mp4`
+in the `edutoon-outputs` bucket. (2) That object was downloaded straight from storage by that key:
+3,495,948 bytes, written 07:25:27 UTC, SHA-256 `3e667ba8401f36656dec421250923a77987ed9c27d86b0cda27260d89a1e35c3`.
+(3) The copy `photosynthesis-01a24a1b.mp4` and the runner's `keywords.mp4` have the same SHA-256; the
+water-cycle copy differs (`13154b03...54e7`). The row's `output_hash` is a fingerprint of the render
+inputs, not a digest of the file. Ownership: **established** by database and storage records; the shared
+log was not used.
+
+| Item | Result |
+| --- | --- |
+| Database / project | `edutoon_handover`; project `01a24a1b-7deb-7f1a-aaa3-f482237ef023`, title "FINAL-RUN 2026-12-06 keywords only"; script `01a24a23-9310-79d2-b5c2-ff0731d39e4d`; render output `01a24a3e-4e90-7f6c-959d-21d43df30abf` |
+| Input | keywords Photosynthesis, Chlorophyll, Calvin cycle; no document; `en-IN`; target 120 s; horizontal; the local model (`qwen2.5:7b-instruct`) |
+| Pipeline | **PASS**: 6 of 6 jobs `succeeded` on attempt 1, no error recorded (there is no `build_evidence` job in this mode) |
+| Voice | `en_IN-navgurukul_spicor-medium`, 17 segments, all `ready`, none marked as a temporary substitute (`script_segment_audio`); local Piper, no paid service |
+| Video | **PASS (file)**: `apps/api/var/evidence-2026-12-06/final-run/keywords/photosynthesis-01a24a1b.mp4`, a byte-identical copy (same SHA-256) of the `keywords.mp4` the runner wrote |
+| Human content approval | **PENDING HUMAN REVIEW**: nobody has read, watched or listened to it. The script's `approved` status was set by the test driver |
+
+| Job | ID | Started to finished | Worker time |
+| --- | --- | --- | --- |
+| `extract_topics` | `01a24a1b-7e95-7404-bd9b-07b3a266a385` | 12:24:13 to 12:25:07 (queued 12:17:25) | 54 s |
+| `extract_claims` | `01a24a22-922a-70c0-9424-6a97a0cef347` | 12:25:30 to 12:26:12 | 42 s |
+| `generate_script` | `01a24a23-931c-7076-a505-34d3114abb39` | 12:33:58 to 12:43:51 | 9 min 53 s |
+| `synthesise_voice` | `01a24a33-c5d9-70d9-ade2-67c5cc5e8e83` | 12:44:11 to 12:44:22 | 11 s |
+| `generate_storyboard` | `01a24a34-3c8f-7553-806c-cef33308e309` | 12:44:28 to 12:55:12 | 10 min 44 s |
+| `render_video` | `01a24a3e-1955-72ac-a323-a716f48b9c5e` | 12:55:14 to 12:55:27 | 13 s |
+
+The first job waited 6 min 48 s in the queue (12:17:25 to 12:24:13) behind the other project's script
+job. The script job made 52 local-model calls (28,580 input and 3,715 output tokens; 44 of them the
+sentence-support check).
+
+The worker took about **22 min 37 s** of job time. The wall-clock time (12:17:25 to 12:55:27, 38
+minutes) includes the wait behind the other session's jobs, so it is not the time a single run
+needs. Claims: 21, all `general_knowledge` (expected: there is no source).
+
+**Technical check of the copy** (`ffprobe`, full `ffmpeg` decode with `-xerror`, 6 December, 12:5x;
+decode exit 0, no errors): 3,495,948 bytes; H.264 High level 3.1, 1280x720, yuv420p, 30 fps constant,
+3,306 frames (matches 110.21 s x 30); AAC-LC mono 22.05 kHz; duration 110.21 s; mean volume -16.9 dB,
+peak -1.4 dB; no silence of 2 s or longer. Six frames and the last frame were looked at (opening,
+title and bullet slides, a Calvin cycle slide, the closing slide): text legible, logo, topic badge
+and footer present, the closing bullets appear one by one and all three show by the end. A second,
+independent run of the checks at 12:5x agreed: the decode counted 3,306 frames with exit 0, the audio
+stream alone decoded with exit 0, and `silencedetect` (-45 dB, 1.2 s) and `blackdetect` (0.8 s)
+found nothing. Free memory read 1,098 MB of 16,069 MB after the run, with the local model still
+loaded. **Not checked: playing it in a player, and how the narration sounds.**
+
+**Duration.** 110.2 s narrated against the 120 s target: **8.2 % under**. The script's estimate was
+91.1 s, so the estimate was 17 % below the real narration (the estimate is approximate).
+
+**Content review: general knowledge only, no source document.** Nothing here was compared with a
+source, because Keywords Only has none. This is one reader's reading of the script (saved as
+`photosynthesis-01a24a1b-script-text.txt`) and slides (`photosynthesis-01a24a1b-storyboard-scenes.txt`,
+both beside the video) against ordinary biology knowledge; it is not a check against a trusted
+reference, which the company procedure requires (operations.md).
+
+| Finding | Detail |
+| --- | --- |
+| Notice shown on screen | The script opens with a spoken notice that the lesson is general knowledge and unchecked. **The screen shows only "final-run" for those 10 seconds**, so a viewer without sound never sees it |
+| On screen, not in the narration | Slide 13.1 says "Also known as the Calvin-Benson cycle". The narration says only that Melvin Calvin discovered it. The fact is real, but the check that is meant to keep slide text inside the narration did not stop it |
+| Imprecise or simplified | "Carbon dioxide is converted into glucose" (the cycle makes a three-carbon sugar first); "produces glucose from carbon dioxide and ATP, NADPH" presents ATP and NADPH as raw materials, when they carry energy and reducing power from the light-dependent stage; "discovered it" omits Benson and Bassham. The light-dependent stage and water are never mentioned, although the lesson says oxygen is released |
+| Repetition | "Essential for the growth ... of plants" three times (segments 6, 9, 12); chlorophyll's job (light energy) in segments 3, 7 and 8; three slides repeat a whole narration sentence as their title (scenes 6.0, 8.0, 10.0) |
+| Audience | "RuBP", "NADPH" and "enzyme-catalyzed" are used with no explanation, in a lesson that starts with "Plants use sunlight to make food" |
+| Wording | "color" (US spelling) in an `en-IN` lesson; the project convention for user-facing copy is British English |
+| Title text | The opening title is "final-run" and the closing title is "Final-RUN": both come from the project's own title (here a test name), so real projects need meaningful titles |
+| Diagrams | One scene (3.0) had its diagram dropped and two (1.1, 9.1) used the provenance fallback. The illustration scenes were then looked at (section 12B-2): none shows a drawn diagram |
+| Order and coverage | Three topics, all taught; the closing lists them |
+
+**What is not established.** That the statements are correct beyond the points above, that a subject
+expert would approve them, and how the voice sounds. Automatic vocabulary and grounding checks
+cannot establish that a sentence is true or that cause and effect are right; they passed this script.
+
+## 12B-2. Workflow 3, second verification pass (6 December, 12:56 to 13:10)
+
+A second reader repeated and extended the checks of section 12B against the same project, using only
+read-only database queries, a read-only download from storage and local media tools. Nothing was
+restarted, retried, queued, edited or deleted; no source file was changed; no other workflow was
+touched. The four kinds of result are kept apart. **None of them is human acceptance.**
+
+### Automated checks (made by the pipeline itself)
+
+| Item | Result |
+| --- | --- |
+| Jobs | 6 of 6 `succeeded`, attempt 1, no error (`extract_topics`, `extract_claims`, `generate_script`, `synthesise_voice`, `generate_storyboard`, `render_video`). A Keywords Only project has no `build_evidence` job, so the "seven" of the PDF modes is six here |
+| Script | 17 segments, 205 words (the 500-word limit applies to this mode and was met), `shortfall_reason: evidence_limited`; sentence check judged 36 sentences, 4 rewrites, 1 sentence removed (restated as the nearest verified claim) |
+| Coverage report | `complete: false`: 2 topics full, 1 concise. Chlorophyll has 14.5 s against the 23 s minimum and the floor top-up added nothing (`met: false`): only five claims were selected for it |
+| Storyboard | `outcome: complete`, 17 of 17 segments, 0 failed, 21 local-model calls (114,803 input and 2,498 output tokens). Counters: 3 dropped visuals, 4 empty diagrams, 5 trimmed scene texts, 2 text and 2 visual provenance fallbacks. The scene file carries only three of those flags (scenes 3.0, 1.1, 9.1); **the counters were not reconciled with the scene file** |
+| Render | `outcome: complete`, 27 chunks rendered, 0 reused, assembly 1.5 s; the render's own probe (H.264 High 3.1, 1280x720, 30 fps, 3,306 frames, AAC mono 22.05 kHz, 110,210 ms) equals what was measured again below |
+
+### Technical verification (made here, with tools)
+
+| Check | Result |
+| --- | --- |
+| Ownership | `render_outputs` row `01a24a3e-4e90-7f6c-959d-21d43df30abf` holds this project's id, script and `render_video` job; the object `projects/01a24a1b-.../renders/01a24a23-.../horizontal-high.mp4` in `edutoon-outputs` was downloaded by that key again: 3,495,948 bytes, SHA-256 `3e667ba8401f36656dec421250923a77987ed9c27d86b0cda27260d89a1e35c3`, identical to `photosynthesis-01a24a1b.mp4` and to the runner's `keywords.mp4`. Nothing was attributed by name, date or appearance |
+| Container and streams | `ffprobe`: H.264 High level 3.1, 1280x720, yuv420p, 30/30 fps, 3,306 frames, start 0.000 s, 110.200 s; AAC-LC mono 22,050 Hz, start 0.000 s, 110.210 s (10 ms longer than the video, within one frame); container 110.210 s, 253,766 bit/s, `faststart` set |
+| Full decode | `ffmpeg -xerror` over the whole file: exit 0, no error output |
+| Defects | no black frame of 0.3 s or more; no silence of 0.8 s or more at -45 dB. Four static stretches of 4 to 8 s (the opening title 2 to 10 s, 23.9 to 32.2 s, 32.2 to 36.7 s, 101.9 to 106.1 s) are still slides held while the narration plays, which is how this renderer draws text slides, not a freeze |
+| Audio and picture in step | the 16 pauses between segments end at 10.19, 16.98, 23.86, 32.19, 36.67, 42.34, 47.10, 54.31, 58.23, 62.03, 64.91, 69.56, 79.20, 84.43, 92.77 and 101.95 s, which is where the storyboard starts scenes 1.0 to 16.0 (10.2, 17.0, 23.9, 32.2, 36.7, 42.3, 47.1, 54.3, 58.2, 62.0, 64.9, 69.6, 79.2, 84.4, 92.8, 101.9 s). Every segment begins on the picture it belongs to; a person has not confirmed it by watching |
+| Frames | 17 frames, from the first second to the last, read as two contact sheets (`apps/api/var/evidence-2026-12-06/final-run/keywords/frames-photosynthesis/sheet_a.png` and `sheet_b.png`, not in Git). Text is legible at 1280x720, logo, topic badge and footer present on every frame, the closing frame is mid-fade. The `t*.png` files in that folder were not made here and were not looked at |
+| Illustration scenes | scenes 3.0, 4.0 and 9.1 (the "illustrated" template) were looked at: **each is only a sentence in large type; no diagram is drawn anywhere in the video** (the leaf, the oxygen bubbles and the chlorophyll the storyboard describes do not appear). Nothing misleading is shown, but the visuals add nothing to the narration |
+| Opening scene | during the 10.2 s spoken "general knowledge, not checked against a source" notice the screen shows only the title "final-run" (confirmed on the frame at 1 s) |
+| Audio level | whole file: mean -16.9 dB, RMS -16.9 dB, peak -1.37 dBFS (2 samples at the peak), flat factor 0: no clipping, no sustained silence |
+| Narration structure | 17 `script_segment_audio` rows, all `ready`, none a temporary substitute, summing to 110,210 ms, which is exactly the container duration. The pauses fit the script: 5 of about 0.4 s are the gaps inside the five two-sentence segments (0, 2, 3, 7, 16) and 17 of about 0.6 s are the 16 gaps between segments plus the end. No stretch is missing or doubled **in structure** |
+| Voice | `en_IN-navgurukul_spicor-medium` (Piper, local; its `.onnx` and `.json` are in `apps/api/var/piper-voices/`; single speaker, 22,050 Hz; its phonemes come from the `en-us` espeak table). No speech recogniser was used, so the **words actually spoken were not transcribed** |
+| Pronunciation (proxy only) | Piper's own phonemiser turns "Photosynthesis", "Chlorophyll" and "Calvin cycle" into ordinary English sounds. **"ATP, NADPH" becomes the non-words /ˈætp/ and /nˈædf/** and "ribulose-1,5-bisphosphate" is read "ribulose one five bisphosphate", all in segment 15 and on its slide. This is a **probable audible defect, not confirmed by listening** |
+
+### Timing (database records)
+
+| Job | Queued | Ran |
+| --- | --- | --- |
+| `extract_topics` | 6 min 48 s | 54.4 s |
+| `extract_claims` | 20.8 s | 42.7 s |
+| `generate_script` | 7 min 44 s | **592.8 s (9 min 53 s)** |
+| `synthesise_voice` | 14.8 s (includes the driver's approval step) | **10.8 s** |
+| `generate_storyboard` | 1.3 s | **643.8 s (10 min 44 s)** |
+| `render_video` | 1.1 s | **12.8 s** |
+
+Worker time **1,357 s (22 min 37 s)**; waiting 909 s (15 min 10 s); wall clock 12:17:25 to 12:55:27, **38 min 2 s**.
+The long waits before the first and third job fit a single worker shared with another session's
+project; the worker log was not used to prove it. A project alone on the worker would take about the
+worker time. One run, not a benchmark.
+
+### Content review (one reader; general knowledge only, no source document)
+
+This is a reading of the script against ordinary biology knowledge. It is not source-document
+verification (there is no source) and not a check against a trusted reference.
+
+| Question | Finding |
+| --- | --- |
+| All three keywords covered | yes: Photosynthesis (segments 2 to 6), Chlorophyll (7 to 10), Calvin cycle (11 to 15), then the closing. The closing lists them |
+| Scientifically wrong statements | none outright. Correct: light energy captured by chlorophyll, oxygen released, glucose produced, green pigment, Calvin cycle in the stroma, regenerates RuBP, enzyme-catalysed, named after Melvin Calvin |
+| Misleading or loose relationships | (1) "produces glucose from carbon dioxide and ATP, NADPH" lists ATP and NADPH as inputs like carbon dioxide; they carry energy from the light-dependent stage, which the video never explains; (2) "carbon dioxide is converted into glucose" skips the three-carbon sugar; (3) "This energy is used for photosynthesis" (segment 8) is circular, because capturing the energy is part of photosynthesis; (4) "gives leaves their green colour" never says why (it reflects green light); (5) "oxygen is released" without water as its source |
+| Missing | water and carbon dioxide as the inputs of photosynthesis, the light-dependent stage, the link between chlorophyll and the Calvin cycle's ATP and NADPH, a plain definition of "stroma" and "RuBP" |
+| Unsupported or invented | no invented numbers or names. The slide fact "Calvin-Benson cycle" is not in the narration (section 12B). Spelling "color" is not Indian or British English |
+| Repetition | "essential for growth/survival of plants" is said in segments 6, 9 and 12; chlorophyll's role in segments 3, 7 and 8; the Chlorophyll topic has three one-line segments (8 to 10, about 2.7 s estimated each) |
+| Fit for a two-minute video | **length: yes** (110.2 s, 8.2 % under 120 s). **Depth: thin**: 205 words, the Chlorophyll part is below the minimum length, and the visuals are text only. Usable as a draft, not as teaching material before human review |
+| Consistency of script, narration and video | script and narration match by construction (17 segments, sum 110,210 ms); the storyboard has a scene for every segment, in order (27 scenes, first at 0 ms, last ends at 110.2 s, none missing, none doubled); the video matches the storyboard timing. Content is consistent except the on-screen fact and the spoken notice noted above |
+
+### Human acceptance
+
+**PENDING HUMAN REVIEW.** Nobody has played the video, listened to the narration or confirmed the
+science. The script was set to `approved` by the test driver at 12:43:56, not by a person (the
+human-review step is documented in operations.md but the software does not enforce or test it).
+This pass establishes that the file is valid, owned by this project and structurally consistent with
+its script; it does not establish that the lesson is correct, well spoken or fit for teaching.
+
+### Memory and hardware (read-only snapshot at 13:0x, after the run)
+
+15.7 GB installed, **0.96 GB free**; Windows paging file 27.5 GB allocated, 7.3 GB in use, **8.9 GB
+peak since the machine started** (section 12C records an earlier 6.4 GB); the 4 GB graphics card held
+2.4 GB (local models still loaded); disk C: 80 GB free of 454 GB. The memory was not sampled during
+the run, so no new minimum is claimed; the 370 MB low reported earlier is an observation of another
+run. These are measurements on one machine, **not a minimum specification, and a smaller laptop was
+not tried**.
+
+## 12B-3. Readiness assessment (6 December, from the evidence above; no new run was made)
+
+| # | Question | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | PDF Only | PARTIAL | `vaccines.pdf`: evidence, 7 topics and 51 claims succeeded; script interrupted by the 03:31 shutdown; no video. It was **not rerun today** |
+| 2 | PDF + Keywords | PASS (pipeline, file) / PARTIAL (content) | `bridges.pdf`, 4 pages: 7 jobs, 136.4 s video, 24 min 51 s; findings in section 12A |
+| 3 | Keywords Only | PASS (pipeline, file) / PARTIAL (content) | this section; 110.2 s, 22 min 37 s of worker time; general knowledge, no source |
+| 4 | Pasted Text | PASS (file) / PARTIAL (content) | from the earlier evidence: 153 s candidate against 120 s (27.5 % over), 28 min 29 s, 40 scenes; the sentence-check passed a distorted claim (section 2); not rerun today |
+| 5 | Tests | PASS (recorded 02:36 to 02:58, nothing rerun today) | backend 7148 passed, 26 skipped, 2 expected failures, 0 failed; web 526 passed; build exit 0; `mypy src` clean (190 files). Run on the code before commit `f5eeb0e`, not on the commit (section 13) |
+| 6 | Local Ollama | USED | `qwen2.5:7b-instruct`; Keywords run: 52 script calls and 21 storyboard calls, all local |
+| 7 | Piper | USED | all 17 segments, local, no paid service |
+| 8 | Paid AI APIs | NOT REQUIRED in the verified local configuration | observed only local calls; the two API keys remain required settings (placeholders) that the local backend never uses |
+| 9 | Rendering reliability | GOOD on a small sample | three videos from this handover that were decoded here or in the earlier sections (candidate, bridges, Photosynthesis) decode with exit 0 and probe-equal metadata; never a long or 10-minute video in this handover; the player was not tried |
+| 10 | Database and file persistence | PASS (observed) | records survived the 03:31 shutdown and 11:14 restart; this run's output was retrieved from storage by key after the run; the earlier backup matched 181 of 181 referenced files (section 8) |
+| 11 | Hardware limits | OBSERVED, not a minimum | row above; one Dell G15 (i7-12700H, 15.7 GB, RTX 3050 Ti 4 GB); memory nearly exhausted during generation; an 8 GB office laptop was **not** tested and is not claimed to work |
+| 12 | Time for a two-minute video | MEASURED | 22 min 37 s (Keywords), 24 min 51 s (PDF + Keywords), 28 min 29 s (pasted text) of generation, one at a time; the script and storyboard take about nine of every ten minutes |
+| 13 | Limitations for employee use | LISTED | section 11 and 12C; additionally: the notice on a general-knowledge lesson is spoken but not shown; a text fact can appear on a slide that the narration does not say; no diagram is drawn by the local model's storyboard; acronyms such as ATP and NADPH are probably mispronounced; the first and last slide show the project's title; every video needs human review that the software does not enforce |
+
+**Company handover readiness: NOT READY for unsupervised employee use; READY as a supervised pilot** on
+this laptop with the human review step, the open decisions in section 11 and the owner actions in
+[monday-takeover.md](monday-takeover.md). No change was made to the application today.
+
+## 12C. Turnkey office-laptop criteria (stated 6 December; evidence so far, nothing changed today)
+
+The company expects a ready-to-use application on its office laptop, with no terminal, Git or Docker
+work. These are the ten criteria, each answered only from what was actually observed. **No change
+was made to satisfy them: no shortcut, no auto-start, no installation.**
+
+| # | Criterion | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | Starts reliably on the office laptop | NOT VERIFIED / not turnkey | the launcher is `scripts\start-edutoon.ps1` (PowerShell); there is no desktop shortcut and no auto-start for the API, worker or web app on this laptop (Docker Desktop starts at sign-in); that script runs the web app in development mode; never tried on the office laptop |
+| 2 | Recovers after a normal restart | PARTIAL | records survived a Windows shutdown (03:31) and restart (11:14); a job interrupted by it stayed `running` and was not resumed (section 12); services were started by hand afterwards; no planned restart-and-start test |
+| 3 | Employee can use it without help | NOT VERIFIED | no non-technical person has used it; the user guide exists |
+| 4 | PDF in, complete video out | PASS (one small case) | `bridges.pdf` (4 pages) became a 136.4 s video (section 12A). A 50-page PDF was not tried here |
+| 5 | Output valid and content-accurate | PASS (valid) / ISSUES FOUND (content) | sections 12A and 12B |
+| 6 | Files and records persist | PARTIAL | database records and projects from earlier sessions persisted across the restart; stored video files after a restart were not specifically checked |
+| 7 | No paid API or infrastructure | PASS (observed) / BLOCKED (licences) | the worker's logs show only local Ollama calls; sign-in is off in this mode. Piper, FFmpeg/x264, H.264/AAC and the voice licences are still a company decision |
+| 8 | Hardware | OBSERVED, not a minimum | this laptop: Dell G15, Core i7-12700H (14 cores, 20 threads), 15.7 GB memory, GeForce RTX 3050 Ti with 4 GB, 27 GB Windows paging file (peak use 6.4 GB). Free memory fell to about 370 MB to 1.3 GB during runs. Models: qwen2.5:7b (4.7 GB), qwen2.5:3b, bge-m3. A smaller machine was not tried |
+| 9 | Time for a two-minute video | MEASURED | about 25 min (PDF + Keywords, 4-page PDF, 24 min 51 s) and about 23 min of worker time (Keywords Only). The script (about 9 to 10 min) and storyboard (about 9 to 11 min) take most of it; narration is under 30 s and the render is about 15 s |
+| 10 | Remaining limitations that affect normal use | LISTED | section 11, plus: every video needs human review before use; script wording cannot be edited; diagrams are often drawn as text; one generation at a time is advised; two sessions or users share one worker and take turns |
 
 ## 13. Commit `f5eeb0e` and test provenance (checked 6 December, 11:2x)
 

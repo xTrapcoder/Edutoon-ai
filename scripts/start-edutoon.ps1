@@ -15,9 +15,22 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $run = Join-Path $root '.run'
 New-Item -ItemType Directory -Force $run | Out-Null
+# The logon task runs this hidden, so keep a record of what it printed (and of the error, if it stops).
+try { Start-Transcript -Path (Join-Path $run 'start-edutoon.log') -Append | Out-Null } catch {}
 $pidFile = Join-Path $run 'pids.json'
 $started = @{}
-if (Test-Path $pidFile) { (Get-Content $pidFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $started[$_.Name] = $_.Value } }
+# Windows reuses process ids, so "a process with this id exists" does not mean it is still ours: a
+# recorded id counts only while that process's command line is what this script launched.
+$ours = @{ api = 'edutoon\.main'; worker1 = 'edutoon\.worker'; worker2 = 'edutoon\.worker'; web = '@edutoon/web' }
+function Test-Ours([string]$Name, $ProcId) {
+  if (-not $ours.ContainsKey($Name)) { return $false }
+  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcId" -ErrorAction SilentlyContinue
+  return [bool]($p -and $p.CommandLine -match $ours[$Name])
+}
+if (Test-Path $pidFile) {
+  (Get-Content $pidFile -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { if (Test-Ours $_.Name $_.Value) { $started[$_.Name] = $_.Value } }
+  $started | ConvertTo-Json | Set-Content $pidFile   # drops stale entries
+}
 
 function Test-Port([int]$Port) {
   $c = New-Object System.Net.Sockets.TcpClient
@@ -74,9 +87,18 @@ if ($rc -ne 0) { throw 'Database migration failed.' }
 $api = Join-Path $root 'apps\api'
 if (Test-Port 8000) { Write-Host 'API :8000 already running.' }
 else { Start-Logged 'api' 'uv' @('run', 'uvicorn', 'edutoon.main:app', '--port', '8000') $api }
+# Is a worker already serving THIS database? Workers refresh a Redis heartbeat named after their
+# database, so a worker for another database (e.g. edutoon_handover) is correctly not counted.
+function Test-MainWorker {
+  $db = (((Get-Content (Join-Path $api '.env') | Where-Object { $_ -match '^DATABASE_URL=' } | Select-Object -First 1) -replace '^DATABASE_URL=', '') -replace '\?.*$', '').Split('/')[-1]
+  $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  Push-Location $root
+  try { $out = & docker compose exec -T redis redis-cli exists "edutoon:worker:heartbeat:$db" 2>$null } finally { Pop-Location; $ErrorActionPreference = $prev }
+  return ("$out".Trim() -eq '1')
+}
 foreach ($n in 1, 2) {
-  if ($started.ContainsKey("worker$n") -and (Get-Process -Id $started["worker$n"] -ErrorAction SilentlyContinue)) { Write-Host "worker$n already running."; continue }
-  if ($n -eq 1 -and (Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'edutoon\.worker' })) { Write-Host 'A worker is already running.'; continue }
+  if ($started.ContainsKey("worker$n") -and (Test-Ours "worker$n" $started["worker$n"])) { Write-Host "worker$n already running."; continue }
+  if ($n -eq 1 -and (Test-MainWorker)) { Write-Host 'A worker for this database is already running.'; continue }
   Start-Logged "worker$n" 'uv' @('run', 'python', '-m', 'edutoon.worker') $api
 }
 if (Test-Port 3000) { Write-Host 'Web :3000 already running.' }

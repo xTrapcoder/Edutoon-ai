@@ -3,7 +3,7 @@
 "Owner" means whoever holds the company's accounts. Current statuses and evidence are in
 [final-validation-2026-12-06.md](final-validation-2026-12-06.md).
 
-## Status at 6 December 2026, 11:30
+## Status at 6 December 2026, 13:10 (rows 11:30 or earlier unless they name Workflow 2 or 3)
 
 Evidence and wording for every row: [final-validation-2026-12-06.md](final-validation-2026-12-06.md).
 
@@ -15,9 +15,13 @@ Evidence and wording for every row: [final-validation-2026-12-06.md](final-valid
 | `mypy src` | PASS | exit 0, no issues in 190 files (11:24) |
 | Test provenance | PASS / NOT VERIFIED | no source or test file changed after the runs; **the commit itself was not retested**, and 12 files changed line endings when stored |
 | Workflow 1, PDF Only (`vaccines.pdf`) | PARTIAL | interrupted at the script stage by a Windows shutdown at 03:31; **no video**; job `01a24838-ee7c-7041-b9d5-f00df9b9dea9` left `running` in `edutoon_handover` |
-| Workflow 2, PDF + Keywords (`bridges.pdf`) | NOT VERIFIED | no record that it started |
-| Workflow 3, Keywords Only | NOT VERIFIED | no record that it started |
-| Human approval of any of the three | NOT VERIFIED | nothing reviewable was produced |
+| Workflow 2, PDF + Keywords (`bridges.pdf`), pipeline and file | PASS (second attempt, 12:13) | all 7 jobs succeeded, no error; `apps/api/var/evidence-2026-12-06/final-run/both/both.mp4`, 1280x720, 30 fps, 136.4 s, 4.5 MB, decoded with no errors, audio present; job IDs in the validation report, section 12A; `edutoon_handover` |
+| Workflow 2, content against the PDF | PARTIAL | 1 unsupported statement (compression makes the bridge stiffer, also on a slide), loose wording, missing facts, one repeated passage; 136.4 s against a 120 s target (13.7 % over) |
+| Workflow 3, Keywords Only (Photosynthesis), pipeline and file | PASS (12:55) | all 6 jobs succeeded (Keywords Only has no evidence job), no error; ownership by the project's own render row, job and storage key; `apps/api/var/evidence-2026-12-06/final-run/keywords/photosynthesis-01a24a1b.mp4`, 1280x720, 30 fps, 110.2 s, 3.5 MB, decoded with no errors, audio present; about 23 min of worker time; project `01a24a1b-7deb-7f1a-aaa3-f482237ef023`, `edutoon_handover` (validation report, section 12B). A second Keywords Only run (water cycle) was made by another session and is not covered here |
+| Workflow 3, second verification pass (13:10) | PASS (technical) / PARTIAL (content) | stored file re-fetched by the project's own storage key (same SHA-256); full decode exit 0; picture and narration start together at every segment; no clipping (peak -1.37 dBFS); 17 of 17 narration rows ready, voice `en_IN-navgurukul_spicor-medium`; **no diagram is drawn anywhere**; "ATP, NADPH" and "ribulose-1,5-bisphosphate" are probably mispronounced (phoneme check only; nobody has listened); script 592.8 s, storyboard 643.8 s, narration 10.8 s, render 12.8 s (validation report, 12B-2). Readiness assessment: 12B-3 |
+| Workflow 3, content (general knowledge, no source) | PARTIAL | the spoken "not checked against a source" notice is not shown on screen; a slide adds a fact the narration does not say; simplified and imprecise statements; repetition; no subject expert has reviewed it |
+| Human approval of any of the three | PENDING HUMAN REVIEW (Workflows 2 and 3) / NOT VERIFIED (Workflow 1) | the Workflow 2 and 3 scripts and videos await a reviewer (a subject expert for Workflow 3); each script's `approved` flag was set by the test driver, not a person. Automatic checks and a reading of a few frames are not approval |
+| Turnkey office-laptop use | NOT VERIFIED | no shortcut or auto-start exists, the launcher is a PowerShell script, and nothing was tried on the office laptop; the ten criteria and the hardware observed are in the validation report, section 12C. No change was made for them |
 | Candidate video (pasted text) | PASS (file) / PARTIAL (content) / NOT VERIFIED (human review) | `apps/api/var/review/handover-2026-12-06/candidate/text.mp4`; 153 s against a 120 s target; not approved; made by slightly older code than the commit |
 | Backup | PARTIAL | 03:11, same disk, unencrypted, older than the commit and Workflow 1; independent backup BLOCKED |
 | Starting database | PASS (default) / NOT VERIFIED (company decision) | empty `edutoon`; `edutoon_handover` is a test database |
@@ -42,15 +46,25 @@ claims) and watch and listen to the video. The software does not enforce this:
       progress. Then start the application and check <http://localhost:8000/health>.
 - [ ] Decide about the interrupted script job of Workflow 1 (`generate_script`, still `running` in
       `edutoon_handover`; nothing touched). Then, **one at a time and with the machine otherwise idle**,
-      complete the three workflows (PDF Only with `vaccines.pdf`, PDF + Keywords with `bridges.pdf`,
-      Keywords Only) and record each job ID, database, output path and file check.
+      complete the one workflow still open (PDF Only with `vaccines.pdf`) and record its job ID,
+      database, output path and file check. PDF + Keywords (`bridges.pdf`) and Keywords Only
+      (Photosynthesis) were completed on 6 December (validation report, sections 12A and 12B); only their
+      human review is open.
 - [ ] Review the local commit `f5eeb0e` (`git show --stat f5eeb0e`). It is **not pushed**; push only as
       in the [transfer checklist](#company-private-repository-transfer). Never push to `origin`.
 - [ ] Name the reviewers for the mandatory source-to-script comparison.
 - [ ] A named person watches and listens to the candidate video from start to end and records name,
       date, decision and faults (record sheet in the validation report, section 2).
-- [ ] Review each video made in the other three modes before any of them is shown to staff. None
-      exists yet: the 6 December runs produced no video in any of those modes.
+- [ ] Review each video made in the other modes before any of them is shown to staff. Two exist: the
+      PDF + Keywords video (`apps/api/var/evidence-2026-12-06/final-run/both/both.mp4`; read its script
+      against `bridges.pdf` first, known faults in validation report, section 12A) and the Keywords Only
+      video (`.../final-run/keywords/photosynthesis-01a24a1b.mp4`; a subject expert checks it against a
+      trusted reference, known faults in section 12B). PDF Only has no video yet.
+- [ ] On the **actual office laptop** (nothing below was tried there): installation from a clean copy,
+      starting and stopping without terminal commands, a normal restart and restart of the services,
+      memory and speed with a real PDF, and whether the laptop meets the hardware observed in the
+      validation report, section 12C (16 GB memory, a graphics card with 4 GB; a smaller machine was
+      not tried). Not done and not part of this finalization: a desktop shortcut or auto-start.
 - [ ] Company confirms the **starting database**: empty `edutoon` (what a new installation creates;
       recommended) or any data from this laptop. Today **NOT VERIFIED as a company decision**; the
       technical facts are in [install.md, 4.4](install.md#44-which-database-a-new-installation-uses-checked-6-december-2026).
