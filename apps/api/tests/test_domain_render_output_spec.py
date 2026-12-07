@@ -1,6 +1,6 @@
 """The production output specification - at most 720p, at 30 fps: exact frame accounting for any
 duration, a frame size that never exceeds 720p, and an H.264 level that is valid for the pictures
-actually encoded.
+actually encoded. (It was 1080p from 2026-11-12 to 2026-11-14; the owner dropped it.)
 
 Pure functions, no database and no FFmpeg (the real-encoder half is in ``test_renderer_engine.py``
 and ``scripts/verify_phase11.py``). What is held here:
@@ -59,6 +59,7 @@ def test_no_render_is_larger_than_720p(orientation: str) -> None:
     assert r.output_size("horizontal", "high") == (1280, 720)
     assert r.output_size("vertical", "high") == (720, 1280)
     assert r.output_size("horizontal", "low") == (640, 360)
+    assert r.output_size("vertical", "low") == (360, 640)
 
 
 def test_one_second_is_thirty_frames_and_a_frame_is_never_derived_from_another() -> None:
@@ -149,9 +150,10 @@ def test_both_orientations_have_the_same_frame_count() -> None:
     [
         (1280, 720, 30, 31),  # the production target: 108 000 macroblocks a second
         (720, 1280, 30, 31),  # vertical has the same macroblock count
-        (640, 360, 30, 30),  # the low-quality review render
-        (1280, 720, 60, 32),  # what a 60 fps video of this size would need
-        (1920, 1080, 30, 40),  # full HD at 30 fps (a size the product no longer produces)
+        (640, 360, 30, 30),  # the low-quality review render: 27 600 macroblocks a second
+        (1920, 1080, 30, 40),  # 1080p, produced 2026-11-12 to 2026-11-14 (244 800 a second)
+        (960, 540, 30, 31),  # the half-size 1080p review render of the same period
+        (1280, 720, 60, 32),  # what a 60 fps video of 720p would need
         (1920, 1080, 60, 42),
         (1920, 1080, 80, 51),  # a diagnostic rate: NOT valid on 4.x
     ],
@@ -166,6 +168,12 @@ def test_level_3_0_is_too_low_for_720p30() -> None:
     profile = replace(r.PROFILES["high"], x264_level="3.0")
     problem = r.profile_level_problem(profile, 1280, 720, 30)
     assert problem is not None and "too low" in problem and "3.1" in problem
+
+
+def test_level_3_1_is_too_low_for_1080p30() -> None:
+    profile = replace(r.PROFILES["high"], x264_level="3.1")
+    problem = r.profile_level_problem(profile, 1920, 1080, 30)
+    assert problem is not None and "too low" in problem and "4.0" in problem
 
 
 @pytest.mark.parametrize("orientation", ["horizontal", "vertical"])
@@ -246,7 +254,7 @@ def test_a_file_that_signals_level_3_0_at_720p30_is_refused() -> None:
 
 def test_the_level_is_judged_against_the_pictures_the_file_really_holds() -> None:
     # A file that says it is level 3.1 (what we asked for) but is really 80 fps: the level it
-    # signals is what we wanted, yet no level 3.x can hold 720p80, and the rate is wrong too.
+    # signals is what we wanted, yet no level 3.1 can hold 720p80, and the rate is wrong too.
     plan = _plan_of(60_000, 6_000)
     summary = {**_good_summary(plan), "fps": 80.0}
     problems = r.check_output(summary, plan)
@@ -266,3 +274,23 @@ def test_a_wrong_frame_rate_wrong_profile_or_variable_frame_rate_is_refused() ->
         for p in r.check_output({**base, "constant_frame_rate": False}, plan)
     )
     assert any("frame count" in p for p in r.check_output({**base, "video_frames": 1_799}, plan))
+
+
+# --- the 10-minute ceiling holds for the published file, not only for the plan -------------------
+
+
+def test_exactly_ten_minutes_passes_and_one_millisecond_more_is_refused() -> None:
+    plan = _plan_of(600_000, 60_000)
+    summary = _good_summary(plan)
+    assert r.check_output(summary, plan, max_duration_ms=600_000) == []
+
+    over = {**summary, "container_duration_ms": 600_001}
+    problems = r.check_output(over, plan, max_duration_ms=600_000)
+    assert any("over the 600000 ms maximum" in p for p in problems)
+
+
+def test_a_stream_longer_than_the_ceiling_is_refused_even_if_the_plan_was_not() -> None:
+    plan = _plan_of(599_000, 59_900)
+    summary = {**_good_summary(plan), "audio_duration_ms": 600_400}
+    problems = r.check_output(summary, plan, max_duration_ms=600_000)
+    assert any("audio_duration_ms" in p and "maximum" in p for p in problems)

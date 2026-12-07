@@ -26,7 +26,7 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.api.dependencies import IdempotencyKey, RedisDep, StorageDep, get_current_user
-from edutoon.api.policies import require_admin_for_project
+from edutoon.api.policies import require_member_for_project
 from edutoon.api.schemas.jobs import JobResponse
 from edutoon.api.schemas.source_chunks import SourceChunkListResponse, SourceChunkResponse
 from edutoon.api.schemas.uploaded_sources import (
@@ -48,7 +48,7 @@ from edutoon.services.users import UserRecord
 router = APIRouter(
     prefix="/projects/{project_id}/sources",
     tags=["uploaded-sources"],
-    dependencies=[Depends(require_admin_for_project)],
+    dependencies=[Depends(require_member_for_project)],
 )
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
@@ -132,7 +132,11 @@ async def upload_source(
     form = await request.form()
     _reject_unknown_form_fields(set(form.keys()))
 
-    await projects_service.get_project(session, project_id=project_id, owner_id=current_user.id)
+    project = await projects_service.get_project(
+        session, project_id=project_id, owner_id=current_user.id
+    )
+    # A Keywords Only project takes no file: refused before the body is read or anything stored.
+    uploaded_sources_service.ensure_accepts_file_upload(project.source_type)
 
     filename = file.filename
     if not filename or not filename.strip():
@@ -143,8 +147,10 @@ async def upload_source(
     settings = get_settings()
     # The body was already refused if it declared more than the limit (api.middleware); this is
     # the per-file check, and it never reads more than one byte past the limit into memory.
+    limit_mb = settings.MAX_UPLOAD_BYTES / (1024 * 1024)
     too_large = PayloadTooLargeError(
-        f"File exceeds the maximum upload size of {settings.MAX_UPLOAD_BYTES} bytes."
+        f"This file is larger than the {limit_mb:g} MB upload limit "
+        f"({settings.MAX_UPLOAD_BYTES:,} bytes). Choose a smaller file, or split the document."
     )
     if file.size is not None and file.size > settings.MAX_UPLOAD_BYTES:
         raise too_large
@@ -155,6 +161,9 @@ async def upload_source(
         _raise_validation_error(
             "file", f"File does not look like {_KIND_LABEL[declared_kind]}.", "value_error"
         )
+    if declared_kind == "pdf":
+        # Independent of the size limit: counted from the PDF itself, before it is stored.
+        uploaded_sources_service.ensure_within_page_limit(content, max_pages=settings.MAX_PDF_PAGES)
 
     async def _execute() -> tuple[int, Any]:
         source = await uploaded_sources_service.upload_source(
@@ -168,6 +177,7 @@ async def upload_source(
             bucket=settings.BUCKET_UPLOADS,
             max_pages=settings.MAX_PDF_PAGES,
             max_slides=settings.MAX_DECK_SLIDES,
+            project_source_type=project.source_type,
         )
         return status.HTTP_201_CREATED, UploadedSourceResponse.from_record(source).model_dump(
             mode="json"

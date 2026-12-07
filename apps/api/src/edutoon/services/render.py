@@ -72,6 +72,7 @@ from edutoon.providers.renderer import (
     ChunkSpec,
     NarrationPlacement,
     Renderer,
+    SpeechClip,
 )
 from edutoon.providers.storage import (
     InvalidRangeError,
@@ -80,6 +81,7 @@ from edutoon.providers.storage import (
     Storage,
 )
 from edutoon.repositories import jobs as jobs_repo
+from edutoon.repositories import project_topics as project_topics_repo
 from edutoon.repositories import projects as projects_repo
 from edutoon.repositories import render as render_repo
 from edutoon.repositories import script_segment_audio as script_segment_audio_repo
@@ -92,6 +94,7 @@ from edutoon.repositories.scripts import ScriptRecord
 from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import projects as projects_service
 from edutoon.services import script_audio as script_audio_service
+from edutoon.services import script_word_limit
 from edutoon.services import storyboard as storyboard_service
 from edutoon.services.job_errors import describe_job_failure, public_job_error
 
@@ -188,10 +191,11 @@ class RenderVideoOpen:
 class _Blocker:
     kind: str  # "conflict" | "validation"
     message: str
+    details: dict[str, object] | None = None
 
     def as_error(self) -> ConflictError | ValidationError:
         return (
-            ConflictError(self.message)
+            ConflictError(self.message, details=self.details)
             if self.kind == "conflict"
             else ValidationError(self.message)
         )
@@ -234,6 +238,12 @@ async def _evaluate(
         return blocked(
             "conflict", f"Only an approved script can be rendered; this one is '{script.status}'."
         )
+    word_check = await script_word_limit.stored_word_check(
+        session, script_id=script.id, source_type=project.source_type
+    )
+    if not word_check.within_limit:
+        refused = script_word_limit.refusal(word_check, action="rendered")
+        return _Evaluation(None, _Blocker("conflict", str(refused), refused.details), {}, {})
     if script.measured_duration_ms is None:
         return blocked(
             "validation",
@@ -327,6 +337,14 @@ async def _evaluate(
             audio_by_segment,
         )
 
+    # Each topic's badge: its number in the lesson (in the order topics first appear) and title.
+    topic_titles = {
+        topic.id: topic.title
+        for topic in await project_topics_repo.list_all_by_project(session, project.id)
+    }
+    topic_labels = render_domain.topic_badges(
+        [detail.segment.topic_id for detail in storyboard.segments], topic_titles
+    )
     inputs = [
         render_domain.SegmentInput(
             segment_id=str(detail.segment.id),
@@ -334,6 +352,7 @@ async def _evaluate(
             audio_duration_ms=detail.audio.measured_duration_ms or 0 if detail.audio else 0,
             audio_content_hash=detail.audio.content_hash if detail.audio else "",
             topic_key=str(detail.segment.topic_id) if detail.segment.topic_id else None,
+            topic_label=topic_labels.get(detail.segment.topic_id),
             scenes=[
                 render_domain.SceneInput(
                     scene_index=scene.scene.scene_index,
@@ -356,6 +375,7 @@ async def _evaluate(
             encoder=settings.RENDER_VIDEO_ENCODER,
             fade_in_ms=settings.RENDER_FADE_IN_MS,
             fade_out_ms=settings.RENDER_FADE_OUT_MS,
+            presenter=settings.RENDER_PRESENTER_ENABLED,
         )
     except RenderPlanError as exc:
         return blocked("validation", str(exc), audio_by_segment)
@@ -804,7 +824,16 @@ async def _render(
     try:
         local: dict[str, Path] = {}
         failures = await _render_chunks(
-            db, storage, renderer, plan, to_render, workdir, local, progress, project_id
+            db,
+            storage,
+            renderer,
+            plan,
+            to_render,
+            workdir,
+            local,
+            progress,
+            project_id,
+            evaluation.audio,
         )
         if failures:
             count = len(failures)
@@ -905,6 +934,11 @@ async def _valid_stored_chunks(
     return {h: record for h, record in stored.items() if h not in bad}
 
 
+async def _download(storage: Storage, bucket: str, key: str, dest: Path) -> Path:
+    await storage.download_file(bucket=bucket, key=key, dest=dest)
+    return dest
+
+
 async def _render_chunks(
     db: _Db,
     storage: Storage,
@@ -915,6 +949,7 @@ async def _render_chunks(
     local: dict[str, Path],
     progress: _Progress,
     project_id: UUID,
+    audio: dict[UUID, ScriptSegmentAudioRecord],
 ) -> list[dict[str, Any]]:
     """Render every missing chunk. Each is uploaded and recorded the moment it finishes; one
     failing never stops the others. Returns the failures (empty when all succeeded)."""
@@ -925,6 +960,33 @@ async def _render_chunks(
     failures: list[dict[str, Any]] = []
 
     aborted = asyncio.Event()
+    audio_by_id = {str(segment_id): record for segment_id, record in audio.items()}
+    speech_files: dict[str, asyncio.Task[Path]] = {}
+
+    async def narration_file(segment_id: str) -> Path:
+        """The segment's narration WAV in the work directory (fetched once, shared)."""
+        task = speech_files.get(segment_id)
+        if task is None:
+            record = audio_by_id[segment_id]
+            if not (record.storage_bucket and record.storage_key):
+                raise JobError("A section's narration is missing from storage.")
+            if not belongs_to_project(record.storage_key, project_id):
+                raise JobError("A stored file is outside this project.")
+            dest = workdir / f"speech-{segment_id}.wav"
+            task = asyncio.ensure_future(
+                _download(storage, record.storage_bucket, record.storage_key, dest)
+            )
+            speech_files[segment_id] = task
+        return await task
+
+    async def speech_for(chunk: PlannedChunk) -> tuple[SpeechClip, ...]:
+        # Only with the presenter: its mouth follows the narration these segments carry.
+        return tuple(
+            [
+                SpeechClip(await narration_file(source.segment_id), source.offset_ms)
+                for source in chunk.speech
+            ]
+        )
 
     async def one(chunk: PlannedChunk) -> None:
         async with semaphore:
@@ -933,6 +995,7 @@ async def _render_chunks(
             await progress.chunk_started(chunk)
             dest = workdir / f"{chunk.chunk_hash}.mp4"
             try:
+                speech = await speech_for(chunk) if chunk.presenter else ()
                 rendered = await renderer.render_chunk(
                     ChunkSpec(
                         template=chunk.template,
@@ -947,6 +1010,9 @@ async def _render_chunks(
                         profile=profile,
                         enter_fade_ms=chunk.enter_fade_ms,
                         exit_fade_ms=chunk.exit_fade_ms,
+                        badge=chunk.badge,
+                        presenter=chunk.presenter,
+                        speech=speech,
                     ),
                     dest,
                 )
@@ -1087,7 +1153,9 @@ async def _assemble_and_publish(
 
     await progress.report("verifying")
     probe = await renderer.probe(final)
-    problems = render_domain.check_output(probe.summary(), plan)
+    problems = render_domain.check_output(
+        probe.summary(), plan, max_duration_ms=settings.MAX_RENDER_DURATION_MS
+    )
     if problems:
         log.error("render.output_failed_verification", job_id=str(job_id), problems=problems)
         raise JobError("The finished video did not pass its checks.")

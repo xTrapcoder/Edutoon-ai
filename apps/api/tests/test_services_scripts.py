@@ -88,10 +88,16 @@ def _no_duration_correction(monkeypatch):
 # --- fixtures: projects, topics, claims ---------------------------------------------
 
 
-async def _make_project(db_session, *, title: str = "Photosynthesis", **project_fields: Any):
+async def _make_project(
+    db_session,
+    *,
+    title: str = "Photosynthesis",
+    source_type: str = "pdf",
+    **project_fields: Any,
+):
     owner = await users_repo.create(db_session, email=f"{uuid4()}@example.com")
     project = await projects_repo.create(
-        db_session, owner_id=owner.id, title=title, source_type="pdf", **project_fields
+        db_session, owner_id=owner.id, title=title, source_type=source_type, **project_fields
     )
     return owner, project
 
@@ -270,11 +276,15 @@ _PAD_WORDS = [
 ]
 
 
-def _words_for_duration(duration_ms: int, *, wpm: int = 150) -> int:
+# The default SCRIPT_WORDS_PER_MINUTE (the narration voice's measured pace since 2026-10-28).
+WPM = 135
+
+
+def _words_for_duration(duration_ms: int, *, wpm: int = WPM) -> int:
     return max(1, round(duration_ms / 60_000 * wpm))
 
 
-def _narration_of_duration(duration_ms: int, *, wpm: int = 150) -> str:
+def _narration_of_duration(duration_ms: int, *, wpm: int = WPM) -> str:
     """Padded narration whose word count lands on ``duration_ms`` at ``wpm`` -
     so a test controls the duration the service will compute without needing
     to hand-count words in realistic prose.
@@ -284,7 +294,7 @@ def _narration_of_duration(duration_ms: int, *, wpm: int = 150) -> str:
 
 
 def _segment(
-    narration: str, claim_ids: Sequence[str] = (), *, connective: bool = False, wpm: int = 150
+    narration: str, claim_ids: Sequence[str] = (), *, connective: bool = False, wpm: int = WPM
 ) -> ScriptSegmentDraft:
     return ScriptSegmentDraft(
         segment_index=0,
@@ -318,6 +328,7 @@ async def test_enqueue_creates_a_pending_script_and_a_queued_job(db_session):
         "script_id": str(result.script.id),
         "project_id": str(project.id),
         "topic_ids": [str(topic.id)],
+        "no_evidence_topic_ids": [],
     }
 
 
@@ -463,9 +474,11 @@ async def test_enqueue_ignores_a_hand_typed_claim_with_no_topic(db_session):
         )
 
 
-async def test_enqueue_rejects_more_accepted_topics_than_the_configured_maximum(
+async def test_enqueue_accepts_more_topics_than_the_section_ceiling_and_groups_them(
     db_session, monkeypatch
 ):
+    """More accepted topics than ``MAX_SCRIPT_SECTIONS`` is not refused (owner's rule, 2026-10-27:
+    no arbitrary topic cap): the topics share sections instead (``domain.section_plan``)."""
     monkeypatch.setenv("MAX_SCRIPT_SECTIONS", "1")
     get_settings.cache_clear()
     try:
@@ -473,30 +486,155 @@ async def test_enqueue_rejects_more_accepted_topics_than_the_configured_maximum(
             db_session, [("Topic A", ["A fact."]), ("Topic B", ["Another fact."])]
         )
 
-        with pytest.raises(ValidationError, match="at most 1"):
-            await scripts_service.enqueue_script_generation(
-                db_session, project_id=project.id, owner_id=owner.id, idempotency_key="k"
-            )
+        enq = await scripts_service.enqueue_script_generation(
+            db_session, project_id=project.id, owner_id=owner.id, idempotency_key="k"
+        )
     finally:
         get_settings.cache_clear()
 
+    assert enq.job.status == "queued"
 
-async def test_enqueue_rejects_too_many_topics_for_the_target_duration(db_session, monkeypatch):
+
+async def test_enqueue_accepts_more_topics_than_the_target_gives_their_own_sections(
+    db_session, monkeypatch
+):
+    """Two topics against a target with room for one absolute-floor section: grouped, not
+    refused."""
     monkeypatch.setenv("MIN_SECTION_DURATION_MS", "200000")
+    monkeypatch.setenv("ABSOLUTE_MIN_SECTION_DURATION_MS", "200000")
     get_settings.cache_clear()
     try:
-        # Default target duration is 300_000ms; two topics at a 200_000ms floor
-        # each cannot both fit.
         owner, project, _topics, _claims = await _project_with_topics(
             db_session, [("Topic A", ["A fact."]), ("Topic B", ["Another fact."])]
         )
 
-        with pytest.raises(ValidationError, match="cannot each receive"):
+        enq = await scripts_service.enqueue_script_generation(
+            db_session, project_id=project.id, owner_id=owner.id, idempotency_key="k"
+        )
+    finally:
+        get_settings.cache_clear()
+
+    assert enq.job.status == "queued"
+
+
+async def test_enqueue_runs_in_concise_coverage_when_topics_exceed_standard_floor(
+    db_session, monkeypatch
+):
+    """A project with more topics than can each fit the standard 30 s floor is NOT refused:
+    the generation runs with a smaller per-section floor and the job's result records
+    ``concise_coverage: true``. The owner's "dynamic topic count" rule, 2026-10-27.
+    """
+    # Default target is 300_000ms (5 min); 20 topics x 30 s floor = 600 s > 300 s, so the
+    # standard floor cannot fit; 20 topics x 10 s absolute floor = 200 s does, so coverage
+    # is concise rather than refused.
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(20)]
+    owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="concise"
+    )
+
+    assert enq.job.status == "queued"
+
+
+async def test_more_topics_than_the_absolute_floor_fits_share_sections_and_none_is_lost(
+    db_session, monkeypatch
+):
+    """31 topics against a 5-minute target: 30 sections of 10 s would fit, but a section shared
+    by two topics must give each of them the topic floor (5.75 s, so 11.5 s), and 29 x 10 s +
+    11.5 s is over 300 s - so 29 sections, two of them shared (2026-10-29). The writer explains
+    only the first topic of each shared section; the second is not dropped - it is given a
+    passage reading its own verified claim out, and the job's result says so."""
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(31)]
+    owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)
+    # The earlier rule (every accepted topic, in shared sections), kept behind a setting.
+    monkeypatch.setenv("TOPIC_SELECTION_ENABLED", "false")
+    from edutoon.core.config import get_settings
+
+    get_settings.cache_clear()
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="grouped"
+    )
+    sections = {
+        topic.id: [[_on_target([str(claims_by_topic[topic.id][0].id)], duration_ms=10_000)]]
+        for topic in topics
+    }
+    llm, outline_mock, section_mock = _mock_llm(monkeypatch, sections_by_topic=sections)
+
+    try:
+        job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+    finally:
+        get_settings.cache_clear()
+
+    assert job.status == "succeeded", job.error
+    assert job.result["grouped_sections"] is True
+    assert job.result["concise_coverage"] is True
+    assert job.result["section_count"] == 29
+    assert job.result["planned_topic_floor_met"] is True
+    assert section_mock.await_count == 29
+    shared = next(call for call in section_mock.call_args_list if len(call.args[2]) == 2)
+    shared_brief: SectionTopicBrief = shared.args[1]
+    assert shared_brief.title == "Topic 00 and Topic 01"
+    assert shared_brief.keywords[:2] == ("Topic 00", "Topic 01")
+    assert job.result["coverage_repairs"] == [
+        {"topic": "Topic 01", "claim": "Fact 1 is stated."},
+        {"topic": "Topic 03", "claim": "Fact 3 is stated."},
+    ]
+    segments = await scripts_repo.list_segments(
+        db_session, project_id=project.id, script_id=enq.script.id
+    )
+    assert {s.topic_id for s in segments} >= {topic.id for topic in topics}  # every topic is in it
+    assert set(job.result["topic_claims"]) == {str(topic.id) for topic in topics}
+
+
+async def test_enqueue_allows_ten_topics_at_standard_depth(db_session):
+    """A modest topic count fits at standard depth and the enqueue is not refused."""
+    # 10 topics x 30 s = 300 s, exactly the default 5-min target.
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(10)]
+    owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="ten"
+    )
+
+    assert enq.job.status == "queued"
+
+
+async def test_enqueue_refuses_more_topics_than_the_project_ceiling(db_session, monkeypatch):
+    """The one count limit left is the project's inventory ceiling (``MAX_TOPICS_PER_PROJECT``),
+    a resource bound named in the refusal. Lowered here to keep the test cheap."""
+    monkeypatch.setenv("MAX_TOPICS_PER_PROJECT", "5")
+    get_settings.cache_clear()
+    try:
+        specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(6)]
+        owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+        with pytest.raises(ValidationError, match="at most 5"):
             await scripts_service.enqueue_script_generation(
-                db_session, project_id=project.id, owner_id=owner.id, idempotency_key="k"
+                db_session, project_id=project.id, owner_id=owner.id, idempotency_key="ceiling"
             )
     finally:
         get_settings.cache_clear()
+
+
+async def test_enqueue_treats_every_accepted_topic_the_same_in_the_duration_arithmetic(
+    db_session,
+):
+    """The enqueue counts accepted topics regardless of origin (``source`` vs ``user``):
+    the ``both`` input mode is treated the same as pure ``pdf`` by the floor/ceiling
+    checks, nothing distinguishes them. One canonical case here; keyword-coverage
+    enforcement for user-origin topics has its own tests in
+    ``test_services_keyword_coverage``.
+    """
+    specs = [(f"Topic {n:02d}", [f"Fact {n} is stated."]) for n in range(12)]
+    owner, project, _topics, _claims = await _project_with_topics(db_session, specs)
+
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="twelve"
+    )
+
+    assert enq.job.status == "queued"
 
 
 async def test_enqueue_is_idempotent_on_the_key(db_session):
@@ -708,6 +846,49 @@ async def test_run_takes_out_a_passage_that_stays_unsourced_after_the_rewrites(
     [removed] = job.result["support_check"]["removed_sentences"]
     assert removed["sentence"] == "An unsourced assertion with no citation."
     assert "cites no verified claim" in removed["reason"]
+    assert removed["cause"] == "rule" and "restated" not in removed
+
+
+async def test_an_uncited_sentence_that_restates_a_claim_is_read_out_as_that_claim(
+    db_session, monkeypatch
+):
+    """A writer that states a verified fact but forgets to cite it does not lose the fact: the
+    sentence is replaced by the claim it paraphrases, which is cited. Recorded as restated, not as
+    lost, so the owner is never told a supported fact was removed."""
+    owner, project, [topic], claims_by_topic = await _project_with_topics(
+        db_session,
+        [("Segregation", ["Portfolio managers must segregate clients' funds from their own."])],
+    )
+    [claim] = claims_by_topic[topic.id]
+    enq = await scripts_service.enqueue_script_generation(
+        db_session, project_id=project.id, owner_id=owner.id, idempotency_key="k"
+    )
+    llm, _outline_mock, _section_mock = _mock_llm(
+        monkeypatch,
+        sections_by_topic={
+            topic.id: [
+                [
+                    _segment("Portfolio managers keep money in trust.", [str(claim.id)]),
+                    _segment(
+                        "Portfolio managers must segregate clients' funds from their own.", []
+                    ),
+                ]
+            ]
+        },
+    )
+
+    job = await scripts_service.run_generate_script_job(db_session, llm, job_id=enq.job.id)
+
+    assert job.status == "succeeded", job.error
+    segments = await scripts_repo.list_segments(
+        db_session, project_id=project.id, script_id=enq.script.id
+    )
+    assert any(
+        s.narration_text == "Portfolio managers must segregate clients' funds from their own."
+        for s in segments
+    )
+    [entry] = job.result["support_check"]["removed_sentences"]
+    assert entry["restated"] is True and entry["cause"] == "rule"
 
 
 async def test_run_accepts_a_section_that_the_writer_fixes_when_told_what_was_wrong(
@@ -891,7 +1072,7 @@ async def test_run_accepts_the_result_after_correction_even_if_still_outside_tol
             sections_by_topic={
                 # Both passes stay far too short - the model simply cannot be
                 # made to hit the target here, and that must not fail the job.
-                topic.id: [[_on_target([str(claim.id)], duration_ms=10_000)]]
+                topic.id: [[_on_target([str(claim.id)], duration_ms=20_000)]]
             },
         )
 
@@ -900,8 +1081,8 @@ async def test_run_accepts_the_result_after_correction_even_if_still_outside_tol
         assert job.status == "succeeded"
         assert job.result["correction_applied"] is True
         assert job.result["target_duration_ms"] == 300_000
-        assert job.result["estimated_duration_ms"] == 10_000
-        assert job.result["duration_difference_ms"] == -290_000
+        assert job.result["estimated_duration_ms"] == 20_000
+        assert job.result["duration_difference_ms"] == -280_000
         assert section_mock.await_count == 2
     finally:
         get_settings.cache_clear()
@@ -1478,7 +1659,7 @@ async def test_run_keeps_the_first_draft_when_the_correction_pass_cannot_pass_th
             sections_by_topic={
                 topic.id: [
                     # first draft: valid, but far too short, so a correction pass runs
-                    [_on_target([str(claim.id)], duration_ms=10_000)],
+                    [_on_target([str(claim.id)], duration_ms=20_000)],
                     # the correction pass and its rewrites: an uncited, non-connective passage
                     [_segment("An unsourced assertion with no citation.", [])],
                 ]
@@ -1491,7 +1672,7 @@ async def test_run_keeps_the_first_draft_when_the_correction_pass_cannot_pass_th
         assert job.result["correction_applied"] is False
         assert "cites none of its verified claims" in job.result["correction_failed"]
         script = await scripts_repo.get_by_id(db_session, enq.script.id)
-        assert script.estimated_duration_ms == 10_000  # the first draft, as written
+        assert script.estimated_duration_ms == 20_000  # the first draft, as written
         texts = [
             segment.narration_text
             for segment in await scripts_repo.list_segments(
@@ -1628,6 +1809,7 @@ async def test_a_closing_over_many_topics_cannot_fail_the_generation(db_session,
     rejected it, failing the whole generation at the end."""
     monkeypatch.setenv("SCRIPT_FIXED_CLOSING", "true")
     monkeypatch.setenv("MIN_SECTION_DURATION_MS", "1000")
+    monkeypatch.setenv("ABSOLUTE_MIN_SECTION_DURATION_MS", "1000")
     get_settings.cache_clear()
     specs = [(f"Topic {chr(65 + n)}", [f"Fact number {chr(65 + n)} is stated."]) for n in range(8)]
     owner, project, topics, claims_by_topic = await _project_with_topics(db_session, specs)

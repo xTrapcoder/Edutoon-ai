@@ -17,6 +17,7 @@ import { formatDuration } from '@/lib/format';
 import { languageLabel, orientationLabel } from '@/lib/generation-settings';
 import type { PipelineStageId } from '@/lib/pipeline';
 import type { Workflow } from '@/lib/workflow';
+import { TargetOverLimitNotice } from './target-over-limit';
 import { WorkspaceProvider } from './workspace-context';
 
 function viewingStage(pathname: string): PipelineStageId {
@@ -109,6 +110,8 @@ function LoadedShell({
             <StageBadge stage={workflow.stage} />
           </div>
         </header>
+
+        <TargetOverLimitNotice project={project} />
 
         <Card className="px-2 py-5 sm:px-6">
           <PipelineStepper stages={pipeline} viewing={viewingStage(pathname)} />

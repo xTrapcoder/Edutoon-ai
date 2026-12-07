@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/anonymous": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Anonymous Session */
+        post: operations["start_anonymous_session_v1_auth_anonymous_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/invitations": {
         parameters: {
             query?: never;
@@ -639,6 +656,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/projects/{project_id}/topics/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Topics
+         * @description Give several topics the same review decision in one request (``200``): the saved topics,
+         *     in reading order, so the page redraws from what is stored. Decisions are the owner's and may
+         *     be changed at any time; nothing here runs a model.
+         */
+        post: operations["decide_topics_v1_projects__project_id__topics_decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/projects/{project_id}/topics/extraction": {
         parameters: {
             query?: never;
@@ -796,6 +835,30 @@ export interface paths {
          *     project - either mismatch is a 404, never a 403.
          */
         get: operations["get_script_v1_projects__project_id__scripts__script_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{project_id}/scripts/{script_id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Script Coverage
+         * @description The topic-coverage report for a script: every topic the project's extraction found, and for
+         *     each whether the lesson explains it fully, concisely, insufficiently or not at all - measured
+         *     from the narrated claims, the narration time, the scenes and the latest rendered video, never
+         *     from a title appearing (``domain.topic_coverage``). Computed fresh on every read. Two-level
+         *     ownership check as on the detail route.
+         */
+        get: operations["get_script_coverage_v1_projects__project_id__scripts__script_id__coverage_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -981,6 +1044,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Limits */
+        get: operations["get_limits_v1_limits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1040,6 +1120,16 @@ export interface components {
             prompt: string;
             /** Options */
             options: components["schemas"]["AdminOptionResponse"][];
+        };
+        /**
+         * AnonymousSessionResponse
+         * @description The visitor and their session token. The token is shown **once**: only its hash is stored, so
+         *     a lost token cannot be recovered - the visitor simply starts a new session.
+         */
+        AnonymousSessionResponse: {
+            /** Token */
+            token: string;
+            user: components["schemas"]["MeResponse"];
         };
         /** AnswerInput */
         AnswerInput: {
@@ -1259,6 +1349,22 @@ export interface components {
             /** Citations */
             citations: components["schemas"]["ClaimCitationResponse"][];
         };
+        /**
+         * ConceptMismatchResponse
+         * @description A passage naming a concept ("integration testing") its cited claims do not state.
+         */
+        ConceptMismatchResponse: {
+            /** Segment Index */
+            segment_index: number;
+            /** Topic Id */
+            topic_id: string | null;
+            /** Topic Title */
+            topic_title: string;
+            /** Narration Text */
+            narration_text: string;
+            /** Concepts */
+            concepts: string[];
+        };
         /** CourseCreateRequest */
         CourseCreateRequest: {
             /** Title */
@@ -1318,6 +1424,30 @@ export interface components {
             title?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /** CoverageCountsResponse */
+        CoverageCountsResponse: {
+            /** Full */
+            full: number;
+            /** Concise */
+            concise: number;
+            /** Insufficient */
+            insufficient: number;
+            /** Missing */
+            missing: number;
+            /** Excluded */
+            excluded: number;
+            /** Omitted */
+            omitted: number;
+            /** No Evidence */
+            no_evidence: number;
+        };
+        /** CoverageRepairResponse */
+        CoverageRepairResponse: {
+            /** Topic */
+            topic: string;
+            /** Claim */
+            claim: string;
         };
         /** EmployeeAssessmentResponse */
         EmployeeAssessmentResponse: {
@@ -1448,6 +1578,24 @@ export interface components {
             kind: "applied" | "guidance" | "unsupported";
             /** Text */
             text: string;
+        };
+        /**
+         * InventorySourceResponse
+         * @description How the topic inventory was read by the latest extraction: in how many parts, how much of
+         *     the document, and which front matter it set aside. ``None`` fields mean the extraction predates
+         *     whole-document reading (2026-10-27) or there is none.
+         */
+        InventorySourceResponse: {
+            /** Windows */
+            windows: number | null;
+            /** Chars Read */
+            chars_read: number | null;
+            /** Chars Total */
+            chars_total: number | null;
+            /** Truncated */
+            truncated: boolean | null;
+            /** Front Matter Set Aside */
+            front_matter_set_aside: string[];
         };
         /** InvitationCreateRequest */
         InvitationCreateRequest: {
@@ -1650,6 +1798,13 @@ export interface components {
             /** Summary */
             summary: string | null;
         };
+        /** LimitsResponse */
+        LimitsResponse: {
+            /** Min Target Duration Ms */
+            min_target_duration_ms: number;
+            /** Max Target Duration Ms */
+            max_target_duration_ms: number;
+        };
         /** MeResponse */
         MeResponse: {
             /**
@@ -1665,7 +1820,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "employee";
+            role: "admin" | "employee" | "anonymous";
         };
         /** ModuleListResponse */
         ModuleListResponse: {
@@ -1854,6 +2009,25 @@ export interface components {
             /** Locked */
             locked: boolean;
             lock: components["schemas"]["ModuleLockResponse"] | null;
+        };
+        /**
+         * OffTopicPassageResponse
+         * @description A passage filed under one topic's heading whose cited claims all belong to other topics.
+         */
+        OffTopicPassageResponse: {
+            /** Segment Index */
+            segment_index: number;
+            /**
+             * Topic Id
+             * Format: uuid
+             */
+            topic_id: string;
+            /** Topic Title */
+            topic_title: string;
+            /** Narration Text */
+            narration_text: string;
+            /** Explains Titles */
+            explains_titles: string[];
         };
         /**
          * PastedTextRequest
@@ -2230,6 +2404,66 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * ScriptCoverageResponse
+         * @description The topic-coverage report for one script, computed fresh on every read. ``complete`` is true
+         *     only when every topic in the lesson is covered at least concisely, has scenes and - when a video
+         *     exists - is in it, and no passage is off-topic or names a concept its claims do not state; it is
+         *     never inferred from a topic's name appearing.
+         */
+        ScriptCoverageResponse: {
+            /**
+             * Script Id
+             * Format: uuid
+             */
+            script_id: string;
+            /** Complete */
+            complete: boolean;
+            /** Inventory Count */
+            inventory_count: number;
+            /** Lesson Topic Count */
+            lesson_topic_count: number;
+            counts: components["schemas"]["CoverageCountsResponse"];
+            /** Narration Ms */
+            narration_ms: number;
+            /** Rendered Output */
+            rendered_output: boolean;
+            /** Output Duration Ms */
+            output_duration_ms: number | null;
+            /** Grouped Sections */
+            grouped_sections: boolean;
+            /** Concise Coverage */
+            concise_coverage: boolean;
+            /** Min Topic Ms */
+            min_topic_ms: number;
+            /** Below Minimum Count */
+            below_minimum_count: number;
+            /** Coverage Repairs */
+            coverage_repairs: components["schemas"]["CoverageRepairResponse"][];
+            inventory_source: components["schemas"]["InventorySourceResponse"];
+            /** Topics */
+            topics: components["schemas"]["TopicCoverageResponse"][];
+            /** Off Topic */
+            off_topic: components["schemas"]["OffTopicPassageResponse"][];
+            /** Concept Mismatches */
+            concept_mismatches: components["schemas"]["ConceptMismatchResponse"][];
+            /** Word Count */
+            word_count: number;
+            /** Word Limit */
+            word_limit: number | null;
+            /** Over Word Limit */
+            over_word_limit: boolean;
+            /** Word Limit Truncated */
+            word_limit_truncated: boolean | null;
+            /** Conclusion Present */
+            conclusion_present: boolean;
+            /** Topics Covered */
+            topics_covered: number;
+            /** Topics Omitted */
+            topics_omitted: number;
+            /** Topics Omitted For Word Limit */
+            topics_omitted_for_word_limit: string[];
+        };
         /** ScriptDetailResponse */
         ScriptDetailResponse: {
             /**
@@ -2263,6 +2497,14 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Word Count */
+            word_count?: number | null;
+            /** Word Limit */
+            word_limit?: number | null;
+            /** Over Word Limit */
+            over_word_limit?: boolean | null;
+            /** Word Limit Message */
+            word_limit_message?: string | null;
             /** Segments */
             segments: components["schemas"]["ScriptSegmentResponse"][];
         };
@@ -2308,6 +2550,14 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Word Count */
+            word_count?: number | null;
+            /** Word Limit */
+            word_limit?: number | null;
+            /** Over Word Limit */
+            over_word_limit?: boolean | null;
+            /** Word Limit Message */
+            word_limit_message?: string | null;
         };
         /** ScriptSegmentResponse */
         ScriptSegmentResponse: {
@@ -2488,6 +2738,65 @@ export interface components {
             job: components["schemas"]["JobResponse"] | null;
             /** Segments */
             segments: components["schemas"]["SynthesisSegmentResponse"][];
+        };
+        /**
+         * TopicCoverageResponse
+         * @description One inventoried topic and what the lesson did with it (``domain.topic_coverage``).
+         */
+        TopicCoverageResponse: {
+            /**
+             * Topic Id
+             * Format: uuid
+             */
+            topic_id: string;
+            /** Title */
+            title: string;
+            /** Depth */
+            depth: number;
+            /** Status */
+            status: string;
+            /**
+             * Coverage
+             * @enum {string}
+             */
+            coverage: "full" | "concise" | "insufficient" | "missing" | "excluded" | "omitted" | "no_evidence";
+            /** Claims Given */
+            claims_given: number;
+            /** Claims Narrated */
+            claims_narrated: number;
+            /** Narration Ms */
+            narration_ms: number;
+            /** Definition Available */
+            definition_available: boolean;
+            /** Definition Narrated */
+            definition_narrated: boolean;
+            /** Segment Indexes */
+            segment_indexes: number[];
+            /** Scene Count */
+            scene_count: number;
+            /** Rendered */
+            rendered: boolean;
+            /** Reasons */
+            reasons: string[];
+            /** Off Topic Segment Indexes */
+            off_topic_segment_indexes: number[];
+            /** Below Minimum */
+            below_minimum: boolean;
+        };
+        /**
+         * TopicDecisionsRequest
+         * @description One review decision for several topics of the project at once (``status`` is "accepted",
+         *     "proposed" - Needs review - or "rejected"). ``topic_ids`` are topics of *this* project; one
+         *     that is not makes the whole request a 404 and changes nothing.
+         */
+        TopicDecisionsRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "proposed" | "accepted" | "rejected";
+            /** Topic Ids */
+            topic_ids: string[];
         };
         /**
          * TopicEvidenceResponse
@@ -2791,6 +3100,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_anonymous_session_v1_auth_anonymous_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnonymousSessionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -4470,6 +4810,44 @@ export interface operations {
             };
         };
     };
+    decide_topics_v1_projects__project_id__topics_decisions_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicDecisionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopicListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     enqueue_extraction_v1_projects__project_id__topics_extraction_post: {
         parameters: {
             query?: never;
@@ -4822,6 +5200,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScriptDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_script_coverage_v1_projects__project_id__scripts__script_id__coverage_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                project_id: string;
+                script_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScriptCoverageResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5294,6 +5706,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_limits_v1_limits_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitsResponse"];
                 };
             };
             /** @description Validation Error */

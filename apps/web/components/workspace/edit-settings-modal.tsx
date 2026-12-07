@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Alert } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/modal';
 import { describeError } from '@/lib/api/errors';
-import { useUpdateProject } from '@/lib/api/queries';
+import { useDurationRange, useUpdateProject } from '@/lib/api/queries';
 import { isValidDurationMs } from '@/lib/generation-settings';
 
 function valuesFrom(project: Project): GenerationSettingsValue {
@@ -42,7 +42,8 @@ export function EditSettingsModal({
     patch.target_duration_ms = value.durationMs;
   }
   const changed = Object.keys(patch).length > 0;
-  const valid = isValidDurationMs(value.durationMs);
+  const range = useDurationRange();
+  const valid = isValidDurationMs(value.durationMs, range);
 
   const close = () => {
     if (update.isPending) return;

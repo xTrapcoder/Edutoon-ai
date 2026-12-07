@@ -31,6 +31,8 @@ users = sa.Table(
     sa.Column("display_name", sa.Text),
     sa.Column("status", sa.Text, nullable=False),
     sa.Column("role", sa.Text, nullable=False),
+    sa.Column("anonymous_token_hash", sa.Text),
+    sa.Column("last_seen_at", sa.DateTime(timezone=True)),
     sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
     sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
 )

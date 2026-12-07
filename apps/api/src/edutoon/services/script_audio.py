@@ -64,7 +64,7 @@ from edutoon.domain.script_audio import (
     compute_content_hash,
     segment_audio_storage_key,
 )
-from edutoon.domain.tts_voice import VoiceSelection, select_voice
+from edutoon.domain.tts_voice import VoiceSelection, narration_voice_problem, select_voice
 from edutoon.providers import tts as tts_provider
 from edutoon.providers.storage import ObjectData, ObjectNotFoundError, Storage
 from edutoon.repositories import jobs as jobs_repo
@@ -76,6 +76,7 @@ from edutoon.repositories.script_segment_audio import ScriptSegmentAudioRecord
 from edutoon.repositories.scripts import ScriptRecord, ScriptSegmentRecord
 from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import projects as projects_service
+from edutoon.services import script_word_limit
 from edutoon.services.job_errors import describe_job_failure, public_job_error
 
 log = structlog.get_logger()
@@ -122,6 +123,16 @@ def voice_selection_from_settings(settings: Settings, language: str) -> VoiceSel
         en_in_voice_model=settings.PIPER_VOICE_EN_IN,
         en_in_is_temporary_substitute=settings.PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE,
     )
+
+
+def require_narration_voice(settings: Settings, language: str) -> VoiceSelection:
+    """The voice for ``language``, or :class:`ConflictError` when that language has no genuine
+    voice (an English (India) project with only the British stand-in configured)."""
+    selection = voice_selection_from_settings(settings, language)
+    problem = narration_voice_problem(language, selection)  # type: ignore[arg-type]
+    if problem is not None:
+        raise ConflictError(problem)
+    return selection
 
 
 def audio_matches_current_narration(
@@ -175,7 +186,7 @@ async def enqueue_synthesis(
     with the same ``idempotency_key`` returns the original job with
     ``replayed=True``.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -205,8 +216,13 @@ async def enqueue_synthesis(
         raise ConflictError(
             f"Only an approved script can be synthesised; this one is '{script.status}'."
         )
+    # A script over the word limit is never narrated, however it came to be approved.
+    await script_word_limit.ensure_within_word_limit(
+        session, script_id=script_id, source_type=project.source_type, action="narrated"
+    )
 
     settings = get_settings()
+    require_narration_voice(settings, project.language)
     segments = await scripts_repo.list_segments(session, project_id=project_id, script_id=script_id)
     if not segments:
         raise ValidationError("This script has no segments to synthesise.")
@@ -372,12 +388,20 @@ async def _synthesise_script(
         # Defence in depth: enqueue already required this, but the script could in
         # principle have moved on by the time the worker gets to it.
         raise JobError(f"Script {script_id} is no longer approved; cannot synthesise it.")
+    word_check = await script_word_limit.stored_word_check(
+        session, script_id=script_id, source_type=project.source_type
+    )
+    if not word_check.within_limit:
+        raise JobError(script_word_limit.over_limit_message(word_check, action="narrated"))
 
     segments = await scripts_repo.list_segments(session, project_id=project_id, script_id=script_id)
     if not segments:
         raise JobError("This script has no segments to synthesise.")
 
-    voice_selection = voice_selection_from_settings(settings, project.language)
+    try:
+        voice_selection = require_narration_voice(settings, project.language)
+    except ConflictError as exc:
+        raise JobError(str(exc)) from exc
 
     await _report_progress(
         sessionmaker,

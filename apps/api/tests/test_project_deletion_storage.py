@@ -142,7 +142,7 @@ def _idempotent(headers: dict[str, str]) -> dict[str, str]:
 async def _create_project(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
     response = await client.post(
         "/v1/projects",
-        json={"title": "To be deleted", "source_type": "pdf"},
+        json={"title": "To be deleted", "source_type": "pdf", "language": "en-GB"},
         headers=_idempotent(headers),
     )
     assert response.status_code == 201

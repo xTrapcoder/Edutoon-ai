@@ -580,7 +580,7 @@ async def test_process_one_job_runs_the_synthesise_voice_handler(db_session, wor
     """
     owner = await users_repo.create(db_session, email=f"{uuid4()}@example.com")
     project = await projects_repo.create(
-        db_session, owner_id=owner.id, title="P", source_type="pdf"
+        db_session, owner_id=owner.id, title="P", source_type="pdf", language="en-GB"
     )
     script = await scripts_repo.create(db_session, project_id=project.id, llm_model=LLM_MODEL)
     await scripts_repo.add_segments(
@@ -828,7 +828,18 @@ async def test_process_one_job_runs_the_extract_topics_handler(
         "topic_count": 2,
         "chunks_total": 1,
         "chunks_used": 1,
+        "chunks_scoped_out": 0,
         "truncated": False,
+        "chars_total": finished.result["chars_total"],
+        "chars_read": finished.result["chars_total"],
+        "chunks_split": 0,
+        "windows": 1,
+        "windows_reused": 0,
+        "seed_placement": "every_window",
+        "duplicates_merged": 0,
+        "front_matter_set_aside": [],
+        "parents_repaired": 0,
+        "seeds_matched": 0,
         "dropped_uncited": 0,
         "dropped_over_limit": 0,
         "replaced": False,

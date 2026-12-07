@@ -272,6 +272,32 @@ describe('Storyboard page', () => {
     expect(screen.getByRole('button', { name: /regenerate storyboard/i })).toBeInTheDocument();
   });
 
+  it('lays the two storyboard actions out so neither can run past the card', async () => {
+    // jsdom does no layout, so this pins the classes that keep them inside the card; the real
+    // widths (1648, 1366, 768 and 375 px) were checked in a browser.
+    serveProject(everything);
+    renderProjectPage(<StoryboardPage />, 'storyboard');
+
+    const link = await screen.findByRole('link', { name: /continue to video/i });
+    const regenerate = screen.getByRole('button', { name: /regenerate storyboard/i });
+    const row = link.parentElement as HTMLElement;
+
+    expect(regenerate.parentElement).toBe(row); // one row container for both
+    expect(row).toHaveClass('flex', 'flex-wrap'); // they wrap onto their own lines, never overflow
+    expect(row).not.toHaveClass('flex-nowrap');
+    for (const action of [link, regenerate]) {
+      expect(action).toHaveClass('min-w-0', 'max-w-full', 'whitespace-normal');
+      expect(action).not.toHaveClass('whitespace-nowrap');
+      // No fixed width that could exceed a narrow card.
+      expect(action.className).not.toMatch(/(^|\s)(sm:|md:|lg:)?w-(\d|\[)/);
+    }
+    // Both live inside the Storyboard card: the card that holds them is the one titled Storyboard.
+    const card = row.parentElement?.parentElement as HTMLElement;
+    expect(within(card).getByRole('heading', { name: 'Storyboard', level: 2 })).toBeInTheDocument();
+    expect(card).toContainElement(link);
+    expect(card).toContainElement(regenerate);
+  });
+
   it('does not offer Continue to Video before the storyboard is complete', async () => {
     serveProject({
       ...ready,

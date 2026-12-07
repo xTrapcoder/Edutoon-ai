@@ -80,10 +80,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.core.config import Settings, get_settings
 from edutoon.core.errors import ConflictError, JobError, NotFoundError, ValidationError
+from edutoon.domain import general_knowledge as general_knowledge_domain
 from edutoon.domain.claim_extraction import ClaimCandidateLimits, validate_candidates
 from edutoon.domain.llm_usage import UsageReport
 from edutoon.domain.topic import SourcePassage
-from edutoon.domain.topic_tree import accepted_topics, select_passages
+from edutoon.domain.topic_tree import (
+    accepted_topics,
+    review_required_message,
+    select_passages,
+    topics_needing_review,
+)
 from edutoon.providers.embeddings import Embeddings
 from edutoon.providers.llm import LLM, ClaimTopicBrief
 from edutoon.repositories import claim_verifications as claim_verifications_repo
@@ -96,6 +102,7 @@ from edutoon.repositories.jobs import JobRecord
 from edutoon.repositories.project_topics import ProjectTopicRecord
 from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import evidence as evidence_service
+from edutoon.services import general_knowledge as general_knowledge_service
 from edutoon.services import instructions as instructions_service
 from edutoon.services import projects as projects_service
 from edutoon.services import spend_guard
@@ -164,7 +171,7 @@ async def enqueue_claim_extraction(
     again is the ordinary, idempotent way to cover them - the job itself
     decides, topic by topic, what is already covered.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -178,6 +185,11 @@ async def enqueue_claim_extraction(
     await refuse_if_extraction_active(session, project_id=project_id)
 
     topics = await project_topics_repo.list_all_by_project(session, project_id)
+    # A keywords-only project's topics are the whole lesson: none may be left undecided.
+    if project.source_type == general_knowledge_domain.SOURCE_TYPE:
+        undecided = topics_needing_review(topics)
+        if undecided:
+            raise ValidationError(review_required_message(len(undecided)))
     if not accepted_topics(topics):
         raise ValidationError(
             "There are no accepted topics to extract claims from. Accept at least one topic first."
@@ -257,7 +269,12 @@ async def _recover_stale_extractions(session: AsyncSession, *, project_id: UUID)
 
 
 async def run_extract_claims_job(
-    session: AsyncSession, embeddings: Embeddings, llm: LLM, *, job_id: UUID
+    session: AsyncSession,
+    embeddings: Embeddings,
+    llm: LLM,
+    *,
+    job_id: UUID,
+    checkpoint: bool = False,
 ) -> JobRecord:
     """Process one queued ``extract_claims`` job end to end.
 
@@ -280,6 +297,8 @@ async def run_extract_claims_job(
         attempts=job.attempts + 1,
     )
     assert running is not None  # just fetched by this id
+    if checkpoint:
+        await session.commit()
 
     report = new_usage_report()
     try:
@@ -292,6 +311,7 @@ async def run_extract_claims_job(
             replace=replace,
             job_id=running.id,
             report=report,
+            checkpoint=checkpoint,
         )
     except Exception as exc:  # noqa: BLE001 - any failure fails the job, never raises
         error = describe_job_failure(exc, job_id=running.id, kind=EXTRACT_CLAIMS_JOB_KIND)
@@ -337,6 +357,7 @@ async def _run(
     replace: bool,
     job_id: UUID,
     report: UsageReport,
+    checkpoint: bool = False,
 ) -> dict[str, object]:
     settings = get_settings()
     limits = claim_limits_from_settings(settings)
@@ -355,6 +376,10 @@ async def _run(
     processed: list[_TopicOutcome] = []
     skipped: list[UUID] = []
     failures: list[_TopicFailure] = []
+
+    # Inert unless keyword-only projects are switched on (KEYWORD_ONLY_PROJECTS_ENABLED): a
+    # project with source material, or any project while the mode is off, verifies every claim.
+    general_knowledge = await general_knowledge_service.applies_to(session, project)
 
     for topic in eligible:
         existing_texts = await claim_verifications_repo.list_claim_texts_by_topic(session, topic.id)
@@ -387,15 +412,29 @@ async def _run(
             statuses: list[str] = []
             async with session.begin_nested():
                 for text in candidate_texts:
-                    verification = await evidence_service.verify_claim(
-                        session,
-                        embeddings,
-                        llm,
-                        project_id=project_id,
-                        claim_text=text,
-                        topic_id=topic.id,
-                        usage=report,
-                    )
+                    if general_knowledge:
+                        # A keyword-only project has nothing to verify against: the claim is
+                        # recorded as what it is, never as ``supported`` and never cited.
+                        verification = await claim_verifications_repo.create(
+                            session,
+                            project_id=project_id,
+                            claim_text=text,
+                            status=general_knowledge_domain.STATUS,
+                            embedding_model=general_knowledge_domain.EMBEDDING_MODEL_NONE,
+                            llm_model=llm.model,
+                            rationale=general_knowledge_domain.RATIONALE,
+                            topic_id=topic.id,
+                        )
+                    else:
+                        verification = await evidence_service.verify_claim(
+                            session,
+                            embeddings,
+                            llm,
+                            project_id=project_id,
+                            claim_text=text,
+                            topic_id=topic.id,
+                            usage=report,
+                        )
                     statuses.append(verification.status)
         except Exception as exc:  # noqa: BLE001 - one topic's failure must not sink the job
             failures.append(
@@ -414,6 +453,12 @@ async def _run(
                 verified_statuses=statuses,
             )
         )
+        if checkpoint:
+            # Each finished topic is kept the moment it is done (measured 2026-10-29: a 40-topic
+            # document runs for hours on a local model, all in one transaction until now, so a
+            # stopped worker lost every verified claim). A rerun skips a topic that already has
+            # claims, so nothing is verified or recorded twice.
+            await session.commit()
 
     if eligible and not processed and not skipped and failures:
         raise JobError(

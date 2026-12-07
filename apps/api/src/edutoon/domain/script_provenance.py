@@ -42,6 +42,11 @@ from uuid import UUID
 from edutoon.domain.narration_support import is_signpost_only
 from edutoon.domain.script import ScriptDraft
 from edutoon.domain.storyboard_provenance import content_words, unsupported_tokens
+from edutoon.domain.topic_alignment import unnamed_concepts
+
+CONCEPT_TOKEN_KIND: Final = "concept"
+"""The ``kind`` of an :class:`UngroundedSegmentError` token that is a named concept its cited
+claims do not state (``domain.topic_alignment.unnamed_concepts``)."""
 
 WEAK_CITATION_COVERAGE: Final = 0.2
 """A cited segment whose cited claims account for less than this fraction of its content words is
@@ -226,6 +231,18 @@ def filter_and_validate(
         ) and word_count <= MAX_CONNECTIVE_WORDS
         if not claim_verification_ids and not connective:
             raise UnsourcedSegmentError(index)
+        if grounding is not None and claim_texts is not None and claim_verification_ids:
+            # A passage that names one concept with another's claim ("integration testing" citing
+            # "System testing is ...") is not supported, however many words the two share.
+            concepts = unnamed_concepts(
+                segment.narration_text,
+                [claim_texts[c] for c in claim_verification_ids if c in claim_texts],
+                title_text=grounding.frame_text,
+            )
+            if concepts:
+                raise UngroundedSegmentError(
+                    index, [(CONCEPT_TOKEN_KIND, concept) for concept in concepts]
+                )
         if grounding is not None:
             unsupported = unsupported_tokens(
                 segment.narration_text,

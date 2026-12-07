@@ -234,6 +234,68 @@ async def test_an_incomplete_storyboard_is_refused_before_any_work(db_session, b
     assert renderer.chunks == []
 
 
+async def test_a_storyboard_with_a_text_only_fallback_scene_is_complete_and_renders(
+    db_session, storage, renderer, worker_sessionmaker, built
+):
+    """2026-10-31: a segment whose scene is a text-only fallback (``provenance_fallback``) was
+    judged "stale" by the render gate, so a finished storyboard was refused as incomplete ("12
+    sections still need scenes"). A fallback scene is a complete scene: the gate, the status and
+    the render all accept it, while a scene made for older narration is still refused."""
+    segment = built.segments[1]
+    audio = built.audio[segment.id]
+    await scenes_repo.replace_for_segment(
+        db_session,
+        script_segment_id=segment.id,
+        scenes=[
+            NewScene(
+                0,
+                0,
+                audio.measured_duration_ms,
+                "split_text_illustration",
+                {
+                    "text": "This is narration for section number 1.",
+                    "illustration": {"description": "This is narration for section number 1."},
+                    "provenance_fallback": True,
+                },
+                audio.content_hash,
+            )
+        ],
+    )
+
+    enqueued, job = await _render(db_session, storage, renderer, worker_sessionmaker, built)
+
+    assert enqueued.replayed is False and job.status == "succeeded"
+    status = await _status(db_session, built)
+    assert not status.blockers  # nothing is blocking the render
+    assert renderer.chunks != []
+
+
+async def test_a_fallback_scene_made_for_older_narration_is_still_refused(db_session, built):
+    segment = built.segments[1]
+    audio = built.audio[segment.id]
+    await scenes_repo.replace_for_segment(
+        db_session,
+        script_segment_id=segment.id,
+        scenes=[
+            NewScene(
+                0,
+                0,
+                audio.measured_duration_ms,
+                "split_text_illustration",
+                {
+                    "text": "Old words.",
+                    "illustration": {"description": "Old words."},
+                    "provenance_fallback": True,
+                },
+                "hash-of-older-narration",
+            )
+        ],
+    )
+
+    with pytest.raises(ValidationError, match="storyboard is incomplete"):
+        await _enqueue(db_session, built)
+
+
 async def test_a_storyboard_made_for_older_narration_is_refused(db_session, built):
     audio = built.audio[built.segments[0].id]
     await audio_repo.upsert(
@@ -531,6 +593,53 @@ async def test_a_second_render_with_nothing_changed_does_no_work(
 
     assert job.status == "succeeded" and job.result["output_reused"] is True
     assert len(renderer.chunks) == drawn and renderer.assemblies == assemblies
+
+
+# --- the presenter's mouth hears the stored narration ---
+
+
+class _SpeechSpy:
+    """The real renderer, noting the narration files each chunk was given and what they held."""
+
+    def __init__(self) -> None:
+        self.inner = CountingRenderer()
+        self.heard: list[tuple[str, list[tuple[str, int, int]]]] = []
+
+    async def render_chunk(self, spec, dest):
+        clips = [(c.path.name, c.offset_ms, c.path.stat().st_size) for c in spec.speech]
+        self.heard.append((spec.presenter or "", clips))
+        return await self.inner.render_chunk(spec, dest)
+
+    async def assemble(self, spec, dest):
+        await self.inner.assemble(spec, dest)
+
+    async def probe(self, path):
+        return await self.inner.probe(path)
+
+
+async def test_with_the_presenter_each_chunk_is_given_the_stored_narration_it_overlaps(
+    db_session, storage, worker_sessionmaker, built, monkeypatch
+):
+    _with_settings(monkeypatch, RENDER_PRESENTER_ENABLED=True)
+    spy = _SpeechSpy()
+    _, job = await _render(db_session, storage, spy, worker_sessionmaker, built)
+    assert job.status == "succeeded", job.result
+    assert spy.heard and all(presenter for presenter, _ in spy.heard)
+    segment_ids = {str(segment.id) for segment in built.segments}
+    for _, clips in spy.heard:
+        assert clips, "a presenter chunk with no narration would never move its mouth"
+        for name, _offset, size in clips:
+            assert name.removeprefix("speech-").removesuffix(".wav") in segment_ids
+            assert size > 44  # a real WAV came down from storage, not an empty file
+
+
+async def test_without_the_presenter_no_narration_is_fetched_for_the_chunks(
+    db_session, storage, worker_sessionmaker, built
+):
+    spy = _SpeechSpy()
+    _, job = await _render(db_session, storage, spy, worker_sessionmaker, built)
+    assert job.status == "succeeded", job.result
+    assert spy.heard and all(presenter == "" and not clips for presenter, clips in spy.heard)
 
 
 # --- partial re-render: only what depends on the change ---
@@ -1061,7 +1170,9 @@ async def _assign_topics(db_session, built: Built, topic_of_segment: list[str]) 
         )
 
 
-def _expected_hash(status_scene, built: Built, fades: tuple[int, int]) -> str:
+def _expected_hash(
+    status_scene, built: Built, fades: tuple[int, int], badge: str | None = None
+) -> str:
     label = built.labels[status_scene.segment_index][status_scene.scene_index]
     return render_domain.chunk_fingerprint(
         template=status_scene.template,
@@ -1072,6 +1183,7 @@ def _expected_hash(status_scene, built: Built, fades: tuple[int, int]) -> str:
         encoder=get_settings().RENDER_VIDEO_ENCODER,
         enter_fade_ms=fades[0],
         exit_fade_ms=fades[1],
+        badge=badge,
     )
 
 
@@ -1085,8 +1197,11 @@ async def test_the_scenes_of_a_topic_cut_and_the_boundaries_between_topics_fade(
     fade_in, fade_out = settings.RENDER_FADE_IN_MS, settings.RENDER_FADE_OUT_MS
     #            A opens          straight cuts           A closes        B opens         B closes
     expected = [(fade_in, 0), (0, 0), (0, 0), (0, fade_out), (fade_in, 0), (0, fade_out)]
+    # Each scene also carries its topic's badge, numbered in the order the lesson reaches it.
+    badges = ["1. A"] * 4 + ["2. B"] * 2
     assert [s.chunk_hash for s in scenes] == [
-        _expected_hash(scene, built, fades) for scene, fades in zip(scenes, expected, strict=True)
+        _expected_hash(scene, built, fades, badge)
+        for scene, fades, badge in zip(scenes, expected, badges, strict=True)
     ]
 
 
@@ -1119,5 +1234,5 @@ async def test_the_fade_settings_reach_the_plan_and_change_only_the_scenes_that_
         4,
         5,
     }  # the scenes that fade in or out; the straight cuts are untouched
-    assert after[0].chunk_hash == _expected_hash(after[0], built, (100, 0))
+    assert after[0].chunk_hash == _expected_hash(after[0], built, (100, 0), "1. A")
     assert after[1].chunk_hash == before[1].chunk_hash  # a straight cut has no fade to retune

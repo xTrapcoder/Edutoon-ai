@@ -84,6 +84,10 @@ const GUIDANCE: Record<StageId, Guidance> = {
     title: "Topic extraction didn't finish",
     body: 'Nothing was changed. You can review what happened and try again.',
   },
+  topics_review: {
+    title: 'Review every topic',
+    body: 'Each keyword starts as Needs review. Accept or reject every one - only accepted topics are used - then move on.',
+  },
   topics_ready: {
     title: 'Review your topics',
     body: 'Accept, reject or reword each topic, then move on to the script.',
@@ -95,6 +99,10 @@ const GUIDANCE: Record<StageId, Guidance> = {
   script_ready: {
     title: 'Your script is ready to review',
     body: 'Read it through, check the sources behind each section, then approve it.',
+  },
+  script_over_limit: {
+    title: 'This script is over the word limit',
+    body: 'The existing draft is kept as it is, but it cannot be approved, narrated or made into a video. Write a new version to continue.',
   },
   script_failed: {
     title: "The script didn't finish",
@@ -156,12 +164,13 @@ function NextStepCard() {
           ) : null}
         </div>
         {meta.busy ? <Progress label={guidance.title} /> : null}
-        {showSourceForm ? (
-          isTextProject(project) ? (
-            <PasteTextForm projectId={project.id} title={project.title} />
-          ) : (
-            <AddSourceForm projectId={project.id} kind={isDeckProject(project) ? 'pptx' : 'pdf'} />
-          )
+        {/* Each mode names its own form. A Keywords Only (`topic`) project matches no branch, so
+            it can never be shown a file upload, whatever the outer condition becomes. */}
+        {showSourceForm && isTextProject(project) ? (
+          <PasteTextForm projectId={project.id} title={project.title} />
+        ) : null}
+        {showSourceForm && (project.source_type === 'pdf' || isDeckProject(project)) ? (
+          <AddSourceForm projectId={project.id} kind={isDeckProject(project) ? 'pptx' : 'pdf'} />
         ) : null}
       </CardBody>
     </Card>

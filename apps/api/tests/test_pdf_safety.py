@@ -185,3 +185,70 @@ def test_whatever_the_parser_raises_on_hostile_input_is_an_unreadable_file(
 
     with pytest.raises(pdf.PdfParseError):
         pdf.extract_pages(b"%PDF-1.4 whatever")
+
+
+# --- the 50-page upload limit (owner's decision, 2026-10-30) --------------------------------
+
+
+def _encrypted_pdf() -> bytes:
+    import io
+
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for page in PdfReader(io.BytesIO(_make_pdf(["secret page"]))).pages:
+        writer.add_page(page)
+    writer.encrypt(user_password="open-sesame", owner_password="owner")
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def test_pages_are_counted_without_extracting_any_text(monkeypatch) -> None:
+    from pypdf import PageObject
+
+    def never(*args, **kwargs):  # noqa: ANN002, ANN003
+        raise AssertionError("text was extracted only to count pages")
+
+    monkeypatch.setattr(PageObject, "extract_text", never)
+    assert pdf.count_pages(_make_pdf(["a"] * 51)) == 51
+
+
+@pytest.mark.parametrize(
+    "content",
+    [b"%PDF-1.4\n\x00garbage", b"%PDF-1.7\n1 0 obj << /Type /Catalog", b"%PDF"],
+    ids=["corrupted", "truncated", "header-only"],
+)
+def test_a_pdf_whose_pages_cannot_be_counted_is_unreadable(content: bytes) -> None:
+    with pytest.raises(pdf.PdfParseError):
+        pdf.count_pages(content)
+
+
+def test_an_encrypted_pdf_is_an_unreadable_file_not_a_crash() -> None:
+    content = _encrypted_pdf()
+    with pytest.raises(pdf.PdfParseError):
+        pdf.extract_pages(content, max_pages=50)
+
+
+def test_the_page_limit_cannot_be_configured_above_fifty(monkeypatch) -> None:
+    from pydantic import ValidationError
+
+    from edutoon.core.config import Settings
+
+    monkeypatch.setenv("MAX_PDF_PAGES", "51")
+    with pytest.raises(ValidationError):
+        Settings()
+    monkeypatch.setenv("MAX_PDF_PAGES", "50")
+    assert Settings().MAX_PDF_PAGES == 50
+
+
+def test_a_pdf_over_the_limit_is_refused_by_the_service_with_its_page_count() -> None:
+    from edutoon.core.errors import UnprocessableError
+    from edutoon.services.uploaded_sources import ensure_within_page_limit
+
+    ensure_within_page_limit(_make_pdf(["x"] * 50), max_pages=50)  # exactly at the limit: fine
+    with pytest.raises(UnprocessableError) as caught:
+        ensure_within_page_limit(_make_pdf(["x"] * 51), max_pages=50)
+    assert caught.value.details == {"reason": "too_many_pages", "page_count": 51, "max_pages": 50}
+    # A file that cannot be read is not refused here: the upload records it as failed, clearly.
+    ensure_within_page_limit(b"%PDF-1.4\n\x00garbage", max_pages=50)

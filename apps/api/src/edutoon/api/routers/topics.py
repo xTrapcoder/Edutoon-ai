@@ -2,8 +2,10 @@
 
 Four routes, in the order a user meets them:
 
-- ``POST /topics`` - store the user's own keywords as accepted topics (``201``).
-  Instant and free: no model is involved.
+- ``POST /topics`` - store the user's own keywords as topics (``201``): ``proposed`` ("Needs
+  review") in a keywords-only project, ``accepted`` when they steer a document. Instant and free:
+  no model is involved.
+- ``POST /topics/decisions`` - one review decision (accept / needs review / reject) for many topics.
 - ``POST /topics/extraction`` - enqueue an ``extract_topics`` job (``202`` with
   the job). The ``worker`` process runs it; poll ``GET /jobs`` for its result,
   which says how much of the material the model saw (``truncated``) and what it
@@ -37,10 +39,11 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.api.dependencies import IdempotencyKey, RedisDep, get_current_user
-from edutoon.api.policies import require_admin_for_project
+from edutoon.api.policies import require_member_for_project
 from edutoon.api.schemas.jobs import JobResponse
 from edutoon.api.schemas.topics import (
     KeywordCoverageResponse,
+    TopicDecisionsRequest,
     TopicExtractionRequest,
     TopicKeywordsRequest,
     TopicListResponse,
@@ -57,7 +60,7 @@ from edutoon.services.users import UserRecord
 router = APIRouter(
     prefix="/projects/{project_id}/topics",
     tags=["topics"],
-    dependencies=[Depends(require_admin_for_project)],
+    dependencies=[Depends(require_member_for_project)],
 )
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
@@ -84,6 +87,42 @@ async def add_keywords(
         return status.HTTP_201_CREATED, TopicListResponse.from_outline(created).model_dump(
             mode="json"
         )
+
+    _, response_body = await idempotency_service.run_with_idempotency(
+        redis,
+        owner_id=current_user.id,
+        method="POST",
+        path=request.url.path,
+        idempotency_key=idempotency_key,
+        handler=_execute,
+        commit=session.commit,
+    )
+    return TopicListResponse.model_validate(response_body)
+
+
+@router.post("/decisions")
+async def decide_topics(
+    request: Request,
+    project_id: UUID,
+    body: TopicDecisionsRequest,
+    current_user: CurrentUser,
+    session: Session,
+    redis: RedisDep,
+    idempotency_key: IdempotencyKey,
+) -> TopicListResponse:
+    """Give several topics the same review decision in one request (``200``): the saved topics,
+    in reading order, so the page redraws from what is stored. Decisions are the owner's and may
+    be changed at any time; nothing here runs a model."""
+
+    async def _execute() -> tuple[int, Any]:
+        decided = await project_topics_service.decide_topics(
+            session,
+            project_id=project_id,
+            owner_id=current_user.id,
+            topic_ids=body.topic_ids,
+            status=body.status,
+        )
+        return status.HTTP_200_OK, TopicListResponse.from_outline(decided).model_dump(mode="json")
 
     _, response_body = await idempotency_service.run_with_idempotency(
         redis,

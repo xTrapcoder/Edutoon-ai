@@ -33,11 +33,15 @@
   invalid visual - or one too big for its template - is dropped, never repaired: the scene is
   kept (drawn by the deterministic fallback), the job continues, the drop is logged and marked
   on the scene (``illustration.visual_dropped``), and the read model counts every such scene
-  (``dropped_visual_count``) so a reviewer is told. Provenance is checked on what the model
-  actually wrote, and it is never weakened: text in a scene's own slots that the narration does not
-  support rejects the whole segment. Unsupported text confined to a scene's *illustration* (its
-  description, labels or diagram) no longer does - that is where false positives live - it falls
-  back (``domain.storyboard_provenance.resolve_provenance``): the visual is dropped, or the scene
+  (``dropped_visual_count``) so a reviewer is told. A diagram scene left with nothing to show is
+  then left out, or replaced by the narration as text
+  (``domain.storyboard_provenance.without_empty_diagrams``); the job result's
+  ``dropped_visual_count`` and ``empty_diagram_count`` include the ones left out.
+  Provenance is checked on what the model actually wrote, and it is never weakened: text in a
+  scene's own slots that the narration does not support rejects the whole segment. Unsupported text
+  confined to a scene's *illustration* (its description, labels or diagram) no longer does - that
+  is where false positives live - it falls back
+  (``domain.storyboard_provenance.resolve_provenance``): the visual is dropped, or the scene
   becomes a text-only slide built from the narration. Either way the storyboard stays complete, no
   provider call is repeated, the fallback is logged, counted in the job's result and flagged for the
   reviewer.
@@ -55,7 +59,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 from uuid import UUID
 
 import structlog
@@ -76,7 +80,9 @@ from edutoon.domain.storyboard_provenance import (
     check_provenance,
     has_lexical_overlap,
     resolve_provenance,
-    safe_text_only_content,
+    safe_text_only_scene,
+    ungrounded_visual_words,
+    without_empty_diagrams,
     without_unnamed_scene_text,
 )
 from edutoon.domain.storyboard_template import StoryboardContentError, validate_scene_content
@@ -88,7 +94,8 @@ from edutoon.domain.storyboard_timing import (
     segment_absolute_starts,
     timeline_positions,
 )
-from edutoon.domain.visual import visual_problem, without_invalid_visual
+from edutoon.domain.visual import visual_problem, with_visual_dropped, without_invalid_visual
+from edutoon.domain.visual_derivation import visual_key, with_derived_visual
 from edutoon.providers.llm import (
     StoryboardSceneSetDraft,
     StoryboardSegmentBrief,
@@ -107,6 +114,7 @@ from edutoon.services import audit_logs as audit_logs_service
 from edutoon.services import instructions as instructions_service
 from edutoon.services import projects as projects_service
 from edutoon.services import script_audio as script_audio_service
+from edutoon.services import script_word_limit
 from edutoon.services.job_errors import describe_job_failure, public_job_error
 from edutoon.services.llm_usage import new_usage_report, record_call
 
@@ -200,7 +208,7 @@ async def enqueue_storyboard_generation(
     made. A repeat call with the same ``idempotency_key`` returns the
     original job with ``replayed=True``.
     """
-    await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
+    project = await projects_service.get_project(session, project_id=project_id, owner_id=owner_id)
 
     existing_job = await jobs_repo.get_by_idempotency_key(
         session,
@@ -234,6 +242,9 @@ async def enqueue_storyboard_generation(
         raise ConflictError(
             f"Only an approved script can get a storyboard; this one is '{script.status}'."
         )
+    await script_word_limit.ensure_within_word_limit(
+        session, script_id=script_id, source_type=project.source_type, action="storyboarded"
+    )
     if script.measured_duration_ms is None:
         raise ValidationError(
             "This script's narration is not fully synthesised yet - every segment needs "
@@ -392,7 +403,7 @@ def _prepare_scenes(
     rejected."""
     prepared: list[tuple[str, dict[str, object]]] = []
     dropped_here = 0
-    fallbacks = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0}
+    fallbacks = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0, "empty_diagrams": 0}
     for scene in draft.scenes:
         resolution = resolve_provenance(scene.template, scene.content, narration_text)
         if resolution.fallback is not None:
@@ -419,6 +430,19 @@ def _prepare_scenes(
         else:
             # Already rebuilt without the unsupported part, with our own mark on it.
             content = resolution.content
+        illustration = content.get("illustration")
+        if isinstance(illustration, dict) and "visual" in illustration:
+            ungrounded = ungrounded_visual_words(illustration["visual"], narration_text)
+            if ungrounded:
+                # A diagram may only use words the narration says (domain.storyboard_provenance).
+                content = with_visual_dropped(content) or content
+                fallbacks["visual_dropped"] += 1
+                log.warning(
+                    "storyboard.visual_words_not_narrated",
+                    job_id=str(job_id),
+                    script_segment_id=str(script_segment_id),
+                    words=ungrounded[:8],
+                )
         template = resolution.template
         if trim_unnamed_text and resolution.fallback is None:
             # A slide must not say what the narration does not (domain.storyboard_provenance).
@@ -433,10 +457,10 @@ def _prepare_scenes(
                     removed=removed,
                 )
             if trimmed is None:
-                replacement = safe_text_only_content(narration_text)
-                if replacement is None or check_provenance(replacement, narration_text):
+                replacement = safe_text_only_scene(narration_text)
+                if replacement is None or check_provenance(replacement[1], narration_text):
                     raise FabricatedContentError(check_provenance(content, narration_text))
-                template, content = "bullet_points", replacement
+                template, content = replacement
                 fallbacks["text_only"] += 1
             else:
                 content = trimmed
@@ -444,7 +468,55 @@ def _prepare_scenes(
             dropped_here += 1
         validate_scene_content(template, content)
         prepared.append((template, content))
-    return prepared, dropped_here, fallbacks
+    # A picture with no relationship to show is not shown (domain.storyboard_provenance).
+    prepared, emptied = without_empty_diagrams(prepared, narration_text)
+    fallbacks["empty_diagrams"] = emptied
+    if emptied:
+        log.warning(
+            "storyboard.empty_diagram_removed",
+            job_id=str(job_id),
+            script_segment_id=str(script_segment_id),
+            scenes=emptied,
+        )
+        for template, content in prepared:
+            validate_scene_content(template, content)
+    return _with_section_headings(prepared, narration_text), dropped_here, fallbacks
+
+
+def _capitalised_title(content: dict[str, object], narration_text: str) -> dict[str, object]:
+    """``content`` with its title starting with a capital ("splitting data" -> "Splitting data").
+    An identifier ("train_test_split") or a name written on purpose in mixed case ("iPhone") is left
+    alone, as is a title the narration would no longer support."""
+    title = content.get("title")
+    if not isinstance(title, str) or not title[:1].islower():
+        return content
+    first = title.split()[0]
+    if not first.isalpha() or any(ch.isupper() for ch in first):
+        return content
+    changed = {**content, "title": title[0].upper() + title[1:]}
+    return content if check_provenance(changed, narration_text) else changed
+
+
+def _with_section_headings(
+    scenes: list[tuple[str, dict[str, object]]], narration_text: str
+) -> list[tuple[str, dict[str, object]]]:
+    """Give every untitled bullet scene the heading of the section it belongs to: the title of the
+    nearest title card before it in the same segment. That heading is already on screen and in the
+    narration (it passed the provenance check as the card's title), so nothing new is introduced;
+    a bullet slide that carries its own title keeps it."""
+    heading: str | None = None
+    result: list[tuple[str, dict[str, object]]] = []
+    for template, content in scenes:
+        if template == "title_card":
+            content = _capitalised_title(content, narration_text)
+            title = content.get("title")
+            heading = title if isinstance(title, str) and title.strip() else None
+        elif template == "bullet_points" and heading is not None and not content.get("title"):
+            titled = {**content, "title": heading}
+            if not check_provenance(titled, narration_text):
+                content = titled
+        result.append((template, content))
+    return result
 
 
 class SceneComposer(Protocol):
@@ -548,6 +620,11 @@ async def _generate_storyboard(
     if script.status != "approved":
         # Defence in depth: enqueue already required this.
         raise JobError(f"Script {script_id} is no longer approved; cannot storyboard it.")
+    word_check = await script_word_limit.stored_word_check(
+        session, script_id=script_id, source_type=project.source_type
+    )
+    if not word_check.within_limit:
+        raise JobError(script_word_limit.over_limit_message(word_check, action="storyboarded"))
     if script.measured_duration_ms is None:
         raise JobError("This script's narration is no longer fully measured.")
 
@@ -580,7 +657,14 @@ async def _generate_storyboard(
     failed_segment_ids: list[str] = []
     provider_calls = 0
     dropped_visuals = 0
-    provenance_fallbacks: dict[str, int] = {"visual_dropped": 0, "text_only": 0, "text_trimmed": 0}
+    derived_visuals: dict[str, int] = {}
+    used_visuals: set[str] = set()  # one lesson never shows the same derived diagram twice
+    provenance_fallbacks: dict[str, int] = {
+        "visual_dropped": 0,
+        "text_only": 0,
+        "text_trimmed": 0,
+        "empty_diagrams": 0,
+    }
 
     for index, segment in enumerate(segments):
         await _report_progress(
@@ -601,8 +685,17 @@ async def _generate_storyboard(
         )
 
         existing = await scenes_repo.list_by_segment_id(session, segment.id)
-        if _is_fresh(existing, expected_count=expected_count, content_hash=audio.content_hash):
+        if _is_fresh(
+            existing,
+            expected_count=expected_count,
+            content_hash=audio.content_hash,
+            rebuild_old_rules=True,
+        ):
             ready_count += 1
+            for kept in existing:
+                kept_illustration = kept.content.get("illustration")
+                if isinstance(kept_illustration, dict) and "visual" in kept_illustration:
+                    used_visuals.add(visual_key(kept_illustration["visual"]))
             continue  # already valid: skip (resumability)
 
         try:
@@ -653,22 +746,23 @@ async def _generate_storyboard(
                             # Nothing unsupported is shown, and the segment is not left without
                             # scenes: one bullet scene made only of the narration's own words, which
                             # passes the provenance check by construction.
-                            safe = safe_text_only_content(segment.narration_text)
+                            safe = safe_text_only_scene(segment.narration_text)
                             if (
                                 not settings.STORYBOARD_FALLBACK_TO_TEXT
                                 or safe is None
-                                or check_provenance(safe, segment.narration_text)
+                                or check_provenance(safe[1], segment.narration_text)
                                 or not isinstance(
                                     exc, FabricatedContentError | StoryboardContentError
                                 )
                             ):
                                 raise
-                            prepared = [("bullet_points", safe)]
+                            prepared = [safe]
                             dropped_here = 0
                             attempt_fallbacks = {
                                 "visual_dropped": 0,
                                 "text_only": 1,
                                 "text_trimmed": 0,
+                                "empty_diagrams": 0,
                             }
                             log.warning(
                                 "storyboard.segment_fell_back_to_text",
@@ -687,6 +781,14 @@ async def _generate_storyboard(
                 for kind_of_fallback, count in attempt_fallbacks.items():
                     provenance_fallbacks[kind_of_fallback] += count
 
+                # A diagram of the structure the narration itself spells out (steps, parts, types)
+                # replaces one plain bullet scene; nothing is added the narration does not say.
+                prepared, derived_kind = with_derived_visual(
+                    prepared, segment.narration_text, already_used=used_visuals
+                )
+                if derived_kind is not None:
+                    derived_visuals[derived_kind] = derived_visuals.get(derived_kind, 0) + 1
+
                 durations = allocate_scene_durations(audio.measured_duration_ms or 0, len(prepared))
                 timings = scene_timings(segment_starts[index], durations)
                 new_scenes = [
@@ -697,7 +799,7 @@ async def _generate_storyboard(
                         start_ms=timing.start_ms,
                         duration_ms=timing.duration_ms,
                         template=template,
-                        content=content,
+                        content={**content, RULES_VERSION_KEY: STORYBOARD_RULES_VERSION},
                         source_audio_content_hash=audio.content_hash,
                     )
                     for (template, content), timing in zip(prepared, timings, strict=True)
@@ -729,12 +831,27 @@ async def _generate_storyboard(
         "outcome": outcome,
         "provider_calls": provider_calls,
         "dropped_visual_count": dropped_visuals,
+        "derived_visuals": derived_visuals,
         "provenance_visual_fallback_count": provenance_fallbacks["visual_dropped"],
         "provenance_text_fallback_count": provenance_fallbacks["text_only"],
         # Bullets and subtitles removed because the narration never says them.
         "scene_text_trimmed_count": provenance_fallbacks["text_trimmed"],
+        # Scenes whose picture said nothing, shown as the narration or left out.
+        "empty_diagram_count": provenance_fallbacks["empty_diagrams"],
         "usage": report.as_dict(),
     }
+
+
+RULES_VERSION_KEY: Final = "rules_version"
+STORYBOARD_RULES_VERSION: Final = 4
+"""The version of the rules that build a segment's scenes (what is derived, how a fallback is drawn,
+which headings and capitals a slide gets), stamped on every stored scene. Raise it when those rules
+change so a storyboard job re-attempts the segments built under an older version - narration and
+audio untouched - instead of skipping them as current. 2: derived diagrams never restate an acronym
+or cut a subject off mid-phrase; titles start with a capital; bullet slides carry their heading.
+3: a narration that divides a thing into named parts or types ("divided into three parts: ...") is
+drawn as a diagram too. 4: a diagram with no relationship to show (loose labels as numbered boxes
+or pills) is not shown."""
 
 
 def _content_visual_was_dropped(content: dict[str, object]) -> bool:
@@ -751,7 +868,11 @@ def _was_provenance_fallback(scene: ScriptSegmentSceneRecord) -> bool:
 
 
 def _is_fresh(
-    existing: list[ScriptSegmentSceneRecord], *, expected_count: int, content_hash: str
+    existing: list[ScriptSegmentSceneRecord],
+    *,
+    expected_count: int,
+    content_hash: str,
+    rebuild_old_rules: bool = False,
 ) -> bool:
     """A segment's current scene set is still valid.
 
@@ -765,12 +886,40 @@ def _is_fresh(
     a (call-free) replacement to clear it. Otherwise freshness means the
     set is non-empty and every scene was generated from the segment's
     *current* ``script_segment_audio.content_hash``.
+
+    ``rebuild_old_rules`` is only for the job deciding what to re-run (never for the read model's
+    completeness verdict, which a text-only scene does not make incomplete): a set the current
+    rules would build differently counts as not fresh (:func:`_predates_current_rules`).
     """
     if expected_count == 0:
         return len(existing) == 0
     if not existing:
         return False
+    if rebuild_old_rules and _predates_current_rules(existing):
+        return False
     return all(scene.source_audio_content_hash == content_hash for scene in existing)
+
+
+def _predates_current_rules(existing: list[ScriptSegmentSceneRecord]) -> bool:
+    """A stored scene set that the current rules would build differently, so a re-run replaces it
+    (its narration and audio are untouched): it holds a text-only fallback (another attempt may
+    now give the segment a real scene, and the fallback itself is drawn better than it was), or a
+    bullet slide with no heading under a title card whose heading it now carries."""
+    heading_available = False
+    for scene in existing:
+        if scene.content.get(RULES_VERSION_KEY) != STORYBOARD_RULES_VERSION:
+            return True
+        if _was_provenance_fallback(scene):
+            return True
+        if scene.template == "title_card" and scene.content.get("title"):
+            heading_available = True
+        elif (
+            scene.template == "bullet_points"
+            and heading_available
+            and not scene.content.get("title")
+        ):
+            return True
+    return False
 
 
 async def _replace_segment_scenes(

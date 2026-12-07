@@ -305,3 +305,61 @@ def test_segments_within_the_limit_are_left_alone_and_reindexed():
 
     assert [s.narration_text for s in merged] == ["One.", "Two."]
     assert [s.segment_index for s in merged] == [0, 1]
+
+
+# --- a concept named with another concept's claim ---------------------------------------------
+
+
+def _grounded_in(narration: str, claim_text: str, frame_text: str) -> ValidatedScriptDraft:
+    from edutoon.domain.script_provenance import GroundingReference
+
+    claim = uuid4()
+    return filter_and_validate(
+        _draft(_segment(narration, [str(claim)])),
+        {claim},
+        WPM,
+        grounding=GroundingReference(topic_texts={None: claim_text}, frame_text=frame_text),
+        claim_texts={claim: claim_text},
+    )
+
+
+SYSTEM_TESTING_CLAIM = (
+    "System testing is a level of testing where the integrated system is tested as a whole."
+)
+TESTING_TITLES = "Software Verification, Validation and Testing Software Testing Levels"
+
+
+def test_integration_testing_presented_with_the_system_testing_claim_is_rejected() -> None:
+    """Regression (Software Verification, Validation and Testing, 2026-10-21): the words overlap
+    ("testing", "integrated"), so the citation passed every word check and the sentence judge."""
+    from edutoon.domain.script_provenance import CONCEPT_TOKEN_KIND, UngroundedSegmentError
+
+    with pytest.raises(UngroundedSegmentError) as caught:
+        _grounded_in(
+            "Next, we have integration testing. This checks how different modules work together.",
+            SYSTEM_TESTING_CLAIM,
+            TESTING_TITLES,
+        )
+    assert caught.value.tokens == ((CONCEPT_TOKEN_KIND, "integration testing"),)
+    assert "integration testing" in str(caught.value)
+
+
+def test_the_system_testing_claim_still_supports_its_own_paraphrase() -> None:
+    result = _grounded_in(
+        "System testing checks the whole integrated system at once.",
+        SYSTEM_TESTING_CLAIM,
+        TESTING_TITLES,
+    )
+    assert len(result.segments) == 1
+
+
+def test_the_concept_check_needs_the_lessons_titles() -> None:
+    # Without a grounding reference (the deck engine's own path) only the citation rules apply.
+    claim = uuid4()
+    result = filter_and_validate(
+        _draft(_segment("Next, we have integration testing.", [str(claim)])),
+        {claim},
+        WPM,
+        claim_texts={claim: SYSTEM_TESTING_CLAIM},
+    )
+    assert len(result.segments) == 1

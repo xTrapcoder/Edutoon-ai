@@ -366,17 +366,82 @@ async def test_en_gb_voice_is_never_flagged_a_substitute(db_session, storage, cl
     assert audio.is_temporary_voice_substitute is False
 
 
-async def test_en_in_voice_is_flagged_as_a_temporary_substitute(db_session, storage, cleanup):
+async def test_an_en_in_project_is_refused_while_only_the_british_stand_in_is_configured(
+    db_session, storage, monkeypatch
+):
+    """2026-10-31: a video for an English (India) project was narrated in British English. The
+    stand-in is refused - at enqueue, with the reason - and no audio row is written."""
+    monkeypatch.setenv("PIPER_VOICE_EN_IN", "en_GB-cori-medium")
+    monkeypatch.setenv("PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE", "true")
+    get_settings.cache_clear()
+    try:
+        project = await _project(db_session, language="en-IN")
+        script, [segment] = await _approved_script(db_session, project, ["Good morning."])
+
+        with pytest.raises(ConflictError, match="not an Indian-English voice"):
+            await service.enqueue_synthesis(
+                db_session,
+                project_id=project.id,
+                owner_id=project.owner_id,
+                script_id=script.id,
+                idempotency_key="k",
+            )
+        assert await audio_repo.get_by_segment_id(db_session, segment.id) is None
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+
+async def test_a_job_queued_before_the_voice_changed_fails_instead_of_using_the_british_voice(
+    db_session, storage, monkeypatch
+):
+    """Defence in depth: the worker re-checks, so a job enqueued while a genuine voice was
+    configured cannot fall through to the stand-in if the configuration changes before it runs."""
+    project = await _project(db_session, language="en-GB")
+    script, [segment] = await _approved_script(db_session, project, ["Good morning."])
+    enqueued = await service.enqueue_synthesis(
+        db_session,
+        project_id=project.id,
+        owner_id=project.owner_id,
+        script_id=script.id,
+        idempotency_key="k",
+    )
+    await db_session.commit()
+    await db_session.execute(
+        __import__("sqlalchemy").text("UPDATE projects SET language = 'en-IN' WHERE id = :id"),
+        {"id": project.id},
+    )
+    await db_session.commit()
+
+    monkeypatch.setenv("PIPER_VOICE_EN_IN", "en_GB-cori-medium")
+    monkeypatch.setenv("PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE", "true")
+    get_settings.cache_clear()
+    try:
+        job = await service.run_synthesise_voice_job(
+            db_session, storage, job_id=enqueued.job.id, voices_dir=VOICES_DIR, sessionmaker=None
+        )
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+
+    assert job.status == "failed"
+    assert "not an Indian-English voice" in (job.error or "")
+    assert await audio_repo.get_by_segment_id(db_session, segment.id) is None
+
+
+async def test_en_in_audio_is_made_by_the_approved_indian_voice_and_not_labelled_a_stand_in(
+    db_session, storage, cleanup
+):
     project = await _project(db_session, language="en-IN")
     script, [segment] = await _approved_script(db_session, project, ["Good morning."])
 
     await _enqueue_and_run(db_session, storage, project, script)
 
     audio = await audio_repo.get_by_segment_id(db_session, segment.id)
-    assert audio is not None
+    assert audio is not None and audio.status == "ready"
     cleanup.append((audio.storage_bucket, audio.storage_key))
-    assert audio.voice_model == get_settings().PIPER_VOICE_EN_IN
-    assert audio.is_temporary_voice_substitute == get_settings().PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE
+    assert audio.voice_model == "en_IN-navgurukul_spicor-medium"
+    assert audio.is_temporary_voice_substitute is False
 
 
 async def test_the_storage_key_is_deterministic(db_session, storage, cleanup):

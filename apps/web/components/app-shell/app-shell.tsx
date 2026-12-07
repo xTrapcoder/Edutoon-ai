@@ -1,6 +1,5 @@
 'use client';
 
-import { UserButton, useUser } from '@clerk/nextjs';
 import {
   FolderKanban,
   GraduationCap,
@@ -8,12 +7,14 @@ import {
   Menu,
   Plus,
   Search,
+  Users,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { AccountMenu, useIdentity } from '@/components/auth/identity';
 import { Logo } from '@/components/brand/logo';
 import { useMe } from '@/lib/api/training-queries';
 import { cn } from '@/lib/cn';
@@ -25,16 +26,23 @@ interface NavItem {
   isActive: (pathname: string) => boolean;
 }
 
-/** What an employee sees: their own learning, nothing else. */
-const EMPLOYEE_NAV_ITEMS: NavItem[] = [
-  {
-    href: '/learn',
-    label: 'My learning',
-    icon: GraduationCap,
-    isActive: (pathname) => pathname.startsWith('/learn'),
-  },
-];
+/** An employee also takes training; only an employee has learner screens. */
+const LEARNING_NAV_ITEM: NavItem = {
+  href: '/learn',
+  label: 'My learning',
+  icon: GraduationCap,
+  isActive: (pathname) => pathname.startsWith('/learn'),
+};
 
+/** Only an administrator manages accounts. */
+const USERS_NAV_ITEM: NavItem = {
+  href: '/admin/users',
+  label: 'Users',
+  icon: Users,
+  isActive: (pathname) => pathname.startsWith('/admin/users'),
+};
+
+/** What everyone who makes videos sees. */
 const NAV_ITEMS: NavItem[] = [
   {
     href: '/dashboard',
@@ -54,18 +62,19 @@ const NAV_ITEMS: NavItem[] = [
     icon: Plus,
     isActive: (pathname) => pathname === '/projects/new',
   },
-  {
-    href: '/admin/training',
-    label: 'Training',
-    icon: GraduationCap,
-    isActive: (pathname) => pathname.startsWith('/admin/training'),
-  },
 ];
 
 function NavLinks({ pathname }: { pathname: string }) {
   const me = useMe();
   // Until the API says who this is, show nothing rather than links that may not be theirs.
-  const items = me.data ? (me.data.role === 'admin' ? NAV_ITEMS : EMPLOYEE_NAV_ITEMS) : [];
+  const role = me.data?.role;
+  const items = !role
+    ? []
+    : role === 'employee'
+      ? [...NAV_ITEMS, LEARNING_NAV_ITEM]
+      : role === 'admin'
+        ? [...NAV_ITEMS, USERS_NAV_ITEM]
+        : NAV_ITEMS;
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {items.map((item) => {
@@ -95,15 +104,12 @@ function NavLinks({ pathname }: { pathname: string }) {
 }
 
 function AccountBlock() {
-  const { user } = useUser();
-  const email = user?.primaryEmailAddress?.emailAddress;
+  const { fullName, email } = useIdentity();
   return (
     <div className="flex items-center gap-3 rounded-lg border border-line bg-surface-sunken p-3">
-      <UserButton />
+      <AccountMenu />
       <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-ink-900">
-          {user?.fullName ?? 'Your account'}
-        </p>
+        <p className="truncate text-sm font-semibold text-ink-900">{fullName ?? 'Your account'}</p>
         {email ? <p className="truncate text-xs text-ink-500">{email}</p> : null}
       </div>
     </div>
@@ -219,24 +225,26 @@ function Topbar({ onMenu }: { onMenu: () => void }) {
         </div>
       </form>
       <div className="ml-auto flex items-center gap-3 lg:hidden">
-        <UserButton />
+        <AccountMenu />
       </div>
     </header>
   );
 }
 
 /**
- * Sends each person to the part of the product that is theirs: an employee only ever sees
- * `/learn`, an administrator never lands there. The API enforces the same split on every route
- * (an employee gets a 404 for a project), so this is only about not showing a dead end.
+ * Keeps each person off screens that are not theirs: only an administrator has `/admin`, only an
+ * employee has `/learn`. The API enforces the same on every route, so this is only about not
+ * showing a dead end.
  */
 function useRoleRedirect(pathname: string) {
   const router = useRouter();
   const me = useMe();
   const role = me.data?.role;
   useEffect(() => {
-    if (role === 'employee' && !pathname.startsWith('/learn')) router.replace('/learn');
-    if (role === 'admin' && pathname.startsWith('/learn')) router.replace('/dashboard');
+    if ((role === 'admin' || role === 'anonymous') && pathname.startsWith('/learn'))
+      router.replace('/dashboard');
+    if ((role === 'employee' || role === 'anonymous') && pathname.startsWith('/admin'))
+      router.replace('/dashboard');
   }, [role, pathname, router]);
 }
 
@@ -256,7 +264,7 @@ function QaPersonaSwitch() {
         } catch {
           // Without storage the switch cannot persist; the page stays as it is.
         }
-        window.location.href = other === 'employee' ? '/learn' : '/dashboard';
+        window.location.href = '/dashboard';
       }}
     >
       Acting as {role === 'admin' ? 'administrator' : 'employee'} - switch to {other}

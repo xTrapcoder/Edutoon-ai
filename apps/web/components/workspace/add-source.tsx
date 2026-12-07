@@ -1,13 +1,17 @@
 'use client';
 
 import { ClipboardPaste, FileUp, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { FileDropzone } from '@/components/wizard/file-dropzone';
 import { KeywordInput } from '@/components/wizard/keyword-input';
 import {
   fileProblem,
   mergeKeywords,
+  needsBulkConfirmation,
+  overlongKeywordEntries,
+  pageProblem,
+  readPdfPageCount,
   textProblem,
   type FileKind,
 } from '@/components/wizard/wizard-model';
@@ -27,10 +31,20 @@ export function AddSourceForm({ projectId, kind = 'pdf' }: { projectId: string; 
   const [problem, setProblem] = useState<string | null>(null);
   const upload = useUploadSource(projectId);
 
+  const chosen = useRef<File | null>(null);
+
   const choose = (next: File | null) => {
+    chosen.current = next;
     setFile(next);
-    setProblem(next ? fileProblem(next, kind) : null);
+    const problem = next ? fileProblem(next, kind) : null;
+    setProblem(problem);
     upload.reset();
+    if (next && !problem && kind === 'pdf') {
+      void readPdfPageCount(next).then((pages) => {
+        // Only for the file still chosen: a later choice replaces this count.
+        if (chosen.current === next) setProblem(pageProblem(pages));
+      });
+    }
   };
 
   const submit = () => {
@@ -114,7 +128,7 @@ export function PasteTextForm({ projectId, title }: { projectId: string; title: 
         label="Your text"
         required
         error={showProblem ? problem : null}
-        hint="Every claim in the video is checked against all of this text, and nothing is added from outside it. Finding the topics reads about 40,000 characters, sampled evenly from start to end when the text is longer."
+        hint="Every claim in the video is checked against all of this text, and nothing is added from outside it. The topics are found from all of the text."
       >
         {(control) => (
           <Textarea
@@ -161,9 +175,12 @@ export function AddKeywordsForm({
   const add = useAddKeywords(projectId);
 
   const pending = mergeKeywords(keywords, draft).keywords;
+  // An entry over the word limit stays in the box with its message; it is never dropped or cut.
+  // Likewise a large paste waiting for the person to confirm it.
+  const blocked = overlongKeywordEntries(draft).length > 0 || needsBulkConfirmation(draft);
 
   const submit = () => {
-    if (pending.length === 0) return;
+    if (pending.length === 0 || blocked) return;
     add.mutate(pending, {
       onSuccess: () => {
         setKeywords([]);
@@ -197,7 +214,7 @@ export function AddKeywordsForm({
       <Button
         onClick={submit}
         loading={add.isPending}
-        disabled={disabled || pending.length === 0}
+        disabled={disabled || pending.length === 0 || blocked}
         leadingIcon={<Plus className="size-4" aria-hidden />}
       >
         Add {pending.length > 1 ? `${pending.length} keywords` : 'keyword'}

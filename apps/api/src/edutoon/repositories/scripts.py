@@ -54,6 +54,7 @@ from edutoon.core.errors import raise_conflict_from_integrity_error
 from edutoon.core.pagination import Page, paginate_rows
 from edutoon.db.tables import script_segment_claims, script_segments, scripts
 from edutoon.domain.script_provenance import ValidatedScriptDraft
+from edutoon.domain.script_words import ScriptTooLongError, check_word_limit
 
 ACTIVE_STATUSES: tuple[str, ...] = ("pending", "draft", "approved")
 
@@ -272,6 +273,7 @@ async def attach_draft(
     script_id: UUID,
     draft: ValidatedScriptDraft,
     llm_model: str | None = None,
+    max_words: int | None = None,
 ) -> ScriptRecord | None:
     """Fill an existing *pending* script with a validated draft - its
     segments and their claim-verification links - and advance it to
@@ -290,6 +292,13 @@ async def attach_draft(
     this same SAVEPOINT (Phase 7, migration 0013) - the one and only moment a
     previously valid script is touched, and only once this one is already
     proven ready to replace it.
+
+    With ``max_words`` the draft is also proven within its word limit *as stored*: after the
+    segments are inserted their text is read back from the database and counted
+    (``domain.script_words.count_words``), and a script over the limit raises
+    :class:`~edutoon.domain.script_words.ScriptTooLongError` - which rolls the whole SAVEPOINT back,
+    so nothing is superseded, no segment is kept and the script stays ``pending`` for the caller
+    to fail.
     """
     new_segments = [
         NewScriptSegment(
@@ -307,6 +316,11 @@ async def attach_draft(
             return None
         await supersede_active(session, project_id=project_id, except_id=script_id)
         await add_segments(session, script_id=script_id, segments=new_segments)
+        if max_words is not None:
+            stored = await narration_texts(session, script_id=script_id)
+            check = check_word_limit(stored, max_words)
+            if not check.within_limit:
+                raise ScriptTooLongError(check.word_count, max_words)
         return await set_status(
             session,
             project_id=project_id,
@@ -315,6 +329,36 @@ async def attach_draft(
             estimated_duration_ms=draft.estimated_duration_ms,
             llm_model=llm_model,
         )
+
+
+async def narration_texts(session: AsyncSession, *, script_id: UUID) -> list[str]:
+    """The stored narration of a script's segments, in narration order - what its word count is
+    taken from, so the figure is that of the persisted text and never of an in-memory copy."""
+    stmt = (
+        select(script_segments.c.narration_text)
+        .where(script_segments.c.script_id == script_id)
+        .order_by(script_segments.c.segment_index.asc())
+    )
+    return [row[0] for row in (await session.execute(stmt)).all()]
+
+
+async def narration_texts_by_script(
+    session: AsyncSession, *, project_id: UUID, script_ids: Sequence[UUID]
+) -> dict[UUID, list[str]]:
+    """:func:`narration_texts` for several of a project's scripts at once (project-scoped, rule 9:
+    a script of another project yields nothing)."""
+    if not script_ids:
+        return {}
+    stmt = (
+        select(script_segments.c.script_id, script_segments.c.narration_text)
+        .join(scripts, script_segments.c.script_id == scripts.c.id)
+        .where(scripts.c.project_id == project_id, script_segments.c.script_id.in_(script_ids))
+        .order_by(script_segments.c.script_id, script_segments.c.segment_index.asc())
+    )
+    texts: dict[UUID, list[str]] = {script_id: [] for script_id in script_ids}
+    for script_id, text in (await session.execute(stmt)).all():
+        texts[script_id].append(text)
+    return texts
 
 
 async def get_by_id(session: AsyncSession, script_id: UUID) -> ScriptRecord | None:

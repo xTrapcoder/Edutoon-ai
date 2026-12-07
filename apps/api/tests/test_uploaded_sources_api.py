@@ -424,6 +424,44 @@ async def test_upload_rejects_oversized_file(client_factory, auth_headers, monke
     assert response.json()["error"]["code"] == "payload_too_large"
 
 
+@pytest.mark.parametrize(("limit_offset", "accepted"), [(0, True), (-1, False)])
+async def test_the_upload_limit_is_exact_to_the_byte(
+    client_factory, auth_headers, monkeypatch, limit_offset, accepted
+):
+    """A file of exactly ``MAX_UPLOAD_BYTES`` is accepted and one byte more is refused - checked
+    here with the limit set to the test PDF's own size, the same comparison the real 50 MB limit
+    (52,428,800 bytes) makes."""
+    headers = auth_headers()
+    size = len(_DEFAULT_PDF)
+    monkeypatch.setenv("MAX_UPLOAD_BYTES", str(size + limit_offset))
+    get_settings.cache_clear()
+    try:
+        async with client_factory() as client:
+            project_id = await _create_project(client, headers)
+            response = await client.post(
+                f"/v1/projects/{project_id}/sources",
+                files=_pdf_file(),
+                headers={**headers, "Idempotency-Key": str(uuid4())},
+            )
+    finally:
+        get_settings.cache_clear()
+
+    if accepted:
+        assert response.status_code == 201, response.text
+    else:
+        assert response.status_code == 413
+        assert "upload limit" in response.json()["error"]["message"]
+
+
+def test_the_shipped_upload_limit_is_50_mb_and_the_body_limit_allows_only_multipart_overhead():
+    from edutoon.api.middleware import MULTIPART_OVERHEAD_BYTES
+    from edutoon.core.config import Settings
+
+    settings = Settings(_env_file=None)
+    assert settings.MAX_UPLOAD_BYTES == 50 * 1024 * 1024 == 52_428_800
+    assert MULTIPART_OVERHEAD_BYTES == 1024 * 1024
+
+
 # --- idempotency-key deduplication (rule 8, real store) -----------------------------
 
 
@@ -670,7 +708,11 @@ async def test_unparseable_pdf_is_marked_failed_not_rejected(client_factory, aut
     assert chunks_resp.json()["items"] == []
 
 
-async def test_pdf_exceeding_max_pages_is_marked_failed(client_factory, auth_headers, monkeypatch):
+async def test_a_pdf_over_the_page_limit_is_refused_before_anything_is_stored(
+    client_factory, auth_headers, monkeypatch
+):
+    """Owner's rule (2026-10-30): more pages than ``MAX_PDF_PAGES`` is a 422 at upload - the
+    file is never stored, no source row is written, and nothing is truncated to fit."""
     headers = auth_headers()
     monkeypatch.setenv("MAX_PDF_PAGES", "1")
     get_settings.cache_clear()
@@ -679,24 +721,61 @@ async def test_pdf_exceeding_max_pages_is_marked_failed(client_factory, auth_hea
     try:
         async with client_factory() as client:
             project_id = await _create_project(client, headers)
-
             upload_resp = await client.post(
                 f"/v1/projects/{project_id}/sources",
                 files=_pdf_file(pdf),
                 headers={**headers, **IDEMPOTENCY_HEADERS},
             )
-            source_id = upload_resp.json()["id"]
-
-            chunks_resp = await client.get(
-                f"/v1/projects/{project_id}/sources/{source_id}/chunks", headers=headers
-            )
+            listing = await client.get(f"/v1/projects/{project_id}/sources", headers=headers)
     finally:
         get_settings.cache_clear()
 
-    assert upload_resp.status_code == 201
-    assert upload_resp.json()["status"] == "failed"
-    assert upload_resp.json()["page_count"] == 2  # recorded even though it's over the limit
-    assert chunks_resp.json()["items"] == []
+    assert upload_resp.status_code == 422
+    error = upload_resp.json()["error"]
+    assert error["details"] == {"reason": "too_many_pages", "page_count": 2, "max_pages": 1}
+    assert "has 2 pages; the most one upload can have is 1" in error["message"]
+    assert listing.json()["items"] == []
+
+
+@pytest.mark.parametrize(
+    ("pages", "accepted"), [(1, True), (10, True), (20, True), (49, True), (50, True), (51, False)]
+)
+async def test_the_fifty_page_limit_is_counted_from_the_pdf_itself(
+    client_factory, auth_headers, pages: int, accepted: bool
+):
+    """The default limit is exactly 50: 1, 10, 20, 49 and 50 pages are read; 51 is refused."""
+    headers = auth_headers()
+    get_settings.cache_clear()
+    assert get_settings().MAX_PDF_PAGES == 50
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _upload(
+            client, headers, project_id, _make_pdf([f"Page {n} text." for n in range(pages)])
+        )
+
+    if accepted:
+        assert response.status_code == 201
+        assert response.json()["status"] == "parsed"
+        assert response.json()["page_count"] == pages
+    else:
+        assert response.status_code == 422
+        assert response.json()["error"]["details"]["reason"] == "too_many_pages"
+        assert response.json()["error"]["details"]["page_count"] == 51
+
+
+async def test_a_small_file_with_too_many_pages_is_refused_by_pages_not_size(
+    client_factory, auth_headers
+):
+    """The two limits are independent: a 51-page PDF of a few kilobytes is refused for its pages."""
+    headers = auth_headers()
+    content = _make_pdf(["x"] * 51)
+    assert len(content) < 1024 * 1024
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        response = await _upload(client, headers, project_id, content)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["details"]["reason"] == "too_many_pages"
 
 
 # --- chunks endpoint ownership (rule 9: not-owned -> 404, never 403) ----------------
@@ -1173,18 +1252,15 @@ async def test_every_reason_a_source_can_fail_is_told_to_its_owner_accurately(
         async with client_factory() as client:
             project_id = await _create_project(client, headers)
             unreadable = await _upload(client, headers, project_id, b"%PDF-1.4\n" + b"\x00garbage")
-            too_long = await _upload(client, headers, project_id, _make_pdf(["a", "b", "c"]))
             listing = await client.get(f"/v1/projects/{project_id}/sources", headers=headers)
     finally:
         get_settings.cache_clear()
 
     assert "could not be read" in unreadable.json()["failure_reason"]
     assert unreadable.json()["page_count"] is None
-    assert "has 3 pages; the limit is 2" in too_long.json()["failure_reason"]
     # The reason is the same on every read, not just at upload.
     reasons = {item["id"]: item["failure_reason"] for item in listing.json()["items"]}
     assert reasons[unreadable.json()["id"]] == unreadable.json()["failure_reason"]
-    assert reasons[too_long.json()["id"]] == too_long.json()["failure_reason"]
 
 
 async def test_a_source_that_did_not_fail_has_no_failure_reason(
@@ -1413,3 +1489,126 @@ async def test_a_failure_inside_ocr_is_reported_not_raised(
     assert response.status_code == 201
     assert response.json()["status"] == "failed"
     assert "could not be processed for text recognition" in response.json()["failure_reason"]
+
+
+# --- source-mode invariant: a Keywords Only project takes no file ------------------------------
+
+
+async def _create_keywords_only_project(client: httpx.AsyncClient, headers: dict[str, str]) -> str:
+    response = await client.post(
+        "/v1/projects",
+        json={"title": "Keywords lesson", "source_type": "topic"},
+        headers={**headers, "Idempotency-Key": str(uuid4())},
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]  # type: ignore[no-any-return]
+
+
+async def _snapshot(client: httpx.AsyncClient, headers: dict[str, str], project_id: str) -> dict:
+    """Everything a refused upload must leave exactly as it was."""
+    base = f"/v1/projects/{project_id}"
+    project = (await client.get(base, headers=headers)).json()
+    return {
+        "project": project,
+        "topics": (await client.get(f"{base}/topics", headers=headers)).json(),
+        "sources": (await client.get(f"{base}/sources", headers=headers)).json(),
+        "jobs": (await client.get(f"{base}/jobs", headers=headers)).json(),
+        "scripts": (await client.get(f"{base}/scripts", headers=headers)).json(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("filename", "content_type"),
+    [
+        ("paper.pdf", "application/pdf"),
+        (
+            "deck.pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+    ],
+)
+async def test_a_file_upload_to_a_keywords_only_project_is_rejected_and_changes_nothing(
+    client_factory, auth_headers, monkeypatch, filename, content_type
+):
+    from edutoon.services import uploaded_sources as uploaded_sources_service
+
+    async def _must_not_run(*args, **kwargs):  # pragma: no cover - only reached on a regression
+        raise AssertionError("nothing may be stored, parsed or queued for a Keywords Only project")
+
+    monkeypatch.setattr(uploaded_sources_service, "upload_source", _must_not_run)
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id = await _create_keywords_only_project(client, headers)
+        added = await client.post(
+            f"/v1/projects/{project_id}/topics",
+            json={"keywords": ["index funds"]},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        assert added.status_code == 201, added.text
+        before = await _snapshot(client, headers, project_id)
+
+        response = await client.post(
+            f"/v1/projects/{project_id}/sources",
+            files={"file": (filename, _DEFAULT_PDF, content_type)},
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        after = await _snapshot(client, headers, project_id)
+
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "conflict"
+    assert error["details"]["reason"] == "keywords_only_project"
+    # Not converted to a PDF project, and no topic, source, job or script touched.
+    assert after["project"]["source_type"] == "topic"
+    assert after == before
+    assert before["sources"]["items"] == []
+    assert [t["title"] for t in before["topics"]["items"]] == ["index funds"]
+
+
+async def test_the_keywords_only_service_refuses_a_file_even_when_called_directly(db_session):
+    from edutoon.core.errors import ConflictError
+    from edutoon.services import uploaded_sources as uploaded_sources_service
+
+    with pytest.raises(ConflictError):
+        await uploaded_sources_service.upload_source(
+            db_session,
+            None,  # type: ignore[arg-type] - refused before storage is touched
+            project_id=uuid4(),
+            uploader_id=uuid4(),
+            original_filename="paper.pdf",
+            content_type="application/pdf",
+            content=_DEFAULT_PDF,
+            bucket="unused",
+            max_pages=50,
+            project_source_type="topic",
+        )
+
+
+@pytest.mark.parametrize("with_keywords", [False, True], ids=["pdf_only", "pdf_plus_keywords"])
+async def test_a_pdf_upload_to_a_pdf_project_still_works(
+    client_factory, auth_headers, with_keywords
+):
+    headers = auth_headers()
+
+    async with client_factory() as client:
+        project_id = await _create_project(client, headers)
+        if with_keywords:
+            added = await client.post(
+                f"/v1/projects/{project_id}/topics",
+                json={"keywords": ["networks"]},
+                headers={**headers, "Idempotency-Key": str(uuid4())},
+            )
+            assert added.status_code == 201, added.text
+
+        response = await client.post(
+            f"/v1/projects/{project_id}/sources",
+            files=_pdf_file(),
+            headers={**headers, "Idempotency-Key": str(uuid4())},
+        )
+        project = (await client.get(f"/v1/projects/{project_id}", headers=headers)).json()
+
+    assert response.status_code == 201, response.text
+    assert response.json()["kind"] == "pdf"
+    assert response.json()["status"] == "parsed"
+    assert project["source_type"] == "pdf"

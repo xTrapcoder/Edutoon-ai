@@ -76,13 +76,70 @@ CASES: list[tuple[str, bool]] = [
 ]
 
 
+# A second set from a real run (the NISM PMS workbook, 2026-10-26): claims verified from that PDF,
+# and sentences of the kind the writer produced for them - fair paraphrases a judge must keep, and
+# the added details and evaluations ("crucial", "leading") it must take out.
+NISM_CLAIMS = [
+    "NISM provides high-end professional education and certifications in financial markets.",
+    "NISM supports candidates with workbooks to prepare for examinations.",
+    "The agreement between the portfolio manager and the client defines investment objectives, "
+    "services, and mutual rights, liabilities, and obligations.",
+    "Portfolio managers are required to report suspicious transactions to the Financial "
+    "Intelligence Unit - India within 7 working days.",
+    "Hurdle Rate is the minimum return a fund must generate before the fund manager can charge a "
+    "performance fee.",
+    "The total risk in a portfolio can be measured using the standard deviation of returns, which "
+    "quantifies the degree of fluctuation around the average return.",
+    "Losses from derivatives in PMS can be set off against other income, with a carry-forward "
+    "period of 8 years.",
+]
+
+NISM_CASES: list[tuple[str, bool]] = [
+    ("NISM offers professional education and certifications in financial markets.", True),
+    ("NISM helps candidates prepare for examinations with workbooks.", True),
+    ("NISM is a leading provider of professional education in financial markets.", False),
+    ("NISM, a regulatory body, supports candidates by providing workbooks.", False),
+    (
+        "The agreement sets out the investment objectives and the rights and obligations of "
+        "both sides.",
+        True,
+    ),
+    ("This agreement is important because it protects the client from losses.", False),
+    ("Suspicious transactions must be reported to FIU-India within 7 working days.", True),
+    ("Suspicious transactions must be reported to SEBI within 7 working days.", False),
+    ("A hurdle rate is the return a fund must earn before a performance fee can be charged.", True),
+    ("A hurdle rate guarantees investors a minimum return.", False),
+    ("Standard deviation measures how much returns fluctuate around their average.", True),
+    ("Performance measurement is crucial for understanding a portfolio.", False),
+    ("Derivative losses in PMS can be carried forward for 8 years.", True),
+    ("Taxation rules for PMS are crucial for investors.", False),
+]
+
+
 async def run_eval(llm: LLM, *, verbose: bool = False) -> None:
-    claims = [Claim(id=str(n), text=claim) for n, claim in enumerate(CLAIMS)]
+    for name, claim_texts, cases in (
+        ("photosynthesis", CLAIMS, CASES),
+        ("nism-pms", NISM_CLAIMS, NISM_CASES),
+    ):
+        await _run_set(llm, name, claim_texts, cases, verbose=verbose)
+
+
+async def _run_set(
+    llm: LLM,
+    name: str,
+    claim_texts: list[str],
+    cases: list[tuple[str, bool]],
+    *,
+    verbose: bool = False,
+) -> None:
+    claims = [Claim(id=str(n), text=claim) for n, claim in enumerate(claim_texts)]
     report = new_usage_report()
     support = SupportLog()
     right = 0
+    false_removals = 0
+    missed = 0
     started = time.perf_counter()
-    for sentence, expected in CASES:
+    for sentence, expected in cases:
         judgement = await judge_sentence(llm, report, sentence, claims, support)
         got = judgement is not None and judgement.verdict == "supported"
         if got == expected:
@@ -90,10 +147,18 @@ async def run_eval(llm: LLM, *, verbose: bool = False) -> None:
             if verbose:
                 print(f"  ok  : {sentence!r} -> {'supported' if got else 'unsupported'}")
         else:
+            if expected:
+                false_removals += 1
+            else:
+                missed += 1
             reason = judgement.reason if judgement else "no answer"
             print(f"  MISS: {sentence!r}\n        expected supported={expected}; judge: {reason}")
     seconds = time.perf_counter() - started
-    print(f"{right}/{len(CASES)} sentences right, {seconds:.0f}s, {report.total.calls} calls")
+    print(
+        f"[{llm.model}] {name}: {right}/{len(cases)} right "
+        f"({false_removals} fair sentences flagged, {missed} unsupported ones passed), "
+        f"{seconds:.0f}s, {report.total.calls} calls"
+    )
 
 
 async def run_project(llm: LLM, project_id: UUID) -> None:
@@ -144,9 +209,12 @@ async def main() -> None:
     parser.add_argument("--eval", action="store_true")
     parser.add_argument("--verbose", action="store_true", help="with --eval: print every case")
     parser.add_argument("--project", type=UUID)
+    parser.add_argument(
+        "--model", help="judge with this model instead of SCRIPT_LLM_MODEL (e.g. a smaller one)"
+    )
     args = parser.parse_args()
     settings = get_settings()
-    llm = llm_from_settings(settings, model=settings.SCRIPT_LLM_MODEL)
+    llm = llm_from_settings(settings, model=args.model or settings.SCRIPT_LLM_MODEL)
     if args.eval:
         await run_eval(llm, verbose=args.verbose)
     if args.project:

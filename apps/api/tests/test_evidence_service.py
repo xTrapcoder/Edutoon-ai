@@ -389,6 +389,129 @@ async def test_verify_claim_downgrades_a_supported_claim_whose_citation_does_not
     assert "of the claim's wording is in the passages it cites" in verification.rationale
 
 
+COSTS_PAGE = (
+    "3 Costs of investing\n"
+    "The expense ratio is the annual fee a fund charges to cover its running costs, shown as a\n"
+    "percentage of the fund's assets. A higher expense ratio reduces the return an investor "
+    "receives.\n"
+    "Some funds charge an exit load, a fee taken when units are sold within a set period "
+    "after they were bought."
+)
+
+
+async def test_verify_claim_blocks_the_exit_load_percentage_claim_the_judge_approved(
+    db_session, monkeypatch
+):
+    """Regression - Blocker B (Mode C, 2026-10-31). The page states "shown as a percentage of the
+    fund's assets" of the **expense ratio**. The local judge approved "The exit load is a percentage
+    of the fund's assets ..." and cited that page; every word of the claim is on the page, so the
+    word-coverage and entity rules passed it, and it was narrated and shown as fact. The subject's
+    own sentence does not say it, so it is only partly supported."""
+    project, chunk = await _make_indexed_chunk(db_session, content=COSTS_PAGE)
+    claim_text = (
+        "The exit load is a percentage of the fund's assets and is deducted when units are sold."
+    )
+    embeddings = _fake_embeddings(monkeypatch, {claim_text: QUERY_VECTOR})
+    llm = _fake_llm(
+        monkeypatch,
+        {
+            "status": "supported",
+            # The judge's own words in the real run, which are themselves wrong.
+            "rationale": (
+                "Passage [p1] states that an exit load is a fee taken when units are sold within a "
+                "set period after they were bought, and it is a percentage of the fund's assets."
+            ),
+            "cited_passage_ids": [str(chunk.id)],
+        },
+    )
+
+    verification = await evidence_service.verify_claim(
+        db_session, embeddings, llm, project_id=project.id, claim_text=claim_text
+    )
+
+    assert verification.status == "partially_supported"
+    assert verification.rationale is not None
+    assert "Passage [p1] states that an exit load is a fee" in verification.rationale
+    assert "expense ratio" in verification.rationale
+    assert "'percentage'" in verification.rationale
+    citations = await claim_verifications_repo.list_citations(db_session, verification.id)
+    assert [c.source_chunk_id for c in citations] == [chunk.id]
+
+
+async def test_verify_claim_blocks_the_exit_load_reduces_the_return_claim_the_judge_approved(
+    db_session, monkeypatch
+):
+    """Regression - Blocker B, the second statement: "A higher expense ratio reduces the return"
+    is on the page; "exit loads reduce the return" is not."""
+    project, chunk = await _make_indexed_chunk(db_session, content=COSTS_PAGE)
+    claim_text = "Exit loads reduce the return an investor receives upon selling their units."
+    embeddings = _fake_embeddings(monkeypatch, {claim_text: QUERY_VECTOR})
+    llm = _fake_llm(
+        monkeypatch,
+        {
+            "status": "supported",
+            "rationale": "Passage [1] mentions an exit load, which reduces the investor's return.",
+            "cited_passage_ids": [str(chunk.id)],
+        },
+    )
+
+    verification = await evidence_service.verify_claim(
+        db_session, embeddings, llm, project_id=project.id, claim_text=claim_text
+    )
+
+    assert verification.status == "partially_supported"
+    assert verification.rationale is not None
+    assert "'exit load'" in verification.rationale and "expense ratio" in verification.rationale
+
+
+async def test_verify_claim_still_supports_what_the_page_says_about_the_exit_load(
+    db_session, monkeypatch
+):
+    project, chunk = await _make_indexed_chunk(db_session, content=COSTS_PAGE)
+    claim_text = "An exit load is a fee charged when units are sold within a set period."
+    embeddings = _fake_embeddings(monkeypatch, {claim_text: QUERY_VECTOR})
+    llm = _fake_llm(
+        monkeypatch,
+        {
+            "status": "supported",
+            "rationale": "Stated directly.",
+            "cited_passage_ids": [str(chunk.id)],
+        },
+    )
+
+    verification = await evidence_service.verify_claim(
+        db_session, embeddings, llm, project_id=project.id, claim_text=claim_text
+    )
+
+    assert verification.status == "supported"
+
+
+async def test_verify_claim_blocks_a_property_given_to_the_wrong_one_of_two_subjects(
+    db_session, monkeypatch
+):
+    """Similar subject mismatch: the page gives growth to equity funds and steadier income to debt
+    funds; a claim that swaps them is every word of the page and the opposite of it."""
+    project, chunk = await _make_indexed_chunk(
+        db_session,
+        content=(
+            "Equity funds invest mainly in company shares and aim for long-term growth. "
+            "Debt funds invest mainly in bonds and aim for steadier income."
+        ),
+    )
+    claim_text = "Debt funds invest mainly in company shares and aim for long-term growth."
+    embeddings = _fake_embeddings(monkeypatch, {claim_text: QUERY_VECTOR})
+    llm = _fake_llm(
+        monkeypatch,
+        {"status": "supported", "rationale": "Stated.", "cited_passage_ids": [str(chunk.id)]},
+    )
+
+    verification = await evidence_service.verify_claim(
+        db_session, embeddings, llm, project_id=project.id, claim_text=claim_text
+    )
+
+    assert verification.status == "partially_supported"
+
+
 async def test_verify_claim_points_a_true_claim_at_the_passage_that_states_it(
     db_session, monkeypatch
 ):

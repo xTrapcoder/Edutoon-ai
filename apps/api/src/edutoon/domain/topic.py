@@ -58,12 +58,12 @@ STATUS_ACCEPTED: TopicStatus = "accepted"
 STATUS_REJECTED: TopicStatus = "rejected"
 
 KEYWORD_ONLY_UNSUPPORTED = (
-    "Topic-only projects are not offered. Every claim in a video must be checked against your own "
-    "source material, and a topic on its own gives nothing to check against. Upload a PDF or "
-    "paste your text - you can add keywords to guide a PDF."
+    "Keywords-only projects are switched off on this server (KEYWORD_ONLY_PROJECTS_ENABLED=false). "
+    "Upload a PDF - you can add keywords to focus it."
 )
-"""What the owner is told when they ask for a topic-only project (or a topic extraction with
-keywords and no parsed material). The mode was removed on 2026-10-18 and has no switch."""
+"""What the owner is told when they ask for a keywords-only project (or a topic extraction with
+keywords and no parsed material) while the mode is switched off. On by default since 2026-10-27,
+when "Keywords -> video" became one of the three offered modes (``domain.general_knowledge``)."""
 
 PPTX_UNSUPPORTED = (
     "PowerPoint decks are not offered. Upload a PDF, paste your text, or upload a PDF and add "

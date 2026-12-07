@@ -3,6 +3,8 @@
 import { Info } from 'lucide-react';
 import { GenerationSettingsFields } from '@/components/settings/generation-settings-fields';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { useDurationRange } from '@/lib/api/queries';
+import { formatClock } from '@/lib/generation-settings';
 import type { WizardValues } from './wizard-model';
 
 interface SettingsStepProps {
@@ -11,19 +13,23 @@ interface SettingsStepProps {
   disabled?: boolean;
 }
 
-const USES = [
-  ['Topic extraction', 'The language sets how topics and their summaries are written.'],
+const USES = (supported: string) =>
   [
-    'Script generation',
-    'The target duration and language shape the length and style of the script.',
-  ],
-  [
-    'Video',
-    'Orientation is the shape of the video that is rendered. Videos from 1:00 up to 30:00 are supported, at up to 720p.',
-  ],
-] as const;
+    ['Topic extraction', 'The language sets how topics and their summaries are written.'],
+    [
+      'Script generation',
+      'The target duration and language shape the length and style of the script.',
+    ],
+    [
+      'Video',
+      `Orientation is the shape of the video that is rendered. Videos ${supported} are supported, at up to 720p.`,
+    ],
+  ] as const;
 
 export function SettingsStep({ values, onChange, disabled }: SettingsStepProps) {
+  // The range the API supports (never a number kept in the web app), as the length control shows it.
+  const range = useDurationRange();
+  const supported = `from ${formatClock(range.minMs)} up to ${formatClock(range.maxMs)}`;
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <GenerationSettingsFields
@@ -40,7 +46,7 @@ export function SettingsStep({ values, onChange, disabled }: SettingsStepProps) 
           <CardHeader title="How these settings are used" as="h2" />
           <CardBody className="space-y-4">
             <dl className="space-y-3">
-              {USES.map(([term, description]) => (
+              {USES(supported).map(([term, description]) => (
                 <div key={term}>
                   <dt className="text-sm font-semibold text-ink-950">{term}</dt>
                   <dd className="text-[13px] text-ink-500">{description}</dd>

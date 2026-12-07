@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 import type { Language, Orientation } from '@edutoon/contracts';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { RadioCard } from '@/components/ui/radio-card';
+import { useDurationRange } from '@/lib/api/queries';
 import { cn } from '@/lib/cn';
 import { formatTargetDuration } from '@/lib/format';
 import {
@@ -12,8 +13,6 @@ import {
   formatClock,
   isValidDurationMs,
   LANGUAGE_OPTIONS,
-  MAX_SUPPORTED_DURATION_MS,
-  MIN_DURATION_MS,
   MS_PER_SECOND,
   ORIENTATION_OPTIONS,
   parseClock,
@@ -57,6 +56,7 @@ function DurationControl({
   const sliderId = useId();
   const boxId = useId();
   const errorId = useId();
+  const range = useDurationRange(); // what the API supports, never a number kept here
   const [text, setText] = useState(formatClock(durationMs));
 
   // Keep the box in step when the slider (or a reset) changes the value - but never rewrite what
@@ -67,7 +67,7 @@ function DurationControl({
   }, [durationMs]);
 
   const typed = parseClock(text);
-  const problem = durationProblem(typed);
+  const problem = durationProblem(typed, range);
   const invalid = problem !== null;
 
   return (
@@ -78,13 +78,12 @@ function DurationControl({
             Target duration
           </label>
           <p className="text-sm text-ink-600">
-            Any length from {formatClock(MIN_DURATION_MS)} to{' '}
-            {formatClock(MAX_SUPPORTED_DURATION_MS)}, to the second.{' '}
+            Any length from {formatClock(range.minMs)} to {formatClock(range.maxMs)}, to the second.{' '}
             <span className="font-semibold text-ink-950">{formatTargetDuration(durationMs)}</span>{' '}
             selected.
           </p>
           <p className="mt-1 text-[13px] text-ink-500">
-            Videos longer than {formatClock(MAX_SUPPORTED_DURATION_MS)} are not supported yet.
+            Videos longer than {formatClock(range.maxMs)} are not supported yet.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -104,7 +103,7 @@ function DurationControl({
             onChange={(event) => {
               setText(event.target.value);
               const next = parseClock(event.target.value);
-              if (next !== null && durationProblem(next) === null) onChange(next);
+              if (next !== null && durationProblem(next, range) === null) onChange(next);
             }}
             onBlur={() => setText(formatClock(durationMs))}
             className="h-10 w-24 rounded-md border border-line-strong bg-surface px-3 text-center text-sm font-semibold text-ink-900 shadow-xs focus:border-brand-500 focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-brand-500/40 aria-[invalid=true]:border-danger-600"
@@ -115,27 +114,27 @@ function DurationControl({
       <input
         id={sliderId}
         type="range"
-        min={MIN_DURATION_MS}
-        max={MAX_SUPPORTED_DURATION_MS}
+        min={range.minMs}
+        max={range.maxMs}
         step={MS_PER_SECOND}
-        value={Math.min(Math.max(durationMs, MIN_DURATION_MS), MAX_SUPPORTED_DURATION_MS)}
+        value={Math.min(Math.max(durationMs, range.minMs), range.maxMs)}
         disabled={disabled}
         aria-valuetext={formatTargetDuration(durationMs)}
         onChange={(event) => onChange(Number(event.target.value))}
         className="h-2 w-full cursor-pointer accent-brand-600"
       />
       <div className="flex justify-between text-xs text-ink-500" aria-hidden>
-        <span>{formatClock(MIN_DURATION_MS)}</span>
-        <span>{formatClock(MAX_SUPPORTED_DURATION_MS)}</span>
+        <span>{formatClock(range.minMs)}</span>
+        <span>{formatClock(range.maxMs)}</span>
       </div>
       {invalid ? (
         <p id={errorId} role="alert" className="text-[13px] font-medium text-danger-700">
           {problem}
         </p>
       ) : null}
-      {!invalid && !isValidDurationMs(durationMs) ? (
+      {!invalid && !isValidDurationMs(durationMs, range) ? (
         <p role="alert" className="text-[13px] font-medium text-danger-700">
-          {durationProblem(durationMs)}
+          {durationProblem(durationMs, range)}
         </p>
       ) : null}
     </div>

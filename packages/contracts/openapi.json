@@ -74,6 +74,50 @@
         }
       }
     },
+    "/v1/auth/anonymous": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Start Anonymous Session",
+        "operationId": "start_anonymous_session_v1_auth_anonymous_post",
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymousSessionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/invitations": {
       "post": {
         "tags": [
@@ -3459,6 +3503,87 @@
         }
       }
     },
+    "/v1/projects/{project_id}/topics/decisions": {
+      "post": {
+        "tags": [
+          "topics"
+        ],
+        "summary": "Decide Topics",
+        "description": "Give several topics the same review decision in one request (``200``): the saved topics,\nin reading order, so the page redraws from what is stored. Decisions are the owner's and may\nbe changed at any time; nothing here runs a model.",
+        "operationId": "decide_topics_v1_projects__project_id__topics_decisions_post",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TopicDecisionsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopicListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/projects/{project_id}/topics/extraction": {
       "post": {
         "tags": [
@@ -4257,6 +4382,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScriptDetailResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{project_id}/scripts/{script_id}/coverage": {
+      "get": {
+        "tags": [
+          "scripts"
+        ],
+        "summary": "Get Script Coverage",
+        "description": "The topic-coverage report for a script: every topic the project's extraction found, and for\neach whether the lesson explains it fully, concisely, insufficiently or not at all - measured\nfrom the narrated claims, the narration time, the scenes and the latest rendered video, never\nfrom a title appearing (``domain.topic_coverage``). Computed fresh on every read. Two-level\nownership check as on the detail route.",
+        "operationId": "get_script_coverage_v1_projects__project_id__scripts__script_id__coverage_get",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Script Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScriptCoverageResponse"
                 }
               }
             }
@@ -5367,6 +5562,55 @@
           }
         }
       }
+    },
+    "/v1/limits": {
+      "get": {
+        "tags": [
+          "limits"
+        ],
+        "summary": "Get Limits",
+        "operationId": "get_limits_v1_limits_get",
+        "parameters": [
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LimitsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5493,6 +5737,24 @@
           "options"
         ],
         "title": "AdminQuestionResponse"
+      },
+      "AnonymousSessionResponse": {
+        "properties": {
+          "token": {
+            "type": "string",
+            "title": "Token"
+          },
+          "user": {
+            "$ref": "#/components/schemas/MeResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "token",
+          "user"
+        ],
+        "title": "AnonymousSessionResponse",
+        "description": "The visitor and their session token. The token is shown **once**: only its hash is stored, so\na lost token cannot be recovered - the visitor simply starts a new session."
       },
       "AnswerInput": {
         "properties": {
@@ -5965,6 +6227,51 @@
         ],
         "title": "ClaimVerificationResponse"
       },
+      "ConceptMismatchResponse": {
+        "properties": {
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "topic_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic Id"
+          },
+          "topic_title": {
+            "type": "string",
+            "title": "Topic Title"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Concepts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_index",
+          "topic_id",
+          "topic_title",
+          "narration_text",
+          "concepts"
+        ],
+        "title": "ConceptMismatchResponse",
+        "description": "A passage naming a concept (\"integration testing\") its cited claims do not state."
+      },
       "CourseCreateRequest": {
         "properties": {
           "title": {
@@ -6122,6 +6429,67 @@
         "type": "object",
         "title": "CourseUpdateRequest",
         "description": "Only the wording can be edited; ``status`` changes through ``/publish`` and ``/archive``."
+      },
+      "CoverageCountsResponse": {
+        "properties": {
+          "full": {
+            "type": "integer",
+            "title": "Full"
+          },
+          "concise": {
+            "type": "integer",
+            "title": "Concise"
+          },
+          "insufficient": {
+            "type": "integer",
+            "title": "Insufficient"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "excluded": {
+            "type": "integer",
+            "title": "Excluded"
+          },
+          "omitted": {
+            "type": "integer",
+            "title": "Omitted"
+          },
+          "no_evidence": {
+            "type": "integer",
+            "title": "No Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "full",
+          "concise",
+          "insufficient",
+          "missing",
+          "excluded",
+          "omitted",
+          "no_evidence"
+        ],
+        "title": "CoverageCountsResponse"
+      },
+      "CoverageRepairResponse": {
+        "properties": {
+          "topic": {
+            "type": "string",
+            "title": "Topic"
+          },
+          "claim": {
+            "type": "string",
+            "title": "Claim"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic",
+          "claim"
+        ],
+        "title": "CoverageRepairResponse"
       },
       "EmployeeAssessmentResponse": {
         "properties": {
@@ -6377,6 +6745,71 @@
         ],
         "title": "InstructionNoteResponse",
         "description": "One thing said back about the owner's instructions: ``applied`` (done in code),\n``guidance`` (passed to the writers, not guaranteed) or ``unsupported`` (cannot be done)."
+      },
+      "InventorySourceResponse": {
+        "properties": {
+          "windows": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Windows"
+          },
+          "chars_read": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chars Read"
+          },
+          "chars_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chars Total"
+          },
+          "truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Truncated"
+          },
+          "front_matter_set_aside": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Front Matter Set Aside"
+          }
+        },
+        "type": "object",
+        "required": [
+          "windows",
+          "chars_read",
+          "chars_total",
+          "truncated",
+          "front_matter_set_aside"
+        ],
+        "title": "InventorySourceResponse",
+        "description": "How the topic inventory was read by the latest extraction: in how many parts, how much of\nthe document, and which front matter it set aside. ``None`` fields mean the extraction predates\nwhole-document reading (2026-10-27) or there is none."
       },
       "InvitationCreateRequest": {
         "properties": {
@@ -6860,6 +7293,25 @@
         "title": "KeywordCoverageResponse",
         "description": "Every keyword's verdict, and whether all the keywords the owner kept are covered."
       },
+      "LimitsResponse": {
+        "properties": {
+          "min_target_duration_ms": {
+            "type": "integer",
+            "title": "Min Target Duration Ms"
+          },
+          "max_target_duration_ms": {
+            "type": "integer",
+            "title": "Max Target Duration Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "min_target_duration_ms",
+          "max_target_duration_ms"
+        ],
+        "title": "LimitsResponse"
+      },
       "MeResponse": {
         "properties": {
           "id": {
@@ -6886,7 +7338,8 @@
             "type": "string",
             "enum": [
               "admin",
-              "employee"
+              "employee",
+              "anonymous"
             ],
             "title": "Role"
           }
@@ -7324,6 +7777,44 @@
           "lock"
         ],
         "title": "MyModuleResponse"
+      },
+      "OffTopicPassageResponse": {
+        "properties": {
+          "segment_index": {
+            "type": "integer",
+            "title": "Segment Index"
+          },
+          "topic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Topic Id"
+          },
+          "topic_title": {
+            "type": "string",
+            "title": "Topic Title"
+          },
+          "narration_text": {
+            "type": "string",
+            "title": "Narration Text"
+          },
+          "explains_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Explains Titles"
+          }
+        },
+        "type": "object",
+        "required": [
+          "segment_index",
+          "topic_id",
+          "topic_title",
+          "narration_text",
+          "explains_titles"
+        ],
+        "title": "OffTopicPassageResponse",
+        "description": "A passage filed under one topic's heading whose cited claims all belong to other topics."
       },
       "PastedTextRequest": {
         "properties": {
@@ -8301,6 +8792,175 @@
         ],
         "title": "SceneResponse"
       },
+      "ScriptCoverageResponse": {
+        "properties": {
+          "script_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Script Id"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          },
+          "inventory_count": {
+            "type": "integer",
+            "title": "Inventory Count"
+          },
+          "lesson_topic_count": {
+            "type": "integer",
+            "title": "Lesson Topic Count"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/CoverageCountsResponse"
+          },
+          "narration_ms": {
+            "type": "integer",
+            "title": "Narration Ms"
+          },
+          "rendered_output": {
+            "type": "boolean",
+            "title": "Rendered Output"
+          },
+          "output_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Duration Ms"
+          },
+          "grouped_sections": {
+            "type": "boolean",
+            "title": "Grouped Sections"
+          },
+          "concise_coverage": {
+            "type": "boolean",
+            "title": "Concise Coverage"
+          },
+          "min_topic_ms": {
+            "type": "integer",
+            "title": "Min Topic Ms"
+          },
+          "below_minimum_count": {
+            "type": "integer",
+            "title": "Below Minimum Count"
+          },
+          "coverage_repairs": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageRepairResponse"
+            },
+            "type": "array",
+            "title": "Coverage Repairs"
+          },
+          "inventory_source": {
+            "$ref": "#/components/schemas/InventorySourceResponse"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/TopicCoverageResponse"
+            },
+            "type": "array",
+            "title": "Topics"
+          },
+          "off_topic": {
+            "items": {
+              "$ref": "#/components/schemas/OffTopicPassageResponse"
+            },
+            "type": "array",
+            "title": "Off Topic"
+          },
+          "concept_mismatches": {
+            "items": {
+              "$ref": "#/components/schemas/ConceptMismatchResponse"
+            },
+            "type": "array",
+            "title": "Concept Mismatches"
+          },
+          "word_count": {
+            "type": "integer",
+            "title": "Word Count"
+          },
+          "word_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit"
+          },
+          "over_word_limit": {
+            "type": "boolean",
+            "title": "Over Word Limit"
+          },
+          "word_limit_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit Truncated"
+          },
+          "conclusion_present": {
+            "type": "boolean",
+            "title": "Conclusion Present"
+          },
+          "topics_covered": {
+            "type": "integer",
+            "title": "Topics Covered"
+          },
+          "topics_omitted": {
+            "type": "integer",
+            "title": "Topics Omitted"
+          },
+          "topics_omitted_for_word_limit": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Topics Omitted For Word Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "script_id",
+          "complete",
+          "inventory_count",
+          "lesson_topic_count",
+          "counts",
+          "narration_ms",
+          "rendered_output",
+          "output_duration_ms",
+          "grouped_sections",
+          "concise_coverage",
+          "min_topic_ms",
+          "below_minimum_count",
+          "coverage_repairs",
+          "inventory_source",
+          "topics",
+          "off_topic",
+          "concept_mismatches",
+          "word_count",
+          "word_limit",
+          "over_word_limit",
+          "word_limit_truncated",
+          "conclusion_present",
+          "topics_covered",
+          "topics_omitted",
+          "topics_omitted_for_word_limit"
+        ],
+        "title": "ScriptCoverageResponse",
+        "description": "The topic-coverage report for one script, computed fresh on every read. ``complete`` is true\nonly when every topic in the lesson is covered at least concisely, has scenes and - when a video\nexists - is in it, and no passage is off-topic or names a concept its claims do not state; it is\nnever inferred from a topic's name appearing."
+      },
       "ScriptDetailResponse": {
         "properties": {
           "id": {
@@ -8359,6 +9019,50 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "word_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Count"
+          },
+          "word_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit"
+          },
+          "over_word_limit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Word Limit"
+          },
+          "word_limit_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit Message"
           },
           "segments": {
             "items": {
@@ -8474,6 +9178,50 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "word_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Count"
+          },
+          "word_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit"
+          },
+          "over_word_limit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Word Limit"
+          },
+          "word_limit_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Word Limit Message"
           }
         },
         "type": "object",
@@ -8967,6 +9715,145 @@
         ],
         "title": "SynthesisStatusResponse"
       },
+      "TopicCoverageResponse": {
+        "properties": {
+          "topic_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Topic Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "coverage": {
+            "type": "string",
+            "enum": [
+              "full",
+              "concise",
+              "insufficient",
+              "missing",
+              "excluded",
+              "omitted",
+              "no_evidence"
+            ],
+            "title": "Coverage"
+          },
+          "claims_given": {
+            "type": "integer",
+            "title": "Claims Given"
+          },
+          "claims_narrated": {
+            "type": "integer",
+            "title": "Claims Narrated"
+          },
+          "narration_ms": {
+            "type": "integer",
+            "title": "Narration Ms"
+          },
+          "definition_available": {
+            "type": "boolean",
+            "title": "Definition Available"
+          },
+          "definition_narrated": {
+            "type": "boolean",
+            "title": "Definition Narrated"
+          },
+          "segment_indexes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Segment Indexes"
+          },
+          "scene_count": {
+            "type": "integer",
+            "title": "Scene Count"
+          },
+          "rendered": {
+            "type": "boolean",
+            "title": "Rendered"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "off_topic_segment_indexes": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Off Topic Segment Indexes"
+          },
+          "below_minimum": {
+            "type": "boolean",
+            "title": "Below Minimum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "topic_id",
+          "title",
+          "depth",
+          "status",
+          "coverage",
+          "claims_given",
+          "claims_narrated",
+          "narration_ms",
+          "definition_available",
+          "definition_narrated",
+          "segment_indexes",
+          "scene_count",
+          "rendered",
+          "reasons",
+          "off_topic_segment_indexes",
+          "below_minimum"
+        ],
+        "title": "TopicCoverageResponse",
+        "description": "One inventoried topic and what the lesson did with it (``domain.topic_coverage``)."
+      },
+      "TopicDecisionsRequest": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "accepted",
+              "rejected"
+            ],
+            "title": "Status"
+          },
+          "topic_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "minItems": 1,
+            "title": "Topic Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "topic_ids"
+        ],
+        "title": "TopicDecisionsRequest",
+        "description": "One review decision for several topics of the project at once (``status`` is \"accepted\",\n\"proposed\" - Needs review - or \"rejected\"). ``topic_ids`` are topics of *this* project; one\nthat is not makes the whole request a 404 and changes nothing."
+      },
       "TopicEvidenceResponse": {
         "properties": {
           "source_chunk_id": {
@@ -9033,7 +9920,7 @@
               "maxLength": 2000
             },
             "type": "array",
-            "maxItems": 200,
+            "maxItems": 2000,
             "minItems": 1,
             "title": "Keywords"
           }

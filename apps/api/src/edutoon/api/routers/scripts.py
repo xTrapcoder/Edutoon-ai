@@ -35,8 +35,9 @@ from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.api.dependencies import IdempotencyKey, RedisDep, ScriptLLMDep, get_current_user
-from edutoon.api.policies import require_admin_for_project
+from edutoon.api.policies import require_member_for_project
 from edutoon.api.schemas.scripts import (
+    ScriptCoverageResponse,
     ScriptDetailResponse,
     ScriptGenerateRequest,
     ScriptListResponse,
@@ -46,13 +47,15 @@ from edutoon.core.pagination import DEFAULT_PAGE_SIZE
 from edutoon.db.session import get_session
 from edutoon.services import idempotency as idempotency_service
 from edutoon.services import projects as projects_service
+from edutoon.services import script_word_limit
 from edutoon.services import scripts as scripts_service
+from edutoon.services import topic_coverage as topic_coverage_service
 from edutoon.services.users import UserRecord
 
 router = APIRouter(
     prefix="/projects/{project_id}/scripts",
     tags=["scripts"],
-    dependencies=[Depends(require_admin_for_project)],
+    dependencies=[Depends(require_member_for_project)],
 )
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]
@@ -108,13 +111,25 @@ async def list_scripts(
     limit: int = DEFAULT_PAGE_SIZE,
     cursor: str | None = None,
 ) -> ScriptListResponse:
-    await projects_service.get_project(session, project_id=project_id, owner_id=current_user.id)
+    project = await projects_service.get_project(
+        session, project_id=project_id, owner_id=current_user.id
+    )
 
     page = await scripts_service.list_scripts(
         session, project_id=project_id, limit=limit, cursor=cursor
     )
+    word_counts = await scripts_service.script_word_counts(
+        session, project_id=project_id, scripts=page.items
+    )
+    # The word limit belongs to Keywords Mode: ``None`` for a PDF project.
+    word_limit = script_word_limit.limit_for_project(project.source_type)
     return ScriptListResponse(
-        items=[ScriptResponse.from_record(script) for script in page.items],
+        items=[
+            ScriptResponse.from_record(
+                script, word_count=word_counts.get(script.id), word_limit=word_limit
+            )
+            for script in page.items
+        ],
         next_cursor=page.next_cursor,
     )
 
@@ -138,6 +153,25 @@ async def get_script(
         script_id=script_id,
     )
     return ScriptDetailResponse.from_detail(detail)
+
+
+@router.get("/{script_id}/coverage")
+async def get_script_coverage(
+    project_id: UUID,
+    script_id: UUID,
+    current_user: CurrentUser,
+    session: Session,
+) -> ScriptCoverageResponse:
+    """The topic-coverage report for a script: every topic the project's extraction found, and for
+    each whether the lesson explains it fully, concisely, insufficiently or not at all - measured
+    from the narrated claims, the narration time, the scenes and the latest rendered video, never
+    from a title appearing (``domain.topic_coverage``). Computed fresh on every read. Two-level
+    ownership check as on the detail route.
+    """
+    coverage = await topic_coverage_service.get_script_coverage(
+        session, project_id=project_id, owner_id=current_user.id, script_id=script_id
+    )
+    return ScriptCoverageResponse.from_coverage(coverage)
 
 
 @router.post("/{script_id}/approval", status_code=status.HTTP_200_OK)

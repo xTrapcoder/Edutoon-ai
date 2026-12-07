@@ -4,7 +4,7 @@ import { FileText, UploadCloud, X } from 'lucide-react';
 import { useId, useRef, useState, type DragEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { formatBytes } from '@/lib/format';
-import { MAX_UPLOAD_MB, PPTX_MIME, type FileKind } from './wizard-model';
+import { MAX_PDF_PAGES, MAX_UPLOAD_MB, PPTX_MIME, type FileKind } from './wizard-model';
 
 interface FileDropzoneProps {
   /** Which kind of file to ask for; a PDF unless said otherwise. */
@@ -61,7 +61,9 @@ export function FileDropzone({ kind = 'pdf', file, onChange, error, disabled }: 
           <span className="text-brand-700 underline">browse</span>
         </span>
         <span className="mt-1 text-[13px] text-ink-500">
-          {deck ? '.pptx files' : 'PDF files'} up to {MAX_UPLOAD_MB} MB
+          {deck
+            ? `.pptx files up to ${MAX_UPLOAD_MB} MB`
+            : `PDF files up to ${MAX_PDF_PAGES} pages and ${MAX_UPLOAD_MB} MB`}
         </span>
         <input
           ref={inputRef}

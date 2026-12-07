@@ -18,7 +18,7 @@ from edutoon.domain import render as r
 from edutoon.domain import render_animation as anim
 from edutoon.domain.storyboard_template import TEMPLATES, validate_scene_content
 from edutoon.providers.renderer import ChunkSpec, PillowFfmpegRenderer
-from edutoon.providers.renderer.compositor import SceneCompositor, background
+from edutoon.providers.renderer.compositor import SceneCompositor, empty_frame
 from tests.render_helpers import requires_ffmpeg, scene_content
 from tests.visual_corpus import comparison, components, cycle, flow
 
@@ -46,7 +46,7 @@ def compositor(
 
 
 def ink(image) -> float:
-    bg = np.asarray(background(*image.size).convert("RGB"))
+    bg = np.asarray(empty_frame(*image.size).convert("RGB"))
     return float((np.asarray(image.convert("RGB")) != bg).any(axis=2).mean())
 
 
@@ -125,8 +125,10 @@ def test_a_scene_that_fades_out_ends_on_the_bare_background(template):
 @pytest.mark.parametrize("template", sorted(TEMPLATES))
 def test_between_two_scenes_of_one_topic_nothing_is_ever_blank_or_dim(template):
     scene = compositor(template, enter=0, exit_=0)
+    # Measured against the content box the scene is laid out in (the rest is the branding's).
+    floor = 0.005 * scene.box.scale**2
     for t in np.arange(0, DURATION_MS, 100):
-        assert ink(scene.frame(float(t))) > 0.005, f"{template} is blank at {t} ms"
+        assert ink(scene.frame(float(t))) > floor, f"{template} is blank at {t} ms"
     assert {scene._envelope(float(t)) for t in np.arange(0, DURATION_MS, 50)} == {1.0}  # noqa: SLF001
 
 
@@ -294,7 +296,7 @@ def _spec(enter, exit_):
 
 def _distance_from_background(image) -> float:
     """Mean absolute difference from the bare background, 0-255: how much of the scene is there."""
-    bg = np.asarray(background(*image.size).convert("RGB")).astype(int)
+    bg = np.asarray(empty_frame(*image.size).convert("RGB")).astype(int)
     return float(np.abs(np.asarray(image).astype(int) - bg).mean())
 
 

@@ -26,7 +26,7 @@ from edutoon.services.keyword_coverage import KeywordCoverageReport
 from edutoon.services.project_topics import TopicWithEvidence
 
 # Request-size guards, not product limits (those are settings).
-_MAX_KEYWORDS_PER_REQUEST = 200
+_MAX_KEYWORDS_PER_REQUEST = 2_000  # well above MAX_USER_KEYWORDS, so the setting decides
 _MAX_TEXT_CHARS = 2_000
 
 _Text = Annotated[str, StringConstraints(max_length=_MAX_TEXT_CHARS)]
@@ -70,6 +70,18 @@ class TopicUpdateRequest(BaseModel):
             if name in self.model_fields_set and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null - omit it to leave it unchanged.")
         return self
+
+
+class TopicDecisionsRequest(BaseModel):
+    """One review decision for several topics of the project at once (``status`` is "accepted",
+    "proposed" - Needs review - or "rejected"). ``topic_ids`` are topics of *this* project; one
+    that is not makes the whole request a 404 and changes nothing.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: TopicStatus
+    topic_ids: Annotated[list[UUID], Field(min_length=1, max_length=_MAX_KEYWORDS_PER_REQUEST)]
 
 
 class KeywordCoverageItemResponse(BaseModel):

@@ -30,6 +30,19 @@ class PdfTooManyPagesError(PdfParseError):
         self.max_pages = max_pages
 
 
+def count_pages(content: bytes) -> int:
+    """How many pages ``content`` has, read from its page tree without extracting any text.
+
+    Raises :class:`PdfParseError` if it cannot be read as a PDF (corrupted, truncated, encrypted
+    in a way the page tree cannot be read, or otherwise malformed) - the same rule as
+    :func:`extract_pages`.
+    """
+    try:
+        return len(PdfReader(io.BytesIO(content)).pages)
+    except Exception as exc:  # noqa: BLE001 - see extract_pages
+        raise PdfParseError(str(exc)) from exc
+
+
 def extract_pages(content: bytes, *, max_pages: int | None = None) -> list[str]:
     """Return each page's extracted text, in page order.
 

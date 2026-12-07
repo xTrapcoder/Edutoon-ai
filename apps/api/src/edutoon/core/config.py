@@ -15,6 +15,7 @@ from pydantic import Field, ValidationError, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from edutoon.domain.render_animation import DEFAULT_FADE_IN_MS, DEFAULT_FADE_OUT_MS, MAX_FADE_MS
+from edutoon.domain.tts_voice import en_in_label_problem
 
 
 class Settings(BaseSettings):
@@ -46,7 +47,7 @@ class Settings(BaseSettings):
     LOG_LEVEL: str = "INFO"
     APP_BASE_URL: str = "http://localhost:3000"
     API_BASE_URL: str = "http://localhost:8000"
-    MAX_UPLOAD_BYTES: int = 104_857_600
+    MAX_UPLOAD_BYTES: int = 52_428_800
 
     # Roles and invitations (migration 0019). Nobody becomes a user by signing in: an identity
     # needs a pending invitation, or to be the first administrator below.
@@ -65,16 +66,64 @@ class Settings(BaseSettings):
     CLERK_INVITATION_REDIRECT_URL: str = ""
     INVITATION_TTL_DAYS: int = Field(default=7, ge=1, le=60)
 
-    # The product offers exactly five ways to make a video: a PDF, pasted text, a PDF with keywords,
-    # a PDF with natural-language instructions, and a scanned PDF (read by local OCR). A topic with
-    # no document ("topic only") is not offered and cannot be switched on: it is refused outright.
+    # How callers are identified (migration 0025; ``domain.anonymous_session``).
+    #
+    # ``anonymous`` (the owner's decision for the current release, 2026-11-03): nobody signs in.
+    # Each
+    # visitor is given a private session (``POST /v1/auth/anonymous``) and owns only their own
+    # projects; they are never an administrator. Clerk tokens are still accepted, so a person who
+    # holds one keeps their role. ``clerk``: the original behaviour - every request needs a verified
+    # Clerk token for an invited user, and no anonymous session can be created or used.
+    # Switching back is this one setting (and the web app's NEXT_PUBLIC_AUTH_MODE); nothing is
+    # rebuilt.
+    AUTH_MODE: Literal["clerk", "anonymous"] = "anonymous"
+    # No sign-in is for one person's own machine. Anywhere else (``ENVIRONMENT`` other than
+    # ``development`` or ``test``) anonymous mode is refused at start-up, so a company deployment
+    # cannot be left open by forgetting ``AUTH_MODE=clerk``. This switch is the deliberate
+    # exception: a public site with no sign-in, behind the limits below.
+    ANON_ALLOW_OUTSIDE_DEVELOPMENT: bool = False
+    # A public site with no sign-in can be used by anyone to spend compute, so every limit below is
+    # enforced by the API, not the web app. New sessions per client address per hour, and for the
+    # whole site per day (0 turns creation off: an emergency switch).
+    ANON_SESSIONS_PER_IP_PER_HOUR: int = Field(default=30, ge=1)
+    ANON_SESSIONS_PER_DAY: int = Field(default=5000, ge=0)
+    # Projects one visitor may hold at the same time.
+    ANON_MAX_PROJECTS: int = Field(default=10, ge=1)
+    # Visitors not seen for this long are removed, with their projects, by
+    # ``scripts/purge_anonymous_users.py``.
+    ANON_IDLE_RETENTION_DAYS: int = Field(default=30, ge=1)
+    # The local workspace (2026-11-04). Empty (the default) switches it off. Set to the email of an
+    # EXISTING signed-in account, a browser on this very machine that holds an anonymous session
+    # works as that account's projects instead of as a new empty visitor - so projects made before
+    # sign-in was switched off are reachable at the one normal address. It applies only when
+    # ENVIRONMENT is ``development``, the caller is the loopback address and the request carries no
+    # proxy-forwarding header (behind a proxy every caller would look local), and it never grants
+    # more than a visitor may do: no administration, no training screens. See
+    # ``domain.anonymous_session.local_workspace_applies``.
+    LOCAL_WORKSPACE_OWNER_EMAIL: str = ""
+
+    # The product offers exactly four ways to make a video: PDF -> video, keywords -> video, and
+    # PDF + keywords -> video (owner's decision, 2026-10-27), and pasted text -> video again
+    # (owner's decision, 2026-11-16, ``source_type: text``). A scanned PDF is still a PDF (its pages
+    # are read by local OCR), and instructions are an optional field of the two PDF modes.
+    #
+    # Keywords -> video (``source_type: topic``) has no document to verify against, so its lesson
+    # rests on the language model's general knowledge: its claims are recorded ``general_knowledge``
+    # (never ``supported``, never cited), the video says so aloud in its first sentence and the UI
+    # labels it (``domain.general_knowledge``). Every other rule still applies to it: the script
+    # may only say what its claims say, and the sentence-level support check judges the narration
+    # against them. Set false to refuse the mode.
+    KEYWORD_ONLY_PROJECTS_ENABLED: bool = True
     # A PowerPoint deck project (``source_type: pptx``, the deterministic deck engine) is dormant:
     # off by default, refused with a 422 that says so; existing deck projects keep working.
     PPTX_PROJECTS_ENABLED: bool = False
-    # Free-text instructions on a project (``domain.instructions``): on, because "PDF +
-    # instructions" is one of the five modes. Set false to refuse them.
+    # Free-text instructions on a PDF project (``domain.instructions``): an optional field of the
+    # PDF modes. Set false to refuse them.
     INSTRUCTIONS_ENABLED: bool = True
-    MAX_PDF_PAGES: int = 300
+    # The most pages one uploaded PDF may have (owner's decision, 2026-10-30: strictly 50). A PDF
+    # over it is refused at upload, before it is stored, and never truncated. Independent of
+    # MAX_UPLOAD_BYTES. The cap is part of the rule, so a larger value is refused at start-up.
+    MAX_PDF_PAGES: int = Field(default=50, ge=1, le=50)
     # Local text recognition (OCR) for scanned or image-only PDF pages (``providers.ocr``): nothing
     # leaves this machine. A page whose own text layer has next to nothing is read by OCR, but only
     # when the PDF has at most OCR_MAX_PAGES such pages - recognition costs seconds a page, and
@@ -128,6 +177,12 @@ class Settings(BaseSettings):
     OLLAMA_TIMEOUT_SECONDS: float = Field(default=900.0, ge=10)
     OLLAMA_DISABLE_THINKING: bool = False
     EMBEDDING_MAX_INPUT_TOKENS: int = Field(default=8192, ge=4, le=8192)
+    # OLLAMA_EMBED_ON_CPU runs the (small) local embedding model on the CPU. Measured 2026-10-29 on
+    # a 4 GB GPU: with both models on the GPU, every claim's embedding evicted the language model
+    # and the next judge call reloaded it (4.4 GB, ~5-7 s, prompt cache lost) - 203 loads in one
+    # day's log. On the CPU the embedding model never competes for GPU memory. Vectors are the same
+    # model's; only where it runs changes.
+    OLLAMA_EMBED_ON_CPU: bool = True
     #
     # The in-process spend guard (``services.spend_guard``; the application has no billing, so
     # the provider consoles' own spend limits are the real ceiling - set them before any real
@@ -163,6 +218,12 @@ class Settings(BaseSettings):
     # long script spends minutes on it - the price of not reading unsupported sentences aloud. Off
     # only to measure, or for a model too weak to judge.
     SCRIPT_SUPPORT_CHECK_ENABLED: bool = True
+    # The model that judges each sentence; empty means the script's own model (SCRIPT_LLM_MODEL).
+    # A smaller one (e.g. qwen2.5:3b-instruct) is faster, but it is a yes/no judgement that decides
+    # what the learner hears, so change it only after ``scripts/check_support_judge.py --eval
+    # --model ...`` shows it is as accurate on fair paraphrases and on unsupported additions
+    # (measured 2026-10-28: see docs/requirements-checklist-2026-10-27.md, R8).
+    SUPPORT_CHECK_LLM_MODEL: str = ""
     # When the writer cannot produce wording a topic's claims support (even after rewrites and
     # removals), read the topic's verified claims out as they stand instead of failing the whole
     # script. Off to get the old behaviour: the generation fails.
@@ -176,8 +237,16 @@ class Settings(BaseSettings):
     # the support check, which left lessons ending abruptly. Off to leave the script as the
     # writer and the checks produced it.
     SCRIPT_FIXED_CLOSING: bool = True
+    # A script that does not begin by naming its subject gets a short fixed opening made of the
+    # accepted topic titles (domain.script_opening).
+    SCRIPT_FIXED_OPENING: bool = True
     MAX_CLAIMS_PER_GENERATION: int = 40
-    SCRIPT_WORDS_PER_MINUTE: int = 150
+    # How many words a minute of narration holds - what a script's length is planned and estimated
+    # with. Matches the narration voice's measured pace with its default style and pauses (138 a
+    # minute on a four-sentence passage, lower on short ones; scripts/measure_narration_pace.py,
+    # 2026-10-28), so a script sized for a target fills about that target once spoken. It was 150
+    # while the voice spoke at its trained speed with no added pauses (160 words a minute).
+    SCRIPT_WORDS_PER_MINUTE: int = 135
     # How many words a minute a *PowerPoint deck* lesson is planned at (``domain.deck_plan``). A
     # deck's length comes from the words it is given, so the pace has to be the real pace of the
     # narrator. Piper's ``en_GB-cori-medium`` at its defaults was measured at 163 words a minute
@@ -194,7 +263,25 @@ class Settings(BaseSettings):
     # from (the domain never reads configuration itself). ``ge=1`` rejects a
     # nonsensical value at start-up rather than mid-job.
     TOPIC_INPUT_BUDGET_CHARS: int = Field(default=48_000, ge=1)
-    MAX_TOPICS_PER_EXTRACTION: int = Field(default=30, ge=1)
+    # Since 2026-10-27 an extraction reads the *whole* document, part by part
+    # (``domain.topic_batches``): each part ("window") is at most
+    # ``TOPIC_INPUT_BUDGET_CHARS`` of passage text and one model call, whose
+    # answer holds at most ``MAX_TOPICS_PER_EXTRACTION`` topics. Neither bounds
+    # the document any more - a longer one is simply more windows. What bounds
+    # one project is ``MAX_TOPICS_PER_PROJECT`` (the merged inventory, a
+    # resource ceiling on what one review page and one script plan handle) and
+    # ``TOPIC_EXTRACTION_MAX_WINDOWS`` (the calls one extraction may make; at
+    # the default budget that is about 2.9 million characters, far beyond
+    # ``MAX_PDF_PAGES``). A document over either is refused or reported, never
+    # cut silently. ``TOPIC_SEEDS_PER_WINDOW`` is how many of the user's
+    # keywords one call is asked to answer for.
+    MAX_TOPICS_PER_EXTRACTION: int = Field(default=40, ge=1)
+    MAX_TOPICS_PER_PROJECT: int = Field(default=400, ge=1)
+    TOPIC_EXTRACTION_MAX_WINDOWS: int = Field(default=60, ge=1)
+    TOPIC_SEEDS_PER_WINDOW: int = Field(default=25, ge=1)
+    # The most keywords one project may be given (web: ``MAX_KEYWORDS``). A resource ceiling on the
+    # review page, not a topic cap: keywords are read in batches of ``TOPIC_SEEDS_PER_WINDOW``.
+    MAX_USER_KEYWORDS: int = Field(default=500, ge=1)
     MAX_TOPIC_DEPTH: int = Field(default=3, ge=1)
     MAX_TOPIC_TITLE_CHARS: int = Field(default=120, ge=1)
     MAX_TOPIC_SUMMARY_CHARS: int = Field(default=400, ge=1)
@@ -241,22 +328,35 @@ class Settings(BaseSettings):
     # section's call.
     #
     # ``MIN_SECTION_DURATION_MS`` is the floor every accepted topic's section
-    # receives before evidence-proportional duration is added on top, and is
-    # also the enqueue-time check that a project has not accepted more topics
-    # than its target duration can give each a floor (rule: never silently
-    # squeeze a topic).
+    # receives before evidence-proportional duration is added on top. It is the
+    # *preferred* floor - the depth each topic ought to get when the target has
+    # the time. When too many topics are accepted for every one to get it, the
+    # service falls back to ``ABSOLUTE_MIN_SECTION_DURATION_MS`` and flags the
+    # generation as "concise coverage" (``services.scripts``).
+    #
+    # ``ABSOLUTE_MIN_SECTION_DURATION_MS`` is the shortest a section may ever
+    # run and still make sense - below this the narration becomes a line of
+    # text, not a lesson. A generation whose topics cannot each receive even
+    # this is refused with a clear remedy. Added 2026-10-27 for the owner's
+    # "dynamic topic count" rule; 10 s matches the shortest coherent
+    # lesson-section measured on real narrations.
     #
     # ``MAX_SECTION_DURATION_MS`` is a *per provider call* ceiling, not a cap on
     # a topic's total budget: a topic allocated more than this is split into
     # several ordered sub-sections (same ``topic_id``), never one huge call.
     MIN_SECTION_DURATION_MS: int = Field(default=30_000, ge=1)
+    ABSOLUTE_MIN_SECTION_DURATION_MS: int = Field(default=10_000, ge=1_000)
     MAX_SECTION_DURATION_MS: int = Field(default=300_000, ge=1)
 
     # How many accepted topics one generation may cover - bounds worst-case
     # provider-call count and cost independently of how many topics a project
     # happens to have accepted. Enforced at enqueue time (a clear validation
-    # error, never a silent drop of the excess topics).
-    MAX_SCRIPT_SECTIONS: int = Field(default=20, ge=1)
+    # error, never a silent drop of the excess topics). This is a *resource*
+    # ceiling, not a quality one - the quality floor is MIN_SECTION_DURATION_MS
+    # (and its ABSOLUTE_MIN sibling below). It was 20 until 2026-10-27, when
+    # per the owner's "dynamic topic count" rule it was raised so a project with
+    # many topics can be covered concisely rather than refused outright.
+    MAX_SCRIPT_SECTIONS: int = Field(default=60, ge=1)
 
     # How many of a topic's own supported claims one section's provider call may
     # see - the oldest-first, deterministically chosen subset when a topic has
@@ -270,6 +370,28 @@ class Settings(BaseSettings):
     # duration is a target for a not-yet-real TTS estimate, never a hard gate
     # (only structural/provenance failures reject a script).
     SCRIPT_DURATION_TOLERANCE: float = Field(default=0.15, gt=0, lt=1)
+    # Whether a script still more than ``SCRIPT_DURATION_TOLERANCE`` over its target after writing
+    # (and the correction pass) is brought back to the target by leaving out whole passages - never
+    # a topic's last explanation or its definition (``domain.script_ceiling``). When every topic is
+    # down to its last explanation the script stays longer than asked and its result says so.
+    SCRIPT_FIT_TO_TARGET: bool = True
+    # The most words a complete script may hold (owner, 2026-11-06). A hard limit, enforced by code
+    # before a script is saved (``domain.script_words``): the lesson is planned for the shorter of
+    # the target and this many words' length, whole passages are left out if the writer overshoots,
+    # and a script still over it is failed, never saved as ready. 500 words is about 3 min 42 s.
+    MAX_SCRIPT_WORDS: int = Field(default=500, ge=10)
+    # A selected topic the support check left under MIN_TOPIC_EXPLANATION_MS is given back its own
+    # unnarrated verified claims, read out as they stand, up to the minimum (domain.topic_floor);
+    # one with none left stays short and is reported. False leaves it short (still reported).
+    SCRIPT_TOP_UP_TO_FLOOR: bool = True
+    # Topic selection (owner's rule, 2026-10-29): every topic in a lesson gets at least
+    # MIN_TOPIC_EXPLANATION_MS of estimated narration - a real explanation (20 s, the coverage
+    # report's "full" threshold, plus 15 %: real narration runs a little under its estimate). When
+    # the accepted topics cannot all have it within the target, the lesson explains those that fit
+    # (the user's own keyword topics first, then the best evidenced) and reports the others.
+    # False restores the earlier rule: every accepted topic, concisely or in shared sections.
+    TOPIC_SELECTION_ENABLED: bool = True
+    MIN_TOPIC_EXPLANATION_MS: int = Field(default=23_000, ge=1_000)
 
     # The evidence-per-minute guard (``domain.evidence_sufficiency``): the most narration one
     # *supported* claim is allowed to carry, in seconds. A script is refused, before any paid call,
@@ -314,19 +436,36 @@ class Settings(BaseSettings):
     # substitution it is, never silently presented as Indian English.
     PIPER_VOICES_DIR: str = "var/piper-voices"
     PIPER_VOICE_EN_GB: str = "en_GB-cori-medium"
-    PIPER_VOICE_EN_IN: str = "en_GB-cori-medium"
-    PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = True
+    #
+    # The English (India) voice is the genuine Indian-English en_IN-navgurukul_spicor-medium
+    # (domain.tts_voice.KNOWN_VOICES; AGPL-3.0; `scripts/download_piper_voices.py`). The owner
+    # listened to it against the British voice and accepted its licence on 2026-10-31, so it is
+    # the default. An English (India) project is never narrated by a British voice: with a
+    # stand-in configured, narration is refused (domain.tts_voice.narration_voice_problem), and
+    # start-up refuses a label that disagrees with the voice (en_in_label_problem).
+    PIPER_VOICE_EN_IN: str = "en_IN-navgurukul_spicor-medium"
+    PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE: bool = False
 
-    # How Piper speaks. The defaults are exactly how ``en_GB-cori-medium`` was trained, which
-    # pauses naturally between sentences and speaks 130 to 165 words a minute depending on the words
-    # (measured; see apps/api/README.md, "Text-to-speech"). PIPER_LENGTH_SCALE stretches speech
-    # (1.1 is about 10% slower, 0.9 faster); PIPER_NOISE_SCALE and PIPER_NOISE_W_SCALE are how much
-    # the pitch and the rhythm of each sentence may vary (higher is livelier, too high is unsteady).
+    # How Piper speaks. Trained, ``en_GB-cori-medium`` speaks about 160 words a minute with
+    # 240-460 ms between sentences - reported as too fast to follow (2026-10-27). Since 2026-10-28
+    # the default is 15% slower (length 1.15, Piper's own duration model - not a stretch of the
+    # audio) with 400 ms added between sentences and 600 ms at the end of each passage: about 138
+    # words a minute, 570-680 ms between sentences (measured: scripts/measure_narration_pace.py).
+    # PIPER_LENGTH_SCALE: 1.1 is about 10% slower, 0.9 faster; PIPER_NOISE_SCALE and
+    # PIPER_NOISE_W_SCALE are how much the pitch and the rhythm of each sentence may vary (higher
+    # is livelier, too high is unsteady).
     # Anything other than the trained values is part of the narration's fingerprint, so changing
     # one re-narrates rather than mixing two ways of speaking in one video.
-    PIPER_LENGTH_SCALE: float = Field(default=1.0, gt=0.5, le=2.0)
+    PIPER_LENGTH_SCALE: float = Field(default=1.15, gt=0.5, le=2.0)
     PIPER_NOISE_SCALE: float = Field(default=0.667, ge=0, le=1.5)
     PIPER_NOISE_W_SCALE: float = Field(default=0.8, ge=0, le=1.5)
+    # Silence inserted between sentences of one passage, and at the end of every passage (so the
+    # next one - often the next topic - does not start on the last word). Piper itself writes each
+    # sentence's audio straight after the last one; these are real pauses in the recording, never a
+    # stretch of the speech. Part of the narration's fingerprint, like the values above; 0 turns
+    # each off.
+    PIPER_SENTENCE_PAUSE_MS: int = Field(default=400, ge=0, le=2_000)
+    PIPER_SEGMENT_END_PAUSE_MS: int = Field(default=600, ge=0, le=3_000)
 
     # Safety caps on one synthesis job, all generous defaults - never required, never
     # meant to bind in ordinary use. MAX_TTS_CHARS_PER_CALL bounds one internal Piper
@@ -398,7 +537,7 @@ class Settings(BaseSettings):
     # AAC patent licensing, which is a separate business/legal decision
     # (apps/api/README.md, "Video rendering").
     #
-    # MAX_RENDER_DURATION_MS is the longest video one render may produce (30 minutes today;
+    # MAX_RENDER_DURATION_MS is the longest video one render may produce (10 minutes today;
     # the chunked design itself does not depend on it). It is the single source of truth for
     # "the longest video this product can make end to end", so it is also the longest *target* a
     # script will be written for (``services.scripts``) - writing, narrating and storyboarding a
@@ -415,7 +554,7 @@ class Settings(BaseSettings):
     FFMPEG_BINARY: str = "ffmpeg"
     FFPROBE_BINARY: str = "ffprobe"
     RENDER_VIDEO_ENCODER: Literal["libx264", "h264_nvenc"] = "libx264"
-    MAX_RENDER_DURATION_MS: int = Field(default=1_800_000, ge=1_000)
+    MAX_RENDER_DURATION_MS: int = Field(default=600_000, ge=1_000)
     RENDER_WORK_DIR: str = ""
     RENDER_MIN_FREE_DISK_MB: int = Field(default=1024, ge=0)
     RENDER_CONCURRENCY: int = Field(default=2, ge=1, le=16)
@@ -428,6 +567,12 @@ class Settings(BaseSettings):
     # fingerprint of the scenes that fade, so changing one re-renders only those scenes.
     RENDER_FADE_IN_MS: int = Field(default=DEFAULT_FADE_IN_MS, ge=0, le=MAX_FADE_MS)
     RENDER_FADE_OUT_MS: int = Field(default=DEFAULT_FADE_OUT_MS, ge=0, le=MAX_FADE_MS)
+    # The presenter: a small teacher figure drawn beside the content of every landscape scene, in a
+    # gutter of its own at the right (the content is laid out narrower beside it, never under it).
+    # It points at the content as each scene's content comes in, then rests, and blinks; it is not
+    # lip-synced. Off by default: it changes every frame's layout (and so every chunk's
+    # fingerprint), and needs the owner's approval of how it looks (providers.renderer.presenter).
+    RENDER_PRESENTER_ENABLED: bool = False
 
     # Mirrors the other STALE_AFTER_SECONDS settings: how long a render_video job may sit
     # "running" with no worker holding it before it is treated as abandoned by a crashed
@@ -440,11 +585,38 @@ class Settings(BaseSettings):
     INDEXING_STALE_AFTER_SECONDS: int = Field(default=3600, ge=60)
 
     @model_validator(mode="after")
+    def _no_sign_in_only_on_a_development_machine(self) -> Settings:
+        if (
+            self.AUTH_MODE == "anonymous"
+            and self.ENVIRONMENT not in ("development", "test")
+            and not self.ANON_ALLOW_OUTSIDE_DEVELOPMENT
+        ):
+            raise ValueError(
+                f"AUTH_MODE=anonymous (no sign-in) is refused when ENVIRONMENT={self.ENVIRONMENT}. "
+                "Set AUTH_MODE=clerk for invited users only."
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _en_in_voice_is_labelled_for_what_it_is(self) -> Settings:
+        problem = en_in_label_problem(
+            self.PIPER_VOICE_EN_IN, is_temporary_substitute=self.PIPER_EN_IN_IS_TEMPORARY_SUBSTITUTE
+        )
+        if problem is not None:
+            raise ValueError(problem)
+        return self
+
+    @model_validator(mode="after")
     def _section_duration_bounds_are_consistent(self) -> Settings:
         if self.MAX_SECTION_DURATION_MS < self.MIN_SECTION_DURATION_MS:
             raise ValueError(
                 "MAX_SECTION_DURATION_MS must be >= MIN_SECTION_DURATION_MS "
                 f"({self.MAX_SECTION_DURATION_MS} < {self.MIN_SECTION_DURATION_MS})."
+            )
+        if self.ABSOLUTE_MIN_SECTION_DURATION_MS > self.MIN_SECTION_DURATION_MS:
+            raise ValueError(
+                "ABSOLUTE_MIN_SECTION_DURATION_MS must be <= MIN_SECTION_DURATION_MS "
+                f"({self.ABSOLUTE_MIN_SECTION_DURATION_MS} > {self.MIN_SECTION_DURATION_MS})."
             )
         return self
 

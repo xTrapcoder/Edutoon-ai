@@ -121,7 +121,56 @@ describe('Narration (Phase 8)', () => {
     });
   });
 
-  it("labels an en-IN project's narration as a temporary British-English substitute", async () => {
+  const narratedWith = (audio: ReturnType<typeof segmentAudio>) =>
+    synthesisStatus({
+      script: { ...approvedDetail, measured_duration_ms: 62_000 },
+      segments: approvedDetail.segments.map((segment) => ({
+        id: segment.id,
+        segment_index: segment.segment_index,
+        estimated_duration_ms: segment.estimated_duration_ms,
+        audio,
+      })),
+    });
+
+  it("labels an en-IN project's narration as a temporary British-English substitute when it is one", async () => {
+    serveProject({
+      project: project({ language: 'en-IN' }),
+      ...ready,
+      scripts: [approvedDetail],
+      scriptDetail: approvedDetail,
+      synthesisStatus: narratedWith(
+        segmentAudio({ voice_model: 'en_GB-cori-medium', is_temporary_voice_substitute: true }),
+      ),
+    });
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    expect(
+      await screen.findByText(/genuine Indian-English voice isn.t available/i),
+    ).toBeInTheDocument();
+  });
+
+  it('does not call a genuine Indian-English voice a stand-in', async () => {
+    serveProject({
+      project: project({ language: 'en-IN' }),
+      ...ready,
+      scripts: [approvedDetail],
+      scriptDetail: approvedDetail,
+      synthesisStatus: narratedWith(
+        segmentAudio({
+          voice_model: 'en_IN-navgurukul_spicor-medium',
+          is_temporary_voice_substitute: false,
+        }),
+      ),
+    });
+
+    renderProjectPage(<ScriptPage />, 'script');
+
+    await screen.findByText(/all sections narrated/i);
+    expect(screen.queryByText(/genuine Indian-English voice/i)).toBeNull();
+  });
+
+  it('says nothing about the voice before an en-IN project has been narrated', async () => {
     serveProject({
       project: project({ language: 'en-IN' }),
       ...ready,
@@ -131,9 +180,8 @@ describe('Narration (Phase 8)', () => {
 
     renderProjectPage(<ScriptPage />, 'script');
 
-    expect(
-      await screen.findByText(/genuine Indian-English voice isn.t available/i),
-    ).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Narrate this script' });
+    expect(screen.queryByText(/genuine Indian-English voice/i)).toBeNull();
   });
 
   it('never shows the temporary-substitute note for an en-GB project', async () => {

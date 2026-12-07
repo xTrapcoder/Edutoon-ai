@@ -42,17 +42,18 @@ def is_premature_wrap_up(sentence: str) -> bool:
 
 
 def drop_repeated_openers(
-    segments: Sequence[ScriptSegmentDraft], *, words_per_minute: int
+    segments: Sequence[ScriptSegmentDraft], *, words_per_minute: int, announced: bool = False
 ) -> tuple[list[ScriptSegmentDraft], int]:
     """``segments`` with every announcement after the first, and every premature wrap-up, taken out,
     and how many sentences that was. A passage left empty is dropped unless it is its topic's last
-    one: a section is never left without a passage."""
+    one: a section is never left without a passage. ``announced`` says the lesson already has its
+    announcement (the fixed opening, ``domain.script_opening``), so none of these is the first."""
     topic_passages: dict[object, int] = {}
     for segment in segments:
         topic_passages[segment.topic_id] = topic_passages.get(segment.topic_id, 0) + 1
 
     kept: list[ScriptSegmentDraft] = []
-    seen_announcement = False
+    seen_announcement = announced
     removed = 0
     for segment in segments:
         sentences = split_sentences(segment.narration_text)

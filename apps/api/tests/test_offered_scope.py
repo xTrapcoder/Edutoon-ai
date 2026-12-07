@@ -1,10 +1,11 @@
-"""The product offers exactly five modes.
+"""The product offers exactly four modes.
 
-PDF, pasted text, PDF + keywords, PDF + instructions and a scanned PDF (read by local OCR, which is
-part of reading a PDF and needs no project setting). A topic with no document was removed on
-2026-10-18 and has no switch; a PowerPoint deck project is dormant (off by default); free-text
-instructions are on. Here the *defaults* are held, each refusal says what to do instead, and the
-offered modes still create normally.
+PDF -> video, keywords -> video and PDF + keywords -> video (owner's decision, 2026-10-27), and
+pasted text -> video again (owner's decision, 2026-11-16). A scanned PDF is a PDF (local OCR is
+part of reading one) and instructions are an optional field of the PDF modes.
+Keywords -> video is on by default (``KEYWORD_ONLY_PROJECTS_ENABLED``); a PowerPoint deck project
+is dormant (off by default). Here the *defaults* are held, each refusal says what to do instead,
+and the offered modes create normally.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from edutoon.domain.topic import (
 from edutoon.repositories import users as users_repo
 from edutoon.services import projects as projects_service
 
-SWITCHES = ("PPTX_PROJECTS_ENABLED", "INSTRUCTIONS_ENABLED")
+SWITCHES = ("PPTX_PROJECTS_ENABLED", "INSTRUCTIONS_ENABLED", "KEYWORD_ONLY_PROJECTS_ENABLED")
 
 
 @pytest.fixture
@@ -40,17 +41,17 @@ async def _owner(db_session):
     return await users_repo.create(db_session, email=f"{uuid4()}@example.com")
 
 
-def test_the_defaults_are_decks_off_instructions_on_and_no_topic_only_switch(default_scope) -> None:
+def test_the_defaults_are_decks_off_instructions_on_and_keywords_only_on(default_scope) -> None:
     settings = get_settings()
 
     assert settings.PPTX_PROJECTS_ENABLED is False
     assert settings.INSTRUCTIONS_ENABLED is True
-    assert not hasattr(settings, "KEYWORD_ONLY_PROJECTS_ENABLED")
+    assert settings.KEYWORD_ONLY_PROJECTS_ENABLED is True
 
 
 @pytest.mark.parametrize(
     ("source_type", "message"),
-    [("topic", KEYWORD_ONLY_UNSUPPORTED), ("pptx", PPTX_UNSUPPORTED)],
+    [("pptx", PPTX_UNSUPPORTED)],
 )
 async def test_a_project_outside_the_offered_modes_is_refused_with_a_reason(
     db_session, default_scope, source_type, message
@@ -65,8 +66,8 @@ async def test_a_project_outside_the_offered_modes_is_refused_with_a_reason(
     assert str(refused.value) == message
 
 
-@pytest.mark.parametrize("source_type", ["pdf", "text"])
-async def test_the_pdf_and_pasted_text_modes_still_create_normally(
+@pytest.mark.parametrize("source_type", ["pdf", "topic", "text"])
+async def test_the_pdf_keywords_and_pasted_text_modes_create_normally(
     db_session, default_scope, source_type
 ) -> None:
     owner = await _owner(db_session)
@@ -134,6 +135,6 @@ async def test_with_the_switch_off_instructions_are_refused_with_a_reason(
 
 def test_the_error_messages_say_what_to_do_instead() -> None:
     assert "Upload a PDF" in KEYWORD_ONLY_UNSUPPORTED
-    assert "paste your text" in KEYWORD_ONLY_UNSUPPORTED
+    assert "KEYWORD_ONLY_PROJECTS_ENABLED=false" in KEYWORD_ONLY_UNSUPPORTED
     assert "paste your text" in PPTX_UNSUPPORTED and "keywords" in PPTX_UNSUPPORTED
     assert "add keywords to a PDF" in INSTRUCTIONS_UNSUPPORTED

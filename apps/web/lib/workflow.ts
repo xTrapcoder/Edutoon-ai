@@ -1,6 +1,7 @@
 import type { Job, Project, Script, Source, Topic } from '@edutoon/contracts';
 import { isActiveJob, latestJobOfKind } from '@/lib/jobs';
-import { isFileProject, sourceWords } from '@/lib/source-kind';
+import { exceedsWordLimit } from '@/lib/script-limit';
+import { isFileProject, isKeywordsOnlyProject, sourceWords } from '@/lib/source-kind';
 
 /**
  * Where a project is in its journey, worked out from what the API actually returns.
@@ -20,9 +21,11 @@ export type StageId =
   | 'ready_for_topics'
   | 'extracting_topics'
   | 'topics_failed'
+  | 'topics_review'
   | 'topics_ready'
   | 'writing_script'
   | 'script_ready'
+  | 'script_over_limit'
   | 'script_failed'
   | 'approved';
 
@@ -43,9 +46,11 @@ export const STAGES: Record<StageId, StageMeta> = {
   ready_for_topics: { label: 'Ready for topics', tone: 'neutral', busy: false },
   extracting_topics: { label: 'Extracting topics', tone: 'info', busy: true },
   topics_failed: { label: 'Extraction failed', tone: 'danger', busy: false },
+  topics_review: { label: 'Topics need review', tone: 'warning', busy: false },
   topics_ready: { label: 'Topics ready', tone: 'brand', busy: false },
   writing_script: { label: 'Writing script', tone: 'info', busy: true },
   script_ready: { label: 'Script ready', tone: 'brand', busy: false },
+  script_over_limit: { label: 'Over the word limit', tone: 'danger', busy: false },
   script_failed: { label: 'Script failed', tone: 'danger', busy: false },
   approved: { label: 'Script approved', tone: 'success', busy: false },
 };
@@ -100,9 +105,11 @@ const STAGE_STEP: Record<StageId, number> = {
   ready_for_topics: 1,
   extracting_topics: 1,
   topics_failed: 1,
+  topics_review: 1,
   topics_ready: 1,
   writing_script: 2,
   script_ready: 2,
+  script_over_limit: 2,
   script_failed: 2,
   approved: 3,
 };
@@ -111,6 +118,7 @@ const FAILED_STAGES: ReadonlySet<StageId> = new Set([
   'source_failed',
   'topics_failed',
   'script_failed',
+  'script_over_limit',
 ]);
 
 const STEP_LABELS: Record<StepId, string> = {
@@ -138,6 +146,14 @@ export function deriveStage(input: WorkflowInput): StageId {
 
   const script = currentScript(scripts);
   if (script) {
+    // Over the word limit, a draft is not "ready" and an approved script is not "approved": it is a
+    // historical script that needs a new version (the API refuses everything built on it).
+    if (
+      (script.status === 'draft' || script.status === 'approved') &&
+      exceedsWordLimit(script, project)
+    ) {
+      return 'script_over_limit';
+    }
     switch (script.status) {
       case 'approved':
         return 'approved';
@@ -155,10 +171,19 @@ export function deriveStage(input: WorkflowInput): StageId {
   const extraction = latestJobOfKind(jobs, 'extract_topics');
   if (extraction && isActiveJob(extraction)) return 'extracting_topics';
 
+  // A keywords-only project never runs topic extraction, and a finished claim run is no proof that
+  // its topics were reviewed: the stage comes from the decisions stored on the topics themselves.
+  if (isKeywordsOnlyProject(project)) {
+    if (topics === undefined) return 'unknown';
+    if (topics.length === 0) return 'needs_source';
+    const undecided = topics.some((topic) => topic.status === 'proposed');
+    const accepted = topics.some((topic) => topic.status === 'accepted');
+    return undecided || !accepted ? 'topics_review' : 'topics_ready';
+  }
+
   const hasDerivedTopics = topics?.some((topic) => topic.origin !== 'user') ?? false;
   if (extraction?.status === 'failed' && !hasDerivedTopics) return 'topics_failed';
   if (hasDerivedTopics || extraction?.status === 'succeeded') return 'topics_ready';
-
   if (isFileProject(project)) {
     const source = sources?.[0];
     if (sources === undefined) return 'unknown';
@@ -173,7 +198,11 @@ export function deriveStage(input: WorkflowInput): StageId {
   return topics.length > 0 ? 'ready_for_topics' : 'needs_source';
 }
 
-function nextActionFor(stage: StageId, projectId: string): NextAction | null {
+function nextActionFor(
+  stage: StageId,
+  projectId: string,
+  keywordsOnly: boolean,
+): NextAction | null {
   const base = `/projects/${projectId}`;
   switch (stage) {
     case 'needs_source':
@@ -183,17 +212,20 @@ function nextActionFor(stage: StageId, projectId: string): NextAction | null {
     case 'reading_source':
       return { label: 'View progress', href: `${base}/topics` };
     case 'ready_for_topics':
-      return { label: 'Extract topics', href: `${base}/topics` };
+      return { label: keywordsOnly ? 'Review topics' : 'Extract topics', href: `${base}/topics` };
     case 'extracting_topics':
       return { label: 'View progress', href: `${base}/topics` };
     case 'topics_failed':
       return { label: 'Review and try again', href: `${base}/topics` };
+    case 'topics_review':
     case 'topics_ready':
       return { label: 'Review topics', href: `${base}/topics` };
     case 'writing_script':
       return { label: 'View progress', href: `${base}/script` };
     case 'script_ready':
       return { label: 'Review script', href: `${base}/script` };
+    case 'script_over_limit':
+      return { label: 'Write a new version', href: `${base}/script` };
     case 'script_failed':
       return { label: 'See what happened', href: `${base}/script` };
     case 'approved':
@@ -265,7 +297,7 @@ export function deriveWorkflow(input: WorkflowInput): Workflow {
     stage,
     meta,
     steps,
-    next: nextActionFor(stage, project.id),
+    next: nextActionFor(stage, project.id, isKeywordsOnlyProject(project)),
     script,
     source,
     usableTopicCount,

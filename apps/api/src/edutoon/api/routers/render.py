@@ -27,7 +27,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edutoon.api.dependencies import IdempotencyKey, RedisDep, StorageDep, get_current_user
-from edutoon.api.policies import require_admin_for_project
+from edutoon.api.policies import require_member_for_project
 from edutoon.api.schemas.jobs import JobResponse
 from edutoon.api.schemas.render import (
     Orientation,
@@ -47,7 +47,7 @@ from edutoon.services.users import UserRecord
 router = APIRouter(
     prefix="/projects/{project_id}",
     tags=["render"],
-    dependencies=[Depends(require_admin_for_project)],
+    dependencies=[Depends(require_member_for_project)],
 )
 
 CurrentUser = Annotated[UserRecord, Depends(get_current_user)]

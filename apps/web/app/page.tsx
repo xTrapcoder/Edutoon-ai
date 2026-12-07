@@ -1,4 +1,3 @@
-import { Show } from '@clerk/nextjs';
 import {
   ArrowRight,
   BookOpenCheck,
@@ -11,12 +10,13 @@ import {
   Video,
   Volume2,
 } from 'lucide-react';
-import Link from 'next/link';
+import { SignedInOnly, SignedOutOnly } from '@/components/auth/signed';
 import { Logo } from '@/components/brand/logo';
 import { ButtonLink } from '@/components/ui/button';
+import { isAnonymousMode } from '@/lib/auth/mode';
 
 const HIGHLIGHTS = [
-  'Works from a PDF or pasted text, with keywords to focus a PDF lesson',
+  'Works from a PDF (up to 50 pages and 50 MB), from keywords, or from both',
   'Topics come with the pages or slides they were drawn from',
   'Scripts are written only from claims checked against your source',
   'Nothing moves on until you approve it',
@@ -26,7 +26,7 @@ const FEATURES = [
   {
     icon: FileText,
     title: 'Start from your own material',
-    body: 'Upload a PDF or paste your text, and add keywords to focus a PDF lesson on the topics you want. Your source is the ground truth.',
+    body: 'Upload a PDF, and add keywords to focus the lesson on the topics you want. Your PDF is the ground truth; a keywords-only lesson is labelled as general knowledge.',
   },
   {
     icon: ListTree,
@@ -46,7 +46,7 @@ const FEATURES = [
 ] as const;
 
 const STEPS = [
-  ['Add your source', 'A PDF or pasted text, with your chosen length and language.'],
+  ['Add your source', 'A PDF, keywords or both, with your chosen length and language.'],
   ['Review the topics', 'Check the outline and the evidence behind each topic.'],
   ['Review the script', 'Read the cited script, one section at a time.'],
   ['Approve it', 'Lock in the script that the next stages will build on.'],
@@ -61,7 +61,7 @@ const AFTER_APPROVAL = [
 const FAQ = [
   {
     q: 'What can I upload?',
-    a: 'A PDF of up to 100 MB, or pasted text. With a PDF you can also add keywords for the topics you want covered.',
+    a: 'A PDF of up to 50 pages and 50 MB. You can add keywords for the topics you want covered, or give keywords alone for a general-knowledge lesson.',
   },
   {
     q: 'Does it make things up?',
@@ -154,16 +154,16 @@ export default function LandingPage() {
             </a>
           </nav>
           <div className="ml-auto md:ml-0">
-            <Show when="signed-in">
+            <SignedInOnly>
               <ButtonLink href="/dashboard" size="sm">
                 Open dashboard
               </ButtonLink>
-            </Show>
-            <Show when="signed-out">
+            </SignedInOnly>
+            <SignedOutOnly>
               <ButtonLink href="/sign-in" size="sm">
                 Sign in
               </ButtonLink>
-            </Show>
+            </SignedOutOnly>
           </div>
         </div>
       </header>
@@ -181,7 +181,7 @@ export default function LandingPage() {
                 <span className="text-brand-600">verified, cited script</span>
               </h1>
               <p className="mt-5 max-w-xl text-lg leading-8 text-ink-600">
-                Upload a PDF or paste your text. EduToon finds what is worth covering, checks each
+                Upload a PDF or type keywords. EduToon finds what is worth covering, checks each
                 claim against your source, and prepares a script for you to review and approve.
               </p>
               <ul className="mt-6 space-y-2.5">
@@ -193,7 +193,7 @@ export default function LandingPage() {
                 ))}
               </ul>
               <div className="mt-8 flex flex-wrap items-center gap-4">
-                <Show when="signed-in">
+                <SignedInOnly>
                   <ButtonLink
                     href="/dashboard"
                     size="lg"
@@ -201,24 +201,21 @@ export default function LandingPage() {
                   >
                     Open your dashboard
                   </ButtonLink>
-                </Show>
-                <Show when="signed-out">
+                </SignedInOnly>
+                <SignedOutOnly>
                   <ButtonLink
-                    href="/sign-up"
+                    href="/sign-in"
                     size="lg"
                     trailingIcon={<ArrowRight className="size-5" aria-hidden />}
                   >
-                    Get started
+                    Sign in
                   </ButtonLink>
-                  <Link
-                    href="/sign-in"
-                    className="text-sm font-semibold text-brand-700 hover:underline"
-                  >
-                    I already have an account
-                  </Link>
-                </Show>
+                  <span className="text-sm text-ink-500">For company employees by invitation.</span>
+                </SignedOutOnly>
               </div>
-              <p className="mt-4 text-[13px] text-ink-500">Secure sign-in with Clerk.</p>
+              {!isAnonymousMode ? (
+                <p className="mt-4 text-[13px] text-ink-500">Secure sign-in with Clerk.</p>
+              ) : null}
             </div>
             <PipelinePreview />
           </div>

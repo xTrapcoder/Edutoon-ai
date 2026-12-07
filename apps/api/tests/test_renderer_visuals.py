@@ -22,7 +22,7 @@ from edutoon.providers.renderer.compositor import (
     ACCENT,
     ACCENT_SOFT,
     SceneCompositor,
-    background,
+    empty_frame,
 )
 from tests.visual_corpus import comparison, components, cycle, flow, tree
 
@@ -58,7 +58,7 @@ def pixels(image) -> np.ndarray:
 
 
 def ink_fraction(image) -> float:
-    return float((pixels(image) != pixels(background(*image.size))).any(axis=2).mean())
+    return float((pixels(image) != pixels(empty_frame(*image.size))).any(axis=2).mean())
 
 
 def scene(template: str, visual: dict | None, **extra) -> dict:
@@ -110,7 +110,7 @@ def test_a_visual_scene_is_drawn_with_connectors_and_numbered_steps(orientation)
 def test_a_visual_on_a_split_scene_sits_beside_or_above_the_text(orientation):
     content = scene("split_text_illustration", flow(3))
     frame = frame_of("split_text_illustration", content, orientation)
-    changed = (pixels(frame) != pixels(background(*frame.size))).any(axis=2)
+    changed = (pixels(frame) != pixels(empty_frame(*frame.size))).any(axis=2)
     height, width = changed.shape
     if orientation == "horizontal":
         assert changed[:, : width // 2 - 20].any() and changed[:, width // 2 + 20 :].any()
@@ -187,7 +187,7 @@ def test_a_full_bleed_scene_without_a_visual_is_a_strong_statement_card(orientat
     frame = pixels(frame_of("full_bleed_illustration", content, orientation))
     height, width = frame.shape[:2]
     inset = frame[height // 2, width // 2]
-    assert tuple(inset) != tuple(pixels(background(width, height))[height // 2, width // 2])
+    assert tuple(inset) != tuple(pixels(empty_frame(width, height))[height // 2, width // 2])
     blue = (frame[..., 2].astype(int) - frame[..., 0].astype(int)) > 60
     assert blue.mean() > 0.4, "the card should fill most of the frame"
     white = np.all(frame > 235, axis=2)
@@ -354,32 +354,34 @@ def frame_hash(name: str, orientation: str) -> str:
 
 
 # Regenerate with the output of a scratch script calling frame_hash() for every entry of
-# GOLDEN_SCENES, but ONLY together with a deliberate bump of the drawing versions in domain.visual.
+# GOLDEN_SCENES, but ONLY together with a deliberate bump of the drawing versions in domain.visual
+# or of RENDERER_VERSION. Last regenerated 2026-10-27, when every frame gained the company branding
+# (logo, footer, content box) with RENDERER_VERSION "pillow-ffmpeg/6+zuari-ed47c275".
 GOLDEN_FRAMES = {
-    ("flow", "horizontal"): "29fc979aa3e0e53e",
-    ("flow", "vertical"): "cea0acab9b656eac",
-    ("cycle", "horizontal"): "52f5f6fe82d27264",
-    ("cycle", "vertical"): "af37245ae10963d2",
-    ("hierarchy", "horizontal"): "c360b614f890d0ce",
-    ("hierarchy", "vertical"): "e99a65e436572b12",
-    ("comparison", "horizontal"): "b52f72ffbb71de7b",
-    ("comparison", "vertical"): "46d1d907613e074e",
-    ("hub", "horizontal"): "08600e0986d2eb1f",
-    ("hub", "vertical"): "23ac1f429fe3aac0",
-    ("layers", "horizontal"): "8f020eddcd8d2d41",
-    ("layers", "vertical"): "7a243f334c27e76e",
-    ("fallback_parts", "horizontal"): "f4e6e2108ab9fbff",
-    ("fallback_parts", "vertical"): "c3a3611975daeaff",
-    ("fallback_text", "horizontal"): "37b80ea2c3f565fb",
-    ("fallback_text", "vertical"): "aa6351d61ff3c989",
-    ("fallback_statement", "horizontal"): "a5a57d9466a7bdf9",
-    ("fallback_statement", "vertical"): "b75bd75cb2b3f45d",
-    ("title", "horizontal"): "656afef101e388c8",
-    ("title", "vertical"): "84b409a225a59768",
-    ("bullets", "horizontal"): "72b6a64e2f3b8e5b",
-    ("bullets", "vertical"): "462fd0dcd4ec6b29",
-    ("formula", "horizontal"): "c9827f712a99262b",
-    ("formula", "vertical"): "afbc16a2736c1f0b",
+    ("flow", "horizontal"): "7a8d553d2233fc9e",
+    ("flow", "vertical"): "400cc980ab1f40e1",
+    ("cycle", "horizontal"): "3e1b380c34cab083",
+    ("cycle", "vertical"): "e3aa6a8a4a38272d",
+    ("hierarchy", "horizontal"): "fc433761744ff44c",
+    ("hierarchy", "vertical"): "4163da279f88c3ef",
+    ("comparison", "horizontal"): "25c24e623399b780",
+    ("comparison", "vertical"): "6074f9a793a0f34a",
+    ("hub", "horizontal"): "30b42ef3096b1c1f",
+    ("hub", "vertical"): "c59c5e13f4e8bc99",
+    ("layers", "horizontal"): "ebd6ecc2c9457e50",
+    ("layers", "vertical"): "975a2e6d3ba39210",
+    ("fallback_parts", "horizontal"): "814854eb3833d60e",
+    ("fallback_parts", "vertical"): "4b505d5161266651",
+    ("fallback_text", "horizontal"): "3ba6498a19d340fb",
+    ("fallback_text", "vertical"): "0969cb4698af7970",
+    ("fallback_statement", "horizontal"): "6ab701be803bf51b",
+    ("fallback_statement", "vertical"): "c0ec93a4f39111d0",
+    ("title", "horizontal"): "025b39d968cbf94c",
+    ("title", "vertical"): "bd37e9380f2d7021",
+    ("bullets", "horizontal"): "b340b7d7edd17b13",
+    ("bullets", "vertical"): "e3565d73efbd43b0",
+    ("formula", "horizontal"): "4f7c61400b901e6e",
+    ("formula", "vertical"): "4c36952bb01cc611",
 }
 
 

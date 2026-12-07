@@ -92,8 +92,11 @@ async def test_multiple_chunks_are_concatenated_into_one_continuous_file(tmp_pat
 
     # Chunked vs. single-call synthesis of (nearly) the same text should
     # produce comparable durations - not wildly different lengths, which
-    # would suggest a chunk was dropped, corrupted, or double-written.
-    assert abs(result.duration_ms - single.duration_ms) < 500
+    # would suggest a chunk was dropped, corrupted, or double-written (each
+    # chunk is about half the audio). Piper's own durations vary from run to
+    # run, so the margin is relative: a fixed 500 ms failed once at 546 ms
+    # (2026-10-29) with both files complete.
+    assert abs(result.duration_ms - single.duration_ms) < single.duration_ms * 0.25
 
 
 async def test_empty_chunks_are_rejected():

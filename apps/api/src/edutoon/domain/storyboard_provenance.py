@@ -96,12 +96,17 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Final, Literal
 
-from edutoon.domain.storyboard_template import BULLET_MAX_CHARS, MAX_BULLETS, MIN_BULLETS
+from edutoon.domain.storyboard_template import (
+    BULLET_MAX_CHARS,
+    MAX_BULLETS,
+    MIN_BULLETS,
+    SPLIT_TEXT_MAX_CHARS,
+)
 from edutoon.domain.visual import ENUM_FIELDS, STRUCTURAL_INDEX_FIELDS, with_visual_dropped
 
 _WORD_RE = re.compile(r"[A-Za-z][A-Za-z'-]*")
@@ -466,10 +471,9 @@ def _fit(text: str, limit: int) -> str:
     return " ".join(words)
 
 
-def _split_one_sentence(sentence: str) -> list[str]:
-    """A single sentence as two or three whole-phrase pieces: at its commas and semicolons (a piece
-    under three words joins its neighbour), else at the conjunction nearest its middle, else in
-    half. Never at every "and": "After animals and plants die" is one phrase."""
+def _clause_pieces(sentence: str) -> list[str]:
+    """``sentence`` cut at its commas and semicolons into whole phrases; a piece under three words
+    joins its neighbour, so "Now, let's talk about X" stays one piece."""
     parts = [p for p in re.split(r"[;:]\s+|,\s+", sentence.strip()) if p.strip()]
     pieces: list[str] = []
     carry = ""
@@ -483,6 +487,14 @@ def _split_one_sentence(sentence: str) -> list[str]:
             pieces[-1] = f"{pieces[-1]}, {carry}"
         else:
             pieces.append(carry)
+    return pieces
+
+
+def _split_one_sentence(sentence: str) -> list[str]:
+    """A single sentence as two or three whole-phrase pieces: at its commas and semicolons (a piece
+    under three words joins its neighbour), else at the conjunction nearest its middle, else in
+    half. Never at every "and": "After animals and plants die" is one phrase."""
+    pieces = _clause_pieces(sentence)
     if len(pieces) >= MIN_BULLETS:
         return pieces
     words = sentence.split()
@@ -514,10 +526,104 @@ def safe_text_only_content(narration_text: str) -> dict[str, object] | None:
         ]
     else:
         pieces = []
-    pieces = [piece for piece in pieces if piece][:MAX_BULLETS]
+    # A piece cut from the middle of a sentence starts a slide line, so it starts with a capital.
+    pieces = [piece[0].upper() + piece[1:] for piece in pieces if piece][:MAX_BULLETS]
     if len(pieces) < MIN_BULLETS:
         return None
     return {"bullets": pieces, FALLBACK_MARKER: True}
+
+
+def safe_text_only_scene(narration_text: str) -> tuple[str, dict[str, object]] | None:
+    """The plain-text replacement for a scene that cannot be kept: ``(template, content)``.
+
+    One sentence that has no comma or semicolon to break at (or only a conjunction or the middle
+    of it) is shown whole, as a statement card (``split_text_illustration`` with no diagram), rather
+    than cut into two bullets that start or end mid-phrase ("We then build the" / "ANN using a
+    Sequential model"). Everything else is :func:`safe_text_only_content`'s bullets."""
+    sentences = [s for s in _SENTENCE_SPLIT_RE.split(narration_text.strip()) if s.strip()]
+    if len(sentences) == 1:
+        sentence = " ".join(sentences[0].split())
+        if len(_clause_pieces(sentence)) < MIN_BULLETS and len(sentence) <= SPLIT_TEXT_MAX_CHARS:
+            return "split_text_illustration", {
+                "text": sentence,
+                "illustration": {"description": sentence},
+                FALLBACK_MARKER: True,
+            }
+    bullets = safe_text_only_content(narration_text)
+    return None if bullets is None else ("bullet_points", bullets)
+
+
+_TEXT_AND_ILLUSTRATION: Final = ("split_text_illustration", "full_bleed_illustration")
+
+
+def _has_visual(content: Mapping[str, object]) -> bool:
+    illustration = content.get("illustration")
+    return isinstance(illustration, Mapping) and "visual" in illustration
+
+
+def _statement_of(
+    scene: tuple[str, Mapping[str, object]], narration_text: str
+) -> tuple[str, dict[str, object]] | None:
+    """The narration as a plain text slide, in place of a scene whose picture says nothing; the
+    scene's description and ``visual_dropped`` mark are carried over, so the reviewer is still
+    told."""
+    sentence = " ".join(narration_text.split())
+    illustration = scene[1].get("illustration")
+    illustration = illustration if isinstance(illustration, Mapping) else {}
+    if len(sentence) <= SPLIT_TEXT_MAX_CHARS:
+        shown: dict[str, object] = {"description": illustration.get("description") or sentence}
+        if illustration.get("visual_dropped") is True:
+            shown["visual_dropped"] = True
+        return "split_text_illustration", {"text": sentence, "illustration": shown}
+    bullets = safe_text_only_content(narration_text)
+    if bullets is None:
+        return None
+    return "bullet_points", {"bullets": bullets["bullets"]}
+
+
+def without_empty_diagrams(
+    scenes: Sequence[tuple[str, dict[str, object]]], narration_text: str
+) -> tuple[list[tuple[str, dict[str, object]]], int]:
+    """``scenes`` with no picture that shows no relationship, and how many were changed.
+
+    A diagram is a ``visual`` - steps, parts, a hierarchy, a comparison. Without one, a
+    ``labelled_diagram`` is only its loose words drawn as numbered boxes ("1 photovoltaic cells
+    2 convert", 2026-12-05) and the label pills under an illustrated scene are the same: they imply
+    a structure that is not there. So such a ``labelled_diagram`` or ``full_bleed_illustration`` is
+    left out when the segment has another scene, and otherwise replaced by the narration as text;
+    label pills are removed. Nothing is drawn that was not there."""
+    meaningless = [
+        template in ("labelled_diagram", "full_bleed_illustration") and not _has_visual(content)
+        for template, content in scenes
+    ]
+    others = len(scenes) - sum(meaningless)
+    result: list[tuple[str, dict[str, object]]] = []
+    changed = 0
+    for (template, content), empty in zip(scenes, meaningless, strict=True):
+        if empty:
+            changed += 1
+            if others:
+                continue
+            replacement = _statement_of((template, content), narration_text)
+            if replacement is None or check_provenance(replacement[1], narration_text):
+                result.append((template, content))  # too short to say any other way
+                changed -= 1
+                continue
+            result.append(replacement)
+            others = 1  # one statement of the narration is enough
+            continue
+        illustration = content.get("illustration")
+        if (
+            template in _TEXT_AND_ILLUSTRATION
+            and isinstance(illustration, Mapping)
+            and not _has_visual(content)
+            and illustration.get("subject_labels")
+        ):
+            trimmed = {k: v for k, v in illustration.items() if k != "subject_labels"}
+            content = {**content, "illustration": trimmed}
+            changed += 1
+        result.append((template, content))
+    return result, changed
 
 
 def resolve_provenance(
@@ -537,9 +643,9 @@ def resolve_provenance(
     if without_visual is not None and not check_provenance(without_visual, narration_text):
         return ProvenanceResolution(template, without_visual, "visual_dropped")
 
-    replacement = safe_text_only_content(narration_text)
-    if replacement is not None and not check_provenance(replacement, narration_text):
-        return ProvenanceResolution("bullet_points", replacement, "text_only")
+    replacement = safe_text_only_scene(narration_text)
+    if replacement is not None and not check_provenance(replacement[1], narration_text):
+        return ProvenanceResolution(replacement[0], replacement[1], "text_only")
     raise FabricatedContentError(violations)
 
 
@@ -645,3 +751,34 @@ def without_unnamed_scene_text(
                 return None, removed
             result["bullets"] = kept
     return result, removed
+
+
+_VISUAL_STRUCTURE_KEYS: Final[frozenset[str]] = frozenset({"type", "relation", "form"})
+
+
+def _visual_texts(node: object, key: str | None = None) -> list[str]:
+    if isinstance(node, str):
+        return [] if key in _VISUAL_STRUCTURE_KEYS else [node]
+    if isinstance(node, Mapping):
+        return [text for k, v in node.items() for text in _visual_texts(v, str(k))]
+    if isinstance(node, list | tuple):
+        return [text for item in node for text in _visual_texts(item, key)]
+    return []
+
+
+def ungrounded_visual_words(visual: object, narration_text: str) -> list[str]:
+    """The meaningful words of a visual's text that the narration never says.
+
+    The provenance check above reads numbers, dates, units and proper nouns; a diagram can still
+    state a plain-word claim the narration does not make (measured 2026-10-31: a model-written
+    comparison of home and personal loans listed "fixed interest rates" and "short-term financing"
+    though neither the source nor the narration says either). Every meaningful word on a diagram
+    must be one the narration says; a visual with any other is not drawn (the scene falls back to
+    its text form). Words are compared as :func:`content_words` folds them."""
+    spoken = content_words(narration_text)
+    missing: list[str] = []
+    for text in _visual_texts(visual):
+        for word in sorted(content_words(text) - spoken):
+            if word not in missing:
+                missing.append(word)
+    return missing

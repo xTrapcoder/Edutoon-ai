@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseMutationOptions,
 } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type {
   Job,
   Orientation,
@@ -17,9 +17,12 @@ import type {
   RenderQuality,
   Script,
   Topic,
+  TopicDecisionsRequest,
   TopicUpdateRequest,
 } from '@edutoon/contracts';
+import { durationRangeFrom, type DurationRange } from '@/lib/generation-settings';
 import { isActiveJob } from '@/lib/jobs';
+import { exceedsWordLimit } from '@/lib/script-limit';
 import {
   derivePipeline,
   pickRenderStatus,
@@ -35,6 +38,7 @@ import * as api from './endpoints';
 export const POLL_INTERVAL_MS = 3_000;
 
 export const queryKeys = {
+  limits: ['limits'] as const,
   projects: ['projects'] as const,
   projectList: ['projects', 'list'] as const,
   project: (id: string) => ['projects', id] as const,
@@ -46,6 +50,8 @@ export const queryKeys = {
   jobs: (id: string) => ['projects', id, 'jobs'] as const,
   scripts: (id: string) => ['projects', id, 'scripts'] as const,
   script: (id: string, scriptId: string) => ['projects', id, 'scripts', scriptId] as const,
+  scriptCoverage: (id: string, scriptId: string) =>
+    ['projects', id, 'scripts', scriptId, 'coverage'] as const,
   synthesis: (id: string, scriptId: string) =>
     ['projects', id, 'scripts', scriptId, 'synthesis'] as const,
   storyboard: (id: string, scriptId: string) =>
@@ -129,6 +135,19 @@ export function useScriptDetail(projectId: string, scriptId: string | undefined)
   });
 }
 
+/** How often the topic-coverage report is re-read: it changes as narration, scenes and renders do. */
+export const COVERAGE_REFRESH_MS = 20_000;
+
+/** A script's topic-coverage report (computed fresh by the API on every read). */
+export function useScriptCoverage(projectId: string, scriptId: string | undefined) {
+  return useQuery({
+    queryKey: queryKeys.scriptCoverage(projectId, scriptId ?? ''),
+    queryFn: () => api.getScriptCoverage(projectId, scriptId as string),
+    enabled: scriptId !== undefined,
+    refetchInterval: COVERAGE_REFRESH_MS,
+  });
+}
+
 /** A script's synthesis status, polled while its most recent job is still queued or running. */
 export function useSynthesisStatus(projectId: string, scriptId: string | undefined) {
   return useQuery({
@@ -158,10 +177,16 @@ export function useStoryboardStatus(projectId: string, scriptId: string | undefi
 /** How often a running render's progress is re-read (a single cheap query). */
 export const RENDER_POLL_INTERVAL_MS = 2_000;
 
+/** How often a render status that is blocked is re-read, so a prerequisite finishing elsewhere shows. */
+export const RENDER_BLOCKED_REFRESH_MS = 5_000;
+
 /**
  * A script's render status for one orientation and quality: every scene's state, whether the
  * current video is up to date, and what stands in the way. Read fresh whenever the render job
- * changes state (the panel invalidates it), not polled - the progress query below does the polling.
+ * changes state (the panel invalidates it); the progress query below polls a running render.
+ * While something blocks the render (an incomplete storyboard, say) it is also re-read every few
+ * seconds: the storyboard or narration job that clears the blocker runs outside this panel, and
+ * a page left open must not keep showing "storyboard incomplete" once it is complete.
  */
 export function useRenderStatus(
   projectId: string,
@@ -173,6 +198,8 @@ export function useRenderStatus(
     queryKey: queryKeys.render(projectId, scriptId ?? '', orientation, quality),
     queryFn: () => api.getRenderStatus(projectId, scriptId as string, orientation, quality),
     enabled: scriptId !== undefined,
+    refetchInterval: (query) =>
+      query.state.data && query.state.data.blockers.length > 0 ? RENDER_BLOCKED_REFRESH_MS : false,
   });
 }
 
@@ -305,7 +332,8 @@ export function usePipeline(workspace: {
   const { project, workflow, sources, topics, jobs, scripts, claims } = workspace;
   const queryClient = useQueryClient();
   const script = workflow.script;
-  const approved = script?.status === 'approved';
+  // An approved script over the word limit feeds nothing: no later stage is read for it.
+  const approved = script?.status === 'approved' && !exceedsWordLimit(script, project);
 
   const synthesis = useSynthesisStatus(project.id, approved ? script.id : undefined);
   const measuredDurationMs =
@@ -558,9 +586,40 @@ export function useUpdateTopic(projectId: string) {
         );
         return { previous };
       },
+      // The saved topic is the truth: show what the API stored, not what was asked for.
+      onSuccess: (saved: Topic) => {
+        queryClient.setQueryData<Topic[]>(key, (topics) =>
+          topics?.map((topic) => (topic.id === saved.id ? saved : topic)),
+        );
+      },
       onError: (_error, _variables, context) => {
         const previous = (context as { previous?: Topic[] } | undefined)?.previous;
         if (previous) queryClient.setQueryData(key, previous);
+      },
+      onSettled: () => {
+        void queryClient.invalidateQueries({ queryKey: key });
+      },
+    },
+  );
+}
+
+/**
+ * Give many topics the same decision in one request ("accept all that need review"). Waits for
+ * the API - nothing is shown as decided until it is stored - then redraws from the saved topics
+ * and re-reads the list.
+ */
+export function useDecideTopics(projectId: string) {
+  const queryClient = useQueryClient();
+  const key = queryKeys.topics(projectId);
+  return useIdempotentMutation(
+    (input: TopicDecisionsRequest, idempotencyKey) =>
+      api.decideTopics(projectId, input, idempotencyKey),
+    {
+      onSuccess: (saved: Topic[]) => {
+        const byId = new Map(saved.map((topic) => [topic.id, topic]));
+        queryClient.setQueryData<Topic[]>(key, (topics) =>
+          topics?.map((topic) => byId.get(topic.id) ?? topic),
+        );
       },
       onSettled: () => {
         void queryClient.invalidateQueries({ queryKey: key });
@@ -649,4 +708,20 @@ export function useRetryRender(projectId: string, scriptId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.renderAll(projectId, scriptId) });
     },
   });
+}
+
+/**
+ * The range of target durations the API supports (`GET /v1/limits`): the one source the length
+ * control, the wizard and the checks use, so the web app keeps no copy of the number. Until the
+ * answer arrives - or if it cannot be read - the shipped policy stands in
+ * (`FALLBACK_DURATION_RANGE`); the API enforces its own limit either way.
+ */
+export function useDurationRange(): DurationRange {
+  const limits = useQuery({
+    queryKey: queryKeys.limits,
+    queryFn: api.getLimits,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  return useMemo(() => durationRangeFrom(limits.data), [limits.data]);
 }

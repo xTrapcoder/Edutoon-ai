@@ -508,13 +508,14 @@ def _need(ok: bool, why: str) -> None:
 # --- process_flow ------------------------------------------------------------------------------
 
 
-def _flow_rows(ctx: _Ctx, count: int) -> list[int]:
+def _flow_rows(ctx: _Ctx, count: int, limit: int | None = None) -> list[int]:
     """Nodes per row for a horizontal flow: as many per row as the region allows - up to four
     (three when there are more than four steps) - each at least 260 reference pixels wide, so a
     narrow region (the half a split scene gives a visual) wraps into more, shorter rows."""
     gap_x = ctx.u(96)
     columns = 1
-    for candidate in range(min(4 if count <= 4 else 3, count), 0, -1):
+    widest = min(4 if count <= 4 else 3, count)
+    for candidate in range(widest if limit is None else min(widest, limit), 0, -1):
         if (ctx.body.w - (candidate - 1) * gap_x) // candidate >= ctx.u(260):
             columns = candidate
             break
@@ -525,8 +526,23 @@ def _flow_rows(ctx: _Ctx, count: int) -> list[int]:
 
 
 def _flow_horizontal(ctx: _Ctx, visual: ProcessFlow) -> _Draft:
+    """One row of up to four steps; when the words do not fit across that many columns the steps
+    wrap into fewer columns and more rows (2026-10-31: a four-step flow of ordinary sentences
+    fell back to a text card because its labels needed a third line)."""
+    columns = _flow_rows(ctx, len(visual.nodes))[0]
+    first_error: _FitError | None = None
+    for limit in range(columns, 1, -1):
+        try:
+            return _flow_horizontal_in(ctx, visual, limit)
+        except _FitError as exc:
+            first_error = first_error or exc
+    assert first_error is not None
+    raise first_error
+
+
+def _flow_horizontal_in(ctx: _Ctx, visual: ProcessFlow, limit: int) -> _Draft:
     body, draft = ctx.body, _Draft()
-    rows = _flow_rows(ctx, len(visual.nodes))
+    rows = _flow_rows(ctx, len(visual.nodes), limit)
     columns = rows[0]
     gap_x, gap_y = ctx.u(96), ctx.u(90)
     node_w = min(ctx.u(420), (body.w - (columns - 1) * gap_x) // columns)

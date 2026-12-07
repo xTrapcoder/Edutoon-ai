@@ -22,6 +22,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from edutoon.domain.claim_attribution import spliced_claim
 from edutoon.domain.claim_grounding import (
     CITATION_COVERAGE_FLOOR,
     best_covering_passage,
@@ -60,6 +61,11 @@ async def keep_backed_claims(
             for citation in citations.get(claim.id, [])
             if citation.source_chunk_id in text_by_chunk
         ]
+        if spliced_claim(claim.claim_text, cited_texts) is not None:
+            # Verified before the splice rule existed (or by a judge that approved it): the page it
+            # cites says this predicate of another subject. It stays in the ledger, not in a script.
+            left_out.append(claim)
+            continue
         if claim_coverage(claim.claim_text, cited_texts) >= CITATION_COVERAGE_FLOOR:
             continue
         if best_covering_passage(claim.claim_text, all_texts) is not None:

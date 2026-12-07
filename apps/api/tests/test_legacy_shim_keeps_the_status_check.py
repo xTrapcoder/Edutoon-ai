@@ -22,4 +22,4 @@ async def test_the_shim_defaults_a_legacy_user_to_admin_but_an_explicit_role_win
 ):
     employee = await make_person(role="employee")
 
-    assert (await role_client.get("/v1/projects", headers=employee.headers)).status_code == 403
+    assert (await role_client.get("/v1/admin/users", headers=employee.headers)).status_code == 403
